@@ -34,6 +34,7 @@ _STATE_KEYS = {'encounter-run', 'last-battle', 'saved-pokemon', 'encounter-exclu
                # The Admin module's world (js/dm/admin-world.js, the user's call, 2026-10-20): planned events, the region's
                # locations, and the DM's own status conditions (their battle triggers run in routes_combat.py)
                'events', 'locations', 'status-conditions',
+               'dungeons',  # the Admin module's dungeon maps: rooms, paths, floors, triggers, switches, the party's place (js/dm/admin-dungeons.js)
                'battle-reminders',  # the Battle module's DM-only reminders: {logFile, list: [...]} (js/dm/battle-live.js)
                'region-map',  # the region map's own record: {townsSeeded (places.json's towns made locations once, js/dm/admin-world.js), current, versions (the maps the DM uploaded, js/region-map/map-version.js)}
                'party-location'}  # where the party is: {locationId, spot (dragged out in the open), onBoard, at, recent} (js/dm/pokenav.js)

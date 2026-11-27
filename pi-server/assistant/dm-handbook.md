@@ -157,6 +157,17 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   roads, or an area) and given a little 3D icon. **🗺 The region map** uploads a new painting of the map (line it up,
   check it, build it; older maps can be put back), or adds a region at a time. **🌲 Tree areas** picks which tree
   models grow where.
+- **🏰 Dungeons** — the DM's dungeon maps. **＋ New dungeon**, then in **✏️ Build**: **⬜ Room** drags out a room on the
+  grid (or double-click the empty grid), **🔗 Path** drags from one room to another (or drag a selected room's 🔗 dot).
+  Click a room for its name, kind (Entrance, Cave, Treasure, Boss…), square or round, what they see, DM notes, and its
+  **⚡ Triggers** (the first time they come in / every time / when they search / when the DM decides — each can wait on
+  a switch or a condition in the DM's words, and flip a switch). Click a path for its kind: open, door, locked, secret,
+  one-way (⇄ turns it), blocked, stairs; locked and blocked ones can open with a **🎚️ Switch** (made on the dungeon's
+  panel: click the empty grid). Floors are tabs above the map (**＋ Floor**); a room's **🪜 Stairs to a room on another
+  floor…** joins floors. Undo with ↶ / Ctrl+Z; Delete removes what's selected. **🎲 Play** runs it: double-click a room
+  (or **🚶 Move the party here**) to move the party; rooms not explored yet are hatched, the ways on from the party's room
+  are listed (and lit green on the map, shut ones red), triggers pop up as they come in, switches flip with a toggle,
+  **↺ Reset** starts it over. DM-only — no player screen shows it.
 - **📕 Pokédex entries** — add or edit species and the abilities they name; each species' four pictures (still,
   still shiny, animated, animated shiny). Export / Import a whole file of entries at once (it shows what would change
   before saving).
@@ -183,6 +194,10 @@ the picture(s). They're used at once.
 
 **Create an event:** Admin → **📅 Events** → **＋ New event** → fill in the title, description, trigger, timeframe,
 where, and a picture if wanted. Or from a location in **📍 Locations** → **＋ New event here**.
+
+**Map a dungeon:** Admin → **🏰 Dungeons** → **＋ New dungeon** → draw rooms with **⬜ Room**, join them with
+**🔗 Path**, add floors with **＋ Floor**, click a room to add triggers. At the table, switch to **🎲 Play** and
+double-click the room the party walks into.
 
 **ShimAI (this chat)** can draft an encounter and, when asked, save it into the encounter library; it then
 appears in Battle → Encounter setup like any other.

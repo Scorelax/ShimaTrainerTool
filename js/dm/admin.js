@@ -16,11 +16,12 @@ import { openPicker } from './picker.js';
 import { forgetMapAssets } from './map-editor.js';
 import { drawEvents, drawLocations, drawStatuses, setWorldNav } from './admin-world.js';
 import { drawMoves, onReviewCount } from './admin-moves.js';
+import { drawDungeons } from './admin-dungeons.js';
 import { transferButtonsHtml, wireTransfer } from './admin-transfer.js';
 
 const TAB_KEY = 'dmAdminTab';
 // (in the order the tabs are shown -- the most used first, the user's call, 2026-11-11)
-const TABS = ['events', 'locations', 'species', 'logs', 'pictures', 'moves', 'items', 'statuses', 'splashes'];
+const TABS = ['events', 'locations', 'dungeons', 'species', 'logs', 'pictures', 'moves', 'items', 'statuses', 'splashes'];
 const MOVE_LEVELS = ['1', '2', '6', '10', '14', '18'];
 const MOVEMENT = ['walking', 'climbing', 'flying', 'hovering', 'swimming', 'burrowing'];
 const SENSES = ['sight', 'hearing', 'smell', 'tremorsense', 'echolocation', 'telepathy', 'blindsight', 'darkvision', 'truesight'];
@@ -51,6 +52,7 @@ export function renderAdmin(section) {
       <div class="dm-enc-tabs" id="admTabs">
         <button data-atab="events">📅 Events</button>
         <button data-atab="locations">📍 Locations</button>
+        <button data-atab="dungeons">🏰 Dungeons</button>
         <button data-atab="species">📕 Pokédex entries</button>
         <button data-atab="logs">📜 Battle logs</button>
         <button data-atab="pictures">🌲 Map pictures</button>
@@ -89,6 +91,7 @@ function showTab(name) {
   else if (name === 'logs') drawBattleLogs(body);
   else if (name === 'events') drawEvents(body);
   else if (name === 'locations') drawLocations(body);
+  else if (name === 'dungeons') drawDungeons(body);
   else if (name === 'statuses') drawStatuses(body);
   else drawSplashes(body);
 }

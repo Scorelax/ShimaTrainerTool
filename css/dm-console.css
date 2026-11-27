@@ -1971,17 +1971,25 @@ button.dm-nav-fold:hover, .dm-world-fold:hover { color: var(--dm-gold); }
 
 /* paths */
 .dm-dg-link { cursor: pointer; }
-.dm-dg-link .hit { stroke: transparent; stroke-width: 14; }
-.dm-dg-link .ln { stroke: #d6d7e8; stroke-width: 3; stroke-linecap: round; }
-.dm-dg-link:hover .ln { stroke: #fff; }
-.dm-dg-link.k-door .ln { stroke: #c9a46b; }
-.dm-dg-link.k-locked .ln, .dm-dg-link.k-blocked .ln { stroke: #e0665a; }
-.dm-dg-link.k-blocked .ln { stroke-dasharray: 2 6; }
-.dm-dg-link.k-locked:not(.shut) .ln, .dm-dg-link.k-blocked:not(.shut) .ln { stroke: #5fe39a; stroke-dasharray: none; }
-.dm-dg-link.k-secret .ln { stroke: #b07ce8; stroke-dasharray: 7 6; }
-.dm-dg-link.k-stairs .ln { stroke: #9ab8ff; }
-.dm-dg-link.go .ln { stroke: #5fe39a; stroke-width: 4; }
-.dm-dg-link.sel .ln { stroke: var(--dm-gold); stroke-width: 4.5; }
+.dm-dg-link .hit { stroke: transparent; stroke-width: 22; }
+/* a tube: the wall in the path's colour, the hollow inside darker (--tube: the wall's colour) */
+.dm-dg-link { --tube: #b9bbd6; --core: #191a30; }
+.dm-dg-link .wall { stroke: var(--tube); stroke-width: 18; stroke-linecap: butt; }
+.dm-dg-link .core { stroke: var(--core); stroke-width: 11; stroke-linecap: butt; }
+.dm-dg-link .flow { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; }
+.dm-dg-link:hover { --tube: #e4e5f5; }
+.dm-dg-link.k-door { --tube: #c9a46b; }
+.dm-dg-link.k-locked, .dm-dg-link.k-blocked { --tube: #e0665a; --core: #2c1618; }
+.dm-dg-link.k-blocked .core { stroke-dasharray: 3 5; }
+.dm-dg-link.k-locked:not(.shut), .dm-dg-link.k-blocked:not(.shut) { --tube: #5fe39a; --core: #15291e; }
+.dm-dg-link.k-blocked:not(.shut) .core { stroke-dasharray: none; }
+.dm-dg-link.k-secret { --tube: #b07ce8; --core: #1f1630; }
+.dm-dg-link.k-secret .wall { stroke-dasharray: 9 6; }
+.dm-dg-link.k-oneway { --tube: #8fc6ff; }
+.dm-dg-link.k-stairs { --tube: #9ab8ff; --core: #161c33; }
+.dm-dg-link.go { --core: #1f5a3a; }
+.dm-dg-link.go .wall { filter: drop-shadow(0 0 4px rgba(95, 227, 154, 0.55)); }
+.dm-dg-link.sel { --tube: var(--dm-gold); }
 .dm-dg-link .badge { fill: #17182b; stroke: rgba(255, 255, 255, 0.45); }
 .dm-dg-link.sel .badge { stroke: var(--dm-gold); }
 .dm-dg-link .ico { font-size: 11px; text-anchor: middle; pointer-events: none; }
@@ -2053,3 +2061,46 @@ button.dm-nav-fold:hover, .dm-world-fold:hover { color: var(--dm-gold); }
 .dm-dg-trigask { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.6rem; border-radius: 9px; background: #1b1c33; border: 1px solid rgba(255, 215, 0, 0.25); cursor: pointer; font-size: 0.92rem; line-height: 1.4; }
 .dm-dg-trigask input { margin-top: 0.25rem; }
 .dm-dg-trigask small { display: block; color: var(--dm-gold); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+.dm-dg-room .name.small { font-size: 9.5px; fill: #9fe0b8; }
+.dm-dg-room.linked .body { stroke: #9ab8ff; stroke-width: 2.5; }
+
+/* the 3D layers */
+.dm-dg-stage[data-tool="layers"] .dm-dg-svg { cursor: move; }
+.dm-dg-plate { pointer-events: none; fill: rgba(40, 43, 80, 0.2); stroke: rgba(255, 255, 255, 0.25); stroke-width: 1.2; }
+.dm-dg-plate.cur { fill: rgba(70, 64, 30, 0.22); stroke: rgba(255, 215, 0, 0.65); stroke-width: 1.8; }
+.dm-dg-platename { fill: var(--dm-muted); font-size: 12px; font-weight: 800; text-anchor: end; pointer-events: none; paint-order: stroke; stroke: #101123; stroke-width: 3px; }
+.dm-dg-platename.cur { fill: var(--dm-gold); }
+.dm-dg-room3 { cursor: pointer; }
+.dm-dg-room3 .body { stroke: rgba(255, 255, 255, 0.4); stroke-width: 1.2; opacity: 0.92; }
+.dm-dg-room3:hover .body { stroke: #fff; }
+.dm-dg-room3.sel .body { stroke: var(--dm-gold); stroke-width: 2.5; }
+.dm-dg-room3.party .body { stroke: #5fe39a; stroke-width: 2.5; }
+.dm-dg-room3.fog .body { opacity: 0.4; }
+.dm-dg-room3 .name { fill: #fff; font-size: 10.5px; font-weight: 700; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.6); stroke-width: 3px; }
+.dm-dg-room3 .token { fill: #27ae60; stroke: #fff; stroke-width: 1.5; pointer-events: none; }
+
+/* the floor stack (＋ Floor) and the stairs picker */
+.dm-dg-stack { display: flex; flex-direction: column; gap: 4px; }
+.dm-dg-stackfloor { display: flex; flex-direction: column; gap: 1px; padding: 0.55rem 0.75rem; border-radius: 9px; background: #1b1c33; border: 1px solid rgba(255, 255, 255, 0.12); }
+.dm-dg-stackfloor small { color: var(--dm-muted); font-size: 0.76rem; }
+.dm-dg-stackfloor em { color: var(--dm-gold); font-size: 0.74rem; font-style: normal; font-weight: 700; }
+.dm-dg-stackfloor.pick { cursor: pointer; }
+.dm-dg-stackfloor.pick:hover { border-color: rgba(255, 215, 0, 0.45); }
+.dm-dg-stackfloor.pick.on { background: rgba(255, 215, 0, 0.12); border-color: rgba(255, 215, 0, 0.6); }
+.dm-dg-stackfloor.here { border-style: dashed; opacity: 0.75; }
+.dm-dg-slot { background: none; border: 1px dashed rgba(95, 227, 154, 0.35); color: #8fd6a8; border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; text-align: left; }
+.dm-dg-slot:hover { background: rgba(39, 174, 96, 0.15); border-style: solid; border-color: #5fe39a; color: #fff; }
+.dm-dg-addfloor .dm-hint { margin-bottom: 0.6rem; }
+.dm-dg-stairpick { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 0.9rem; }
+.dm-dg-stairpick > .dm-dg-stack { overflow-y: auto; max-height: 66vh; }
+.dm-dg-pickmap { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.dm-dg-pickhead { display: flex; flex-direction: column; gap: 0.15rem; }
+.dm-dg-pickhead strong { color: var(--dm-gold); }
+.dm-dg-picksvg { flex: none; width: 100%; height: 56vh; background: #101123; border: 1px solid var(--dm-line); border-radius: 10px; cursor: crosshair; }
+.dm-dg-picksvg .dm-dg-room { cursor: pointer; }
+.dm-dg-picksvg .dm-dg-room:hover .body { stroke: var(--dm-gold); stroke-width: 3; }
+.dm-dg-source { pointer-events: none; }
+.dm-dg-source rect { fill: rgba(255, 215, 0, 0.06); stroke: var(--dm-gold); stroke-width: 2; stroke-dasharray: 6 4; }
+.dm-dg-source text { fill: var(--dm-gold); font-size: 11px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #101123; stroke-width: 3px; }
+.dm-dg-stairsbtn { align-self: flex-start; margin-bottom: 0.3rem; }
+.dm-dg-floorlist + .dm-btn { align-self: flex-start; }

@@ -162,9 +162,14 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   Click a room for its name, kind (Entrance, Cave, Treasure, Boss…), square or round, what they see, DM notes, and its
   **⚡ Triggers** (the first time they come in / every time / when they search / when the DM decides — each can wait on
   a switch or a condition in the DM's words, and flip a switch). Click a path for its kind: open, door, locked, secret,
-  one-way (⇄ turns it), blocked, stairs; locked and blocked ones can open with a **🎚️ Switch** (made on the dungeon's
-  panel: click the empty grid). Floors are tabs above the map (**＋ Floor**); a room's **🪜 Stairs to a room on another
-  floor…** joins floors. Undo with ↶ / Ctrl+Z; Delete removes what's selected. **🎲 Play** runs it: double-click a room
+  one-way (⇄ turns it), blocked, stairs; paths are drawn as tubes. Locked and blocked ones can open with a **🎚️ Switch**
+  (made on the dungeon's panel: click the empty grid). Floors are tabs above the map, the top floor first; **＋ Floor**
+  shows the stack of floors and the new one goes where the DM clicks (on top, at the bottom, or between two — stairs
+  already between those stay joined; stairs join rooms, so they can skip floors). Stairs: a selected room's **🪜 dot**
+  or **🪜 Add stairs…** opens the other floors drawn whole, with the room's own spot dashed on them — click the room
+  the stairs come out in, or an empty spot to make one there. **🧊 3D layers** (or L) shows every floor stacked: drag
+  to turn it, right-click and hold to move it, scroll to zoom, double-click a room to open its floor (in Play: to move
+  the party there). Undo with ↶ / Ctrl+Z; Delete removes what's selected. **🎲 Play** runs it: double-click a room
   (or **🚶 Move the party here**) to move the party; rooms not explored yet are hatched, the ways on from the party's room
   are listed (and lit green on the map, shut ones red), triggers pop up as they come in, switches flip with a toggle,
   **↺ Reset** starts it over. DM-only — no player screen shows it.

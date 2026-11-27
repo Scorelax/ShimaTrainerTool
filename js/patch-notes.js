@@ -43,6 +43,7 @@ export const PATCH_NOTES = [
         '🎬 Animations wait until the hit lands and the reactions are over, and the display plays them reliably.',
         "💚 Whoever's turn it is glows green on every map, including yours.",
         "🏰 New in Admin: Dungeons! Draw rooms on a grid, join them with doors, locked gates, secret passages and one-way drops, stack floors with stairs, and give rooms triggers. Then flip to Play and you can track where the party is, what they've explored and where they can go next.",
+        "🪜 Dungeon stairs: select a room and hit its 🪜 dot to see the other floor drawn whole and click where the stairs come out. ＋ Floor lets you slot a new floor on top, at the bottom or in between (stairs already there stay put). Paths are tubes now, and 🧊 3D layers shows the whole dungeon stacked up: drag to spin it, right-click and hold to move it.",
       ],
     },
   },

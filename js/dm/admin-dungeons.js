@@ -51,10 +51,12 @@ const WHEN = {
 };
 
 const TOOL_HINTS = {
-  select: 'Click a room to edit it · drag to move it · drag its 🔗 dot onto another room to join them · double-click the grid for a new room',
+  select: 'Click a room to edit it · drag to move it · its 🔗 dot joins rooms, its 🪜 dot adds stairs · double-click the grid for a new room · right-drag moves the map',
   room: 'Drag on the grid to draw a room',
   path: 'Drag from one room to another to join them',
   play: 'Click a room to look at it · double-click it (or 🚶 on the right) to move the party there',
+  layers: 'Drag to turn it · right-click and hold (or Shift-drag) to move it · scroll to zoom · double-click a room to open its floor',
+  layersPlay: 'Drag to turn it · right-click and hold (or Shift-drag) to move it · scroll to zoom · double-click a room to move the party there',
 };
 
 // ---------------------------------------------------------------------------
@@ -137,6 +139,8 @@ const S = {
   drag: null,
   lastClick: { id: null, at: 0 },
   undo: [],            // the open dungeon as it was before each change (JSON)
+  layers: false,       // the 3D view of every floor at once
+  v3: { yaw: -0.6, pitch: 0.95, zoom: 1, px: 0, py: 0, fitted: false },
 };
 
 const cur = () => _list?.find(d => d.id === S.id) || null;
@@ -239,6 +243,7 @@ function openDungeon(id) {
   S.sel = null;
   S.undo = [];
   S.floor = null;
+  S.v3.fitted = false;
   drawAll();
 }
 
@@ -281,16 +286,20 @@ function renderMain() {
         <button data-mode="build" class="${build ? 'on' : ''}">✏️ Build</button>
         <button data-mode="play" class="${build ? '' : 'on'}">🎲 Play</button>
       </div>
-      <div class="dm-dg-seg" id="dgTools" ${build ? '' : 'hidden'}>
+      <div class="dm-dg-seg" id="dgTools" ${build && !S.layers ? '' : 'hidden'}>
         <button data-tool="select" title="Select and move (V)">👆 Select</button>
         <button data-tool="room" title="Draw a room (R)">⬜ Room</button>
         <button data-tool="path" title="Join two rooms (P)">🔗 Path</button>
       </div>
       <span class="dm-dg-spacer"></span>
+      <div class="dm-dg-seg" id="dgView">
+        <button data-view="flat" class="${S.layers ? '' : 'on'}" title="One floor at a time, from above">▦ Floor</button>
+        <button data-view="layers" class="${S.layers ? 'on' : ''}" title="Every floor at once, stacked in 3D (L)">🧊 3D layers</button>
+      </div>
       <button class="dm-btn small" id="dgUndo" title="Undo (Ctrl+Z)" ${S.undo.length ? '' : 'disabled'}>↶ Undo</button>
       <div class="dm-dg-zoom">
         <button class="dm-btn small" data-zoom="out" title="Zoom out">－</button>
-        <button class="dm-btn small" data-zoom="fit" title="Show the whole floor">⤢ Fit</button>
+        <button class="dm-btn small" data-zoom="fit" title="Show all of it">⤢ Fit</button>
         <button class="dm-btn small" data-zoom="in" title="Zoom in">＋</button>
       </div>
     </div>
@@ -308,8 +317,8 @@ function renderMain() {
           <pattern id="dgFog" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="8" height="8" fill="rgba(10,11,23,0.55)"/><line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.08)" stroke-width="3"/>
           </pattern>
-          <marker id="dgArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" fill="#e6e6f0"/>
+          <marker id="dgArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#ffffff"/>
           </marker>
         </defs>
         <g id="dgWorld"></g>
@@ -325,6 +334,10 @@ function renderMain() {
     renderMain();
     renderInspector();
   });
+  main.querySelector('#dgView').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (b) setLayers(b.dataset.view === 'layers');
+  });
   main.querySelector('#dgTools').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tool]');
     if (b) setTool(b.dataset.tool);
@@ -336,40 +349,45 @@ function renderMain() {
   wireStage();
   renderFloors();
   setTool(S.tool);
-  if (!S.views[S.floor]) fitView(); else renderMap();
+  if (S.layers ? !S.v3.fitted : !S.views[S.floor]) fitView(); else renderMap();
+}
+
+function setLayers(on) {
+  if (S.layers === on) return;
+  S.layers = on;
+  S.drag = null;
+  renderMain();
 }
 
 function setTool(tool) {
   S.tool = tool;
   document.querySelectorAll('#dgTools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
   const stage = document.getElementById('dgStage');
-  if (stage) stage.dataset.tool = S.mode === 'build' ? tool : 'play';
+  const key = S.layers ? (S.mode === 'build' ? 'layers' : 'layersPlay') : S.mode === 'build' ? tool : 'play';
+  if (stage) stage.dataset.tool = S.layers ? 'layers' : key;
   const hint = document.getElementById('dgHint');
-  if (hint) hint.textContent = TOOL_HINTS[S.mode === 'build' ? tool : 'play'];
+  if (hint) hint.textContent = TOOL_HINTS[key];
   renderMap();
 }
+
+// The floors in the data go from the bottom one up (index 0 = the lowest); shown the top one first, like a building.
+const floorIndex = (d, id) => d.floors.findIndex(f => f.id === id);
+const topFirst = d => [...d.floors].reverse();
 
 function renderFloors() {
   const d = cur();
   const box = document.getElementById('dgFloors');
   if (!d || !box) return;
   const partyFloor = roomOf(d, d.party)?.floor;
-  box.innerHTML = d.floors.map(f => `<button data-floor="${escapeHtml(f.id)}" class="${f.id === S.floor ? 'on' : ''}">
+  box.innerHTML = topFirst(d).map(f => `<button data-floor="${escapeHtml(f.id)}" class="${f.id === S.floor ? 'on' : ''}">
       ${escapeHtml(f.name || 'Floor')}${f.id === partyFloor ? ' <span title="The party is here">🧑‍🤝‍🧑</span>' : ''}
       <small>${d.rooms.filter(r => r.floor === f.id).length}</small></button>`).join('')
-    + (S.mode === 'build' ? '<button data-floor="__new" class="add" title="Add a floor">＋ Floor</button>' : '');
+    + (S.mode === 'build' ? '<button data-floor="__new" class="add" title="Add a floor -- above, below or in between">＋ Floor</button>' : '');
   box.onclick = (e) => {
     const b = e.target.closest('[data-floor]');
     if (!b) return;
-    if (b.dataset.floor === '__new') {
-      remember();
-      const f = { id: newId('fl'), name: `Floor ${d.floors.length + 1}` };
-      d.floors.push(f);
-      saveSoon();
-      showFloor(f.id);
-      return;
-    }
-    showFloor(b.dataset.floor);
+    if (b.dataset.floor === '__new') addFloorDialog(d);
+    else showFloor(b.dataset.floor);
   };
   box.ondblclick = (e) => {
     const b = e.target.closest('[data-floor]');
@@ -384,10 +402,164 @@ function renderFloors() {
 
 function showFloor(id) {
   S.floor = id;
-  if (S.sel?.type === 'room' && roomOf(cur(), S.sel.id)?.floor !== id) S.sel = null;
-  if (S.sel?.type === 'link') S.sel = null;
+  if (S.sel?.type === 'room' && roomOf(cur(), S.sel.id)?.floor !== id && !S.layers) S.sel = null;
+  if (S.sel?.type === 'link' && !S.layers) S.sel = null;
   renderFloors();
-  if (!S.views[id]) fitView(); else renderMap();
+  if (!S.layers && !S.views[id]) fitView(); else renderMap();
+  renderInspector();
+}
+
+// -- floors: the stack, a new one put in it ------------------------------------
+
+/** One floor in the stack: its name, how many rooms, and which floors its stairs go to. */
+function stackRowHtml(d, f, { mark = '', attrs = '', cls = '' } = {}) {
+  const rooms = d.rooms.filter(r => r.floor === f.id).length;
+  const to = new Set();
+  d.links.forEach((l) => {
+    const a = roomOf(d, l.a);
+    const b = roomOf(d, l.b);
+    if (!a || !b || a.floor === b.floor) return;
+    if (a.floor === f.id) to.add(b.floor);
+    if (b.floor === f.id) to.add(a.floor);
+  });
+  return `<div class="dm-dg-stackfloor ${cls}" ${attrs}>
+    <strong>${escapeHtml(f.name || 'Floor')}</strong>
+    <small>${rooms} room${rooms === 1 ? '' : 's'}${to.size ? ` · 🪜 to ${[...to].map(id => escapeHtml(floorName(d, id))).join(', ')}` : ''}</small>
+    ${mark ? `<em>${mark}</em>` : ''}</div>`;
+}
+
+/** ＋ Floor (the user's call, 2026-11-27): the floors as a stack, the top one first, with a "＋ put it here" above, below and
+ * between each -- the new floor goes where it's clicked. Stairs join rooms, not floor numbers, so stairs between two
+ * floors it's put between stay as they are (they just pass it by). -> the new floor's id (null: cancelled). */
+async function addFloorDialog(d) {
+  const n = d.floors.length;
+  const list = topFirst(d);
+  const slot = (j, label) => `<button type="button" class="dm-dg-slot" data-slot="${n - j}">＋ ${escapeHtml(label)}</button>`;
+  const html = `<div class="dm-dg-addfloor">
+    ${field('Name', `<input class="dm-input" id="dgNewFloorName" value="Floor ${n + 1}" maxlength="40">`)}
+    <div class="dm-hint">Click where it goes. Stairs between the floors already there stay as they are.</div>
+    <div class="dm-dg-stack">
+      ${list.map((f, j) => slot(j, j === 0 ? 'On top' : `Between ${list[j - 1].name} and ${f.name}`)
+        + stackRowHtml(d, f, { mark: f.id === S.floor ? 'shown now' : '' })).join('')}
+      ${slot(n, 'At the bottom')}
+    </div></div>`;
+  let made = null;
+  await openDmModal({
+    title: '🏢 Add a floor',
+    html,
+    buttons: [{ label: 'Cancel', value: null }],
+    onOpen: (body, close) => {
+      const name = body.querySelector('#dgNewFloorName');
+      name.focus();
+      name.select();
+      body.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-slot]');
+        if (!b) return;
+        remember();
+        const f = { id: newId('fl'), name: name.value.trim() || `Floor ${n + 1}` };
+        d.floors.splice(Number(b.dataset.slot), 0, f);
+        made = f.id;
+        close(f.id);
+      });
+    },
+  });
+  if (!made) return null;
+  saveSoon();
+  // looked at from the same spot as the floor shown, so it lines up with it
+  if (S.views[S.floor]) S.views[made] = { ...S.views[S.floor] };
+  showFloor(made);
+  return made;
+}
+
+// -- stairs: picked on the other floor's whole map ------------------------------
+
+/** 🪜 Add stairs (the user's call, 2026-11-27): the floors as a stack on the left, the one picked drawn whole on the right
+ * with the room's own spot marked on it (dashed) -- click the room the stairs come out in, or an empty spot for a new
+ * room there. Stairs may skip floors (a secret shaft). */
+async function openStairsPicker(d, room) {
+  if (d.floors.length < 2) {
+    if (!await showCombatConfirm('Stairs need another floor to go to. Add one now?', { title: '🪜 Stairs', yesLabel: 'Add a floor', noLabel: 'Cancel' })) return;
+    const f = await addFloorDialog(d);
+    if (!f) return;
+    S.sel = { type: 'room', id: room.id };
+    showFloor(room.floor);
+  }
+  const i = floorIndex(d, room.floor);
+  let target = (d.floors[i + 1] || d.floors[i - 1]).id;
+  const html = `<div class="dm-dg-stairpick">
+    <div class="dm-dg-stack" id="dgPickStack"></div>
+    <div class="dm-dg-pickmap">
+      <div class="dm-dg-pickhead" id="dgPickHead"></div>
+      <svg class="dm-dg-picksvg" id="dgPickSvg" xmlns="http://www.w3.org/2000/svg"><g id="dgPickWorld"></g></svg>
+    </div></div>`;
+  await openDmModal({
+    title: `🪜 Stairs from ${room.name || 'this room'}`,
+    html,
+    wide: true,
+    buttons: [{ label: 'Close', value: null }],
+    onOpen: (body, close) => {
+      const svg = body.querySelector('#dgPickSvg');
+      const draw = () => {
+        const linked = new Set(linksOf(d, room.id).map(l => otherEnd(l, room.id)));
+        body.querySelector('#dgPickStack').innerHTML = topFirst(d).map(f => (f.id === room.floor
+          ? stackRowHtml(d, f, { mark: `📍 ${escapeHtml(room.name || 'This room')} is here`, cls: 'here' })
+          : stackRowHtml(d, f, { attrs: `data-pick-floor="${escapeHtml(f.id)}" role="button" tabindex="0"`, cls: `pick${f.id === target ? ' on' : ''}` }))).join('');
+        const rooms = d.rooms.filter(r => r.floor === target);
+        body.querySelector('#dgPickHead').innerHTML = `<strong>${escapeHtml(floorName(d, target))}</strong>
+          <span class="dm-hint">${rooms.length ? 'Click the room the stairs lead to, or an empty spot to make a new room there.' : 'Nothing on this floor yet. Click where the stairs come out and a room is made there.'} The dashed outline is where ${escapeHtml(room.name || 'your room')} is.</span>`;
+        // fitted around the floor's rooms and the room's own spot
+        const all = [...rooms, room];
+        const pad = CELL * 3;
+        let x0 = Math.min(...all.map(r => r.x)) * CELL - pad;
+        let y0 = Math.min(...all.map(r => r.y)) * CELL - pad;
+        let x1 = Math.max(...all.map(r => r.x + r.w)) * CELL + pad;
+        let y1 = Math.max(...all.map(r => r.y + r.h)) * CELL + pad;
+        // at least 24 x 16 squares, so a floor with one room doesn't come out huge
+        const grow = (lo, hi, min) => { const add = Math.max(0, min - (hi - lo)) / 2; return [lo - add, hi + add]; };
+        [x0, x1] = grow(x0, x1, CELL * 24);
+        [y0, y1] = grow(y0, y1, CELL * 16);
+        svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+        const here = new Set(rooms.map(r => r.id));
+        const out = [`<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="url(#dgGrid5)" data-bg="1"/>`];
+        d.links.forEach((l) => {
+          const a = roomOf(d, l.a);
+          const b = roomOf(d, l.b);
+          if (a && b && here.has(a.id) && here.has(b.id)) out.push(tubeSvg(d, l, ...edgePoint(a, ...mid(b)), ...edgePoint(b, ...mid(a))));
+        });
+        rooms.forEach(r => out.push(roomSvg(d, r, { mini: true, linked: linked.has(r.id) })));
+        out.push(`<g class="dm-dg-source"><rect x="${room.x * CELL}" y="${room.y * CELL}" width="${room.w * CELL}" height="${room.h * CELL}" rx="5"/>
+          <text x="${(room.x + room.w / 2) * CELL}" y="${(room.y + room.h / 2) * CELL + 4}">↕ ${escapeHtml(room.name || '')}</text></g>`);
+        body.querySelector('#dgPickWorld').innerHTML = out.join('');
+      };
+      body.querySelector('#dgPickStack').addEventListener('click', (e) => {
+        const f = e.target.closest('[data-pick-floor]');
+        if (f) { target = f.dataset.pickFloor; draw(); }
+      });
+      svg.addEventListener('click', (e) => {
+        const roomEl = e.target.closest('[data-room]');
+        if (roomEl) {
+          if (linksOf(d, room.id).some(l => otherEnd(l, room.id) === roomEl.dataset.room)) { toast('Those two are already joined.'); return; }
+          addLink(d, room.id, roomEl.dataset.room, 'stairs', { select: false });
+          close(true);
+          return;
+        }
+        // an empty spot: a new 3x3 room there, joined to this one
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const w = pt.matrixTransform(svg.getScreenCTM().inverse());
+        remember();
+        const r = { id: newId('rm'), floor: target, x: cellOf(w.x) - 1, y: cellOf(w.y) - 1, w: 3, h: 3, name: 'Stairs', kind: 'room', round: false, description: '', notes: '', triggers: [] };
+        d.rooms.push(r);
+        d.links.push({ id: newId('ln'), a: room.id, b: r.id, kind: 'stairs', label: '', needs: '' });
+        changed({ list: true });
+        close(true);
+      });
+      draw();
+    },
+  });
+  renderFloors();
+  renderMap();
   renderInspector();
 }
 
@@ -408,9 +580,19 @@ function zoomBy(f, cx, cy) {
   const svg = document.getElementById('dgSvg');
   if (!svg) return;
   const r = svg.getBoundingClientRect();
-  const v = view();
   const sx = cx ?? r.width / 2;
   const sy = cy ?? r.height / 2;
+  if (S.layers) {
+    const v = S.v3;
+    const X = (sx - r.width / 2 - v.px) / v.zoom;
+    const Y = (sy - r.height / 2 - v.py) / v.zoom;
+    v.zoom = Math.min(MAX_ZOOM, Math.max(0.05, v.zoom * f));
+    v.px = sx - r.width / 2 - X * v.zoom;
+    v.py = sy - r.height / 2 - Y * v.zoom;
+    renderMap();
+    return;
+  }
+  const v = view();
   const wx = sx / v.zoom + v.x;
   const wy = sy / v.zoom + v.y;
   v.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * f));
@@ -426,6 +608,21 @@ function fitView() {
   const r = svg.getBoundingClientRect();
   const W = r.width || 800;
   const H = r.height || 600;
+  if (S.layers) {
+    S.v3.fitted = true;
+    if (!d.rooms.length) { Object.assign(S.v3, { zoom: 1, px: 0, py: 0 }); renderMap(); return; }
+    const geo = geo3d(d, W, H);
+    const pts = [];
+    d.floors.forEach((f, i) => [[geo.x0, geo.y0], [geo.x1, geo.y0], [geo.x1, geo.y1], [geo.x0, geo.y1]].forEach(([x, y]) => pts.push(geo.pre(x, y, i * geo.gap))));
+    const X0 = Math.min(...pts.map(p => p[0]));
+    const X1 = Math.max(...pts.map(p => p[0]));
+    const Y0 = Math.min(...pts.map(p => p[1]));
+    const Y1 = Math.max(...pts.map(p => p[1]));
+    const zoom = Math.min(1.6, (W - 140) / (X1 - X0 || 1), (H - 80) / (Y1 - Y0 || 1));
+    Object.assign(S.v3, { zoom, px: -((X0 + X1) / 2) * zoom + 40, py: -((Y0 + Y1) / 2) * zoom });
+    renderMap();
+    return;
+  }
   const rooms = d.rooms.filter(x => x.floor === S.floor);
   if (!rooms.length) {
     S.views[S.floor] = { x: -W / 2, y: -H / 2, zoom: 1 };
@@ -460,7 +657,66 @@ function edgePoint(r, tx, ty) {
 
 const mid = r => [(r.x + r.w / 2) * CELL, (r.y + r.h / 2) * CELL];
 
+/** A path as a tube (the user's call, 2026-11-27): a wide wall in the path's colour with the hollow inside darker; a
+ * one-way one has an arrow running down its middle. `width`: the 3D view's, scaled with its zoom. */
+function tubeSvg(d, l, ax, ay, bx, by, { sel = false, go = false, width = 0 } = {}) {
+  const k = LINK_KINDS[l.kind] || LINK_KINDS.open;
+  const opened = l.needs && switchOn(d, l.needs);
+  const shut = (l.kind === 'locked' || l.kind === 'blocked') && !opened;
+  const cls = ['dm-dg-link', `k-${l.kind}`, shut ? 'shut' : '', sel ? 'sel' : '', go ? 'go' : ''].filter(Boolean).join(' ');
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const seg = `x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"`;
+  const icon = l.kind === 'oneway' ? '' : l.kind === 'locked' && opened ? '🔓' : l.kind === 'blocked' && opened ? '✅' : k.icon;
+  const sw = (n) => (width ? ` style="stroke-width:${(n * width).toFixed(2)}px"` : '');
+  return `<g class="${cls}" data-link="${escapeHtml(l.id)}">
+    <line ${seg} class="hit"/>
+    <line ${seg} class="wall"${sw(1)}/>
+    <line ${seg} class="core"${sw(0.6)}/>
+    ${l.kind === 'oneway' ? `<polyline points="${ax},${ay} ${(ax + mx) / 2},${(ay + my) / 2} ${mx},${my} ${(mx + bx) / 2},${(my + by) / 2} ${bx},${by}" class="flow" marker-mid="url(#dgArrow)"/>` : ''}
+    ${icon && !width ? `<circle cx="${mx}" cy="${my}" r="10" class="badge"/><text x="${mx}" y="${my + 4}" class="ico">${icon}</text>` : ''}
+    ${l.label && !width ? `<text x="${mx}" y="${icon ? my + 23 : my - 11}" class="lbl">${escapeHtml(l.label)}</text>` : ''}
+  </g>`;
+}
+
+/** A room on the flat map. `mini`: the stairs picker's (no handles, no stairs badges); `linked`: already joined there. */
+function roomSvg(d, r, { sel = false, fog = false, reach = false, party = false, handles = false, mini = false, linked = false } = {}) {
+  const k = ROOM_KINDS[r.kind] || ROOM_KINDS.room;
+  const x = r.x * CELL;
+  const y = r.y * CELL;
+  const w = r.w * CELL;
+  const h = r.h * CELL;
+  const cls = ['dm-dg-room', sel ? 'sel' : '', fog ? 'fog' : '', reach ? 'reach' : '', party ? 'party' : '', linked ? 'linked' : ''].filter(Boolean).join(' ');
+  const shape = r.round
+    ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"`
+    : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5"`;
+  const maxChars = Math.max(3, Math.floor(w / 7.5));
+  const name = (r.name || '').length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : (r.name || '');
+  const pending = r.triggers.filter(t => !t.done || t.when === 'enter').length;
+  const stairs = mini ? [] : linksOf(d, r.id).filter((l) => { const o = roomOf(d, otherEnd(l, r.id)); return o && o.floor !== r.floor; });
+  return `<g class="${cls}" data-room="${escapeHtml(r.id)}">
+    ${shape} class="body" fill="${k.fill}"/>
+    ${fog ? `${shape} fill="url(#dgFog)" class="fogfill"/>` : ''}
+    <text x="${x + w / 2}" y="${y + h / 2 + (party ? -4 : 4)}" class="name">${escapeHtml(name)}</text>
+    ${k.icon ? `<text x="${x + 5}" y="${y + 15}" class="kico">${k.icon}</text>` : ''}
+    ${linked ? `<text x="${x + w / 2}" y="${y + h / 2 + 18}" class="name small">🪜 joined</text>` : ''}
+    ${r.triggers.length && !mini ? `<g class="trig${pending ? '' : ' done'}"><rect x="${x + w - 30}" y="${y + 3}" width="27" height="15" rx="7"/><text x="${x + w - 16.5}" y="${y + 14}">⚡${r.triggers.length}</text></g>` : ''}
+    ${stairs.map((l, i) => {
+      const o = roomOf(d, otherEnd(l, r.id));
+      const up = floorIndex(d, o.floor) > floorIndex(d, r.floor);
+      return `<g class="stairs" data-goto="${escapeHtml(o.id)}"><title>To ${escapeHtml(o.name || 'a room')} on ${escapeHtml(floorName(d, o.floor))}</title>
+        <rect x="${x + 4 + i * 34}" y="${y + h - 19}" width="31" height="15" rx="4"/><text x="${x + 19.5 + i * 34}" y="${y + h - 8}">🪜${up ? '↑' : '↓'}</text></g>`;
+    }).join('')}
+    ${party ? `<g class="token"><circle cx="${x + w / 2}" cy="${y + h / 2 + 13}" r="9"/><text x="${x + w / 2}" y="${y + h / 2 + 17}">🧑‍🤝‍🧑</text></g>` : ''}
+    ${handles ? `
+      <rect x="${x + w - 6}" y="${y + h - 6}" width="12" height="12" class="handle" data-handle="resize"><title>Drag to resize</title></rect>
+      <g class="linkdot" data-handle="link"><title>Drag onto another room to join them</title><circle cx="${x + w + 13}" cy="${y + h / 2}" r="10"/><text x="${x + w + 13}" y="${y + h / 2 + 4}">🔗</text></g>
+      <g class="linkdot" data-handle="stairs"><title>Stairs to another floor</title><circle cx="${x + w / 2}" cy="${y + h + 13}" r="10"/><text x="${x + w / 2}" y="${y + h + 17}">🪜</text></g>` : ''}
+  </g>`;
+}
+
 function renderMap() {
+  if (S.layers) { render3d(); return; }
   const d = cur();
   const g = document.getElementById('dgWorld');
   if (!d || !g) return;
@@ -475,65 +731,22 @@ function renderMap() {
   const goodLinks = new Set();
   if (party) linksOf(d, party.id).forEach((l) => { if (passable(d, l, party.id).ok) { reach.add(otherEnd(l, party.id)); goodLinks.add(l.id); } });
   const out = [`<rect x="${v.x - 10}" y="${v.y - 10}" width="${100000}" height="${100000}" fill="url(#dgGrid5)" data-bg="1"/>`];
-
-  // paths
   d.links.forEach((l) => {
     const a = roomOf(d, l.a);
     const b = roomOf(d, l.b);
     if (!a || !b || !here.has(a.id) || !here.has(b.id)) return;
-    const [ax, ay] = edgePoint(a, ...mid(b));
-    const [bx, by] = edgePoint(b, ...mid(a));
-    const k = LINK_KINDS[l.kind] || LINK_KINDS.open;
-    const opened = l.needs && switchOn(d, l.needs);
-    const shut = (l.kind === 'locked' || l.kind === 'blocked') && !opened;
-    const cls = ['dm-dg-link', `k-${l.kind}`, shut ? 'shut' : '', S.sel?.type === 'link' && S.sel.id === l.id ? 'sel' : '', goodLinks.has(l.id) ? 'go' : ''].filter(Boolean).join(' ');
-    const mx = (ax + bx) / 2;
-    const my = (ay + by) / 2;
-    const icon = l.kind === 'locked' && opened ? '🔓' : l.kind === 'blocked' && opened ? '✅' : k.icon;
-    out.push(`<g class="${cls}" data-link="${escapeHtml(l.id)}">
-      <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="hit"/>
-      <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="ln" ${l.kind === 'oneway' ? 'marker-end="url(#dgArrow)"' : ''}/>
-      ${icon ? `<circle cx="${mx}" cy="${my}" r="10" class="badge"/><text x="${mx}" y="${my + 4}" class="ico">${icon}</text>` : ''}
-      ${l.label ? `<text x="${mx}" y="${my + (icon ? 22 : 4) - (icon ? 0 : 8)}" class="lbl">${escapeHtml(l.label)}</text>` : ''}
-    </g>`);
+    out.push(tubeSvg(d, l, ...edgePoint(a, ...mid(b)), ...edgePoint(b, ...mid(a)), { sel: S.sel?.type === 'link' && S.sel.id === l.id, go: goodLinks.has(l.id) }));
   });
-
-  // rooms
   rooms.forEach((r) => {
-    const k = ROOM_KINDS[r.kind] || ROOM_KINDS.room;
-    const x = r.x * CELL;
-    const y = r.y * CELL;
-    const w = r.w * CELL;
-    const h = r.h * CELL;
     const sel = S.sel?.type === 'room' && S.sel.id === r.id;
-    const fog = play && !d.explored.includes(r.id) && r.id !== d.party;
-    const cls = ['dm-dg-room', sel ? 'sel' : '', fog ? 'fog' : '', reach.has(r.id) ? 'reach' : '', party?.id === r.id ? 'party' : ''].filter(Boolean).join(' ');
-    const shape = r.round
-      ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"`
-      : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5"`;
-    const maxChars = Math.max(3, Math.floor(w / 7.5));
-    const name = (r.name || '').length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : (r.name || '');
-    const pending = r.triggers.filter(t => !t.done || t.when === 'enter').length;
-    const stairs = linksOf(d, r.id).filter((l) => { const o = roomOf(d, otherEnd(l, r.id)); return o && o.floor !== r.floor; });
-    out.push(`<g class="${cls}" data-room="${escapeHtml(r.id)}">
-      ${shape} class="body" fill="${k.fill}"/>
-      ${fog ? `${shape} fill="url(#dgFog)" class="fogfill"/>` : ''}
-      <text x="${x + w / 2}" y="${y + h / 2 + (party?.id === r.id ? -4 : 4)}" class="name">${escapeHtml(name)}</text>
-      ${k.icon ? `<text x="${x + 5}" y="${y + 15}" class="kico">${k.icon}</text>` : ''}
-      ${r.triggers.length ? `<g class="trig${pending ? '' : ' done'}"><rect x="${x + w - 30}" y="${y + 3}" width="27" height="15" rx="7"/><text x="${x + w - 16.5}" y="${y + 14}">⚡${r.triggers.length}</text></g>` : ''}
-      ${stairs.map((l, i) => {
-        const o = roomOf(d, otherEnd(l, r.id));
-        const up = d.floors.findIndex(f => f.id === o.floor) > d.floors.findIndex(f => f.id === r.floor);
-        return `<g class="stairs" data-goto="${escapeHtml(o.id)}"><title>To ${escapeHtml(o.name || 'a room')} on ${escapeHtml(floorName(d, o.floor))}</title>
-          <rect x="${x + 4 + i * 34}" y="${y + h - 19}" width="31" height="15" rx="4"/><text x="${x + 19.5 + i * 34}" y="${y + h - 8}">🪜${up ? '↑' : '↓'}</text></g>`;
-      }).join('')}
-      ${party?.id === r.id ? `<g class="token"><circle cx="${x + w / 2}" cy="${y + h / 2 + 13}" r="9"/><text x="${x + w / 2}" y="${y + h / 2 + 17}">🧑‍🤝‍🧑</text></g>` : ''}
-      ${sel && !play && S.tool === 'select' ? `
-        <rect x="${x + w - 6}" y="${y + h - 6}" width="12" height="12" class="handle" data-handle="resize"/>
-        <g class="linkdot" data-handle="link"><circle cx="${x + w + 12}" cy="${y + h / 2}" r="9"/><text x="${x + w + 12}" y="${y + h / 2 + 4}">🔗</text></g>` : ''}
-    </g>`);
+    out.push(roomSvg(d, r, {
+      sel,
+      fog: play && !d.explored.includes(r.id) && r.id !== d.party,
+      reach: reach.has(r.id),
+      party: party?.id === r.id,
+      handles: sel && !play && S.tool === 'select',
+    }));
   });
-
   // what's being drawn right now
   const dr = S.drag;
   if (dr?.type === 'draw' && dr.moved) {
@@ -543,11 +756,11 @@ function renderMap() {
   if (dr?.type === 'link') {
     const a = roomOf(d, dr.from);
     const [ax, ay] = edgePoint(a, dr.x, dr.y);
-    const tgt = dr.over ? roomOf(d, dr.over) : null;
-    out.push(`<line x1="${ax}" y1="${ay}" x2="${dr.x}" y2="${dr.y}" class="dm-dg-linkghost${tgt ? ' ok' : ''}"/>`);
+    out.push(`<line x1="${ax}" y1="${ay}" x2="${dr.x}" y2="${dr.y}" class="dm-dg-linkghost${dr.over ? ' ok' : ''}"/>`);
   }
   if (!rooms.length) {
-    out.push(`<text x="${v.x + (document.getElementById('dgSvg').clientWidth / v.zoom) / 2}" y="${v.y + (document.getElementById('dgSvg').clientHeight / v.zoom) / 2}" class="dm-dg-emptytext">${play ? 'Nothing on this floor yet' : 'Pick ⬜ Room and drag on the grid -- or double-click it'}</text>`);
+    const svg = document.getElementById('dgSvg');
+    out.push(`<text x="${v.x + (svg.clientWidth / v.zoom) / 2}" y="${v.y + (svg.clientHeight / v.zoom) / 2}" class="dm-dg-emptytext">${play ? 'Nothing on this floor yet' : 'Pick ⬜ Room and drag on the grid -- or double-click it'}</text>`);
   }
   g.innerHTML = out.join('');
 }
@@ -556,6 +769,107 @@ function drawBox(dr) {
   const x = Math.min(dr.cx0, dr.cx1);
   const y = Math.min(dr.cy0, dr.cy1);
   return { x, y, w: Math.max(1, Math.abs(dr.cx1 - dr.cx0) + 1), h: Math.max(1, Math.abs(dr.cy1 - dr.cy0) + 1) };
+}
+
+// -- the 3D layers ------------------------------------------------------------
+// (the user's call, 2026-11-27) Every floor at once, stacked: each a see-through plate with its rooms and paths, the
+// stairs tubes running between them. Drawn by hand (no 3D library): turned about the middle (yaw), tipped towards the
+// DM (pitch), then flattened onto the screen -- the lowest floor first, so the ones above sit on top of it.
+
+/** The dungeon's footprint (every floor the same size, so they stack) and how a point (x, y on its floor, z up) lands
+ * on the screen: `pre` before the zoom and the panning, `P` on the screen. */
+function geo3d(d, W, H) {
+  const rs = d.rooms;
+  const pad = CELL * 2;
+  const x0 = Math.min(...rs.map(r => r.x)) * CELL - pad;
+  const y0 = Math.min(...rs.map(r => r.y)) * CELL - pad;
+  const x1 = Math.max(...rs.map(r => r.x + r.w)) * CELL + pad;
+  const y1 = Math.max(...rs.map(r => r.y + r.h)) * CELL + pad;
+  const gap = Math.max(CELL * 6, Math.max(x1 - x0, y1 - y0) * 0.45);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const cz = ((d.floors.length - 1) * gap) / 2;
+  const v = S.v3;
+  const cyaw = Math.cos(v.yaw);
+  const syaw = Math.sin(v.yaw);
+  const sp = Math.sin(v.pitch);
+  const cp = Math.cos(v.pitch);
+  const pre = (x, y, z) => {
+    const dx = x - cx;
+    const dy = y - cy;
+    return [dx * cyaw - dy * syaw, (dx * syaw + dy * cyaw) * sp - (z - cz) * cp];
+  };
+  const P = (x, y, z) => { const [X, Y] = pre(x, y, z); return [W / 2 + v.px + X * v.zoom, H / 2 + v.py + Y * v.zoom]; };
+  return { x0, y0, x1, y1, gap, pre, P };
+}
+
+function roomOutline(r) {
+  const x = r.x * CELL;
+  const y = r.y * CELL;
+  const w = r.w * CELL;
+  const h = r.h * CELL;
+  if (!r.round) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  return Array.from({ length: 24 }, (_, i) => [x + w / 2 + (w / 2) * Math.cos((i / 24) * Math.PI * 2), y + h / 2 + (h / 2) * Math.sin((i / 24) * Math.PI * 2)]);
+}
+
+function render3d() {
+  const d = cur();
+  const g = document.getElementById('dgWorld');
+  const svg = document.getElementById('dgSvg');
+  if (!d || !g) return;
+  g.setAttribute('transform', '');
+  const W = svg.clientWidth || 800;
+  const H = svg.clientHeight || 600;
+  if (!d.rooms.length) {
+    g.innerHTML = `<text x="${W / 2}" y="${H / 2}" class="dm-dg-emptytext">No rooms yet -- draw some in ▦ Floor first</text>`;
+    return;
+  }
+  const geo = geo3d(d, W, H);
+  const play = S.mode === 'play';
+  const party = play ? roomOf(d, d.party) : null;
+  const tube = Math.max(6, 18 * S.v3.zoom);
+  const pts = (list, z) => list.map(([x, y]) => geo.P(x, y, z).map(n => n.toFixed(1)).join(',')).join(' ');
+  const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="transparent" data-bg="1"/>`];
+  d.floors.forEach((f, i) => {
+    const z = i * geo.gap;
+    const corners = [[geo.x0, geo.y0], [geo.x1, geo.y0], [geo.x1, geo.y1], [geo.x0, geo.y1]];
+    out.push(`<polygon points="${pts(corners, z)}" class="dm-dg-plate${f.id === S.floor ? ' cur' : ''}"/>`);
+    const left = corners.map(([x, y]) => geo.P(x, y, z)).sort((a, b) => a[0] - b[0])[0];
+    out.push(`<text x="${left[0] - 8}" y="${left[1] + 4}" class="dm-dg-platename${f.id === S.floor ? ' cur' : ''}">${escapeHtml(f.name || 'Floor')}</text>`);
+    const rooms = d.rooms.filter(r => r.floor === f.id);
+    const here = new Set(rooms.map(r => r.id));
+    d.links.forEach((l) => {
+      const a = roomOf(d, l.a);
+      const b = roomOf(d, l.b);
+      if (!a || !b || !here.has(a.id) || !here.has(b.id)) return;
+      const [ax, ay] = geo.P(...edgePoint(a, ...mid(b)), z);
+      const [bx, by] = geo.P(...edgePoint(b, ...mid(a)), z);
+      out.push(tubeSvg(d, l, ax, ay, bx, by, { sel: S.sel?.type === 'link' && S.sel.id === l.id, width: tube }));
+    });
+    rooms.forEach((r) => {
+      const k = ROOM_KINDS[r.kind] || ROOM_KINDS.room;
+      const sel = S.sel?.type === 'room' && S.sel.id === r.id;
+      const fog = play && !d.explored.includes(r.id) && r.id !== d.party;
+      const cls = ['dm-dg-room3', sel ? 'sel' : '', fog ? 'fog' : '', party?.id === r.id ? 'party' : ''].filter(Boolean).join(' ');
+      const [tx, ty] = geo.P(...mid(r), z);
+      out.push(`<g class="${cls}" data-room="${escapeHtml(r.id)}"><polygon points="${pts(roomOutline(r), z)}" fill="${k.fill}" class="body"/>
+        ${S.v3.zoom > 0.35 ? `<text x="${tx}" y="${ty + 4}" class="name">${k.icon ? `${k.icon} ` : ''}${escapeHtml(r.name || '')}</text>` : ''}
+        ${party?.id === r.id ? `<circle cx="${tx}" cy="${ty - 12}" r="7" class="token"/>` : ''}</g>`);
+    });
+    // the stairs going up from this floor, to whichever floor they reach (above this one, under the next plate)
+    d.links.forEach((l) => {
+      const a = roomOf(d, l.a);
+      const b = roomOf(d, l.b);
+      if (!a || !b || a.floor === b.floor) return;
+      const ia = floorIndex(d, a.floor);
+      const ib = floorIndex(d, b.floor);
+      if (Math.min(ia, ib) !== i) return;
+      const [ax, ay] = geo.P(...mid(a), ia * geo.gap);
+      const [bx, by] = geo.P(...mid(b), ib * geo.gap);
+      out.push(tubeSvg(d, l, ax, ay, bx, by, { sel: S.sel?.type === 'link' && S.sel.id === l.id, width: tube }));
+    });
+  });
+  g.innerHTML = out.join('');
 }
 
 // -- the mouse / finger -------------------------------------------------------
@@ -588,13 +902,19 @@ function wireStage() {
   svg.addEventListener('pointerdown', (e) => {
     const d = cur();
     if (!d) return;
-    const [wx, wy] = toWorld(e);
     const roomEl = e.target.closest('[data-room]');
     const linkEl = e.target.closest('[data-link]');
     const handle = e.target.closest('[data-handle]')?.dataset.handle;
     const gotoEl = e.target.closest('[data-goto]');
     const base = { sx: e.clientX, sy: e.clientY, moved: false };
     svg.setPointerCapture(e.pointerId);
+    if (S.layers) {
+      // left: turn it; right (or Shift): move it -- a click on a room picks it
+      const pan = e.button === 1 || e.button === 2 || e.shiftKey;
+      S.drag = { ...base, type: pan ? 'pan3' : 'orbit', v0: { ...S.v3 }, click: e.button === 0 ? roomEl?.dataset.room || null : null };
+      return;
+    }
+    const [wx, wy] = toWorld(e);
     if (e.button === 1 || e.button === 2) { S.drag = { ...base, type: 'pan', v0: { ...view() } }; return; }
     if (gotoEl) { S.drag = { ...base, type: 'goto', id: gotoEl.dataset.goto }; return; }
     if (S.mode === 'play') {
@@ -611,6 +931,7 @@ function wireStage() {
       return;
     }
     // select
+    if (handle === 'stairs') { S.drag = { ...base, type: 'stairs', id: S.sel.id }; return; }
     if (handle === 'resize' || handle === 'link') {
       const r = roomOf(d, S.sel.id);
       S.drag = handle === 'resize'
@@ -645,6 +966,14 @@ function wireStage() {
     }
     if (!dr.moved) return;
     const d = cur();
+    if (dr.type === 'orbit' || dr.type === 'pan3') {
+      const dx = e.clientX - dr.sx;
+      const dy = e.clientY - dr.sy;
+      if (dr.type === 'pan3') { S.v3.px = dr.v0.px + dx; S.v3.py = dr.v0.py + dy; }
+      else { S.v3.yaw = dr.v0.yaw + dx * 0.008; S.v3.pitch = Math.min(1.5, Math.max(0.3, dr.v0.pitch + dy * 0.006)); }
+      renderMap();
+      return;
+    }
     const [wx, wy] = toWorld(e);
     if (dr.type === 'pan') {
       const v = view();
@@ -674,6 +1003,32 @@ function wireStage() {
     S.drag = null;
     if (!dr) return;
     const d = cur();
+    if (dr.type === 'stairs') { const r = roomOf(d, dr.id); if (r) openStairsPicker(d, r); return; }
+    if (dr.type === 'orbit' || dr.type === 'pan3') {
+      if (dr.moved) return;
+      const id = dr.click;
+      if (!id) { if (S.sel) { S.sel = null; renderMap(); renderInspector(); } return; }
+      const r = roomOf(d, id);
+      const now = Date.now();
+      if (S.lastClick.id === id && now - S.lastClick.at < 350) {
+        S.lastClick = { id: null, at: 0 };
+        if (S.mode === 'play') { moveParty(d, id); return; }
+        // build: that floor, flat, with the room picked
+        S.sel = { type: 'room', id };
+        S.floor = r.floor;
+        S.layers = false;
+        renderMain();
+        renderInspector();
+        return;
+      }
+      S.lastClick = { id, at: now };
+      S.sel = { type: 'room', id };
+      S.floor = r.floor;
+      renderFloors();
+      renderMap();
+      renderInspector();
+      return;
+    }
     if (dr.type === 'goto') {
       const o = roomOf(d, dr.id);
       if (!o) return;
@@ -745,7 +1100,10 @@ function addRoom(d, box) {
 function addLink(d, a, b, kind = 'open', { select = true } = {}) {
   if (a === b) return;
   const same = d.links.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
-  if (same) { S.sel = { type: 'link', id: same.id }; renderMap(); renderInspector(); toast('Those two are already joined -- here is the path.'); return; }
+  if (same) {
+    if (!select) { toast('Those two are already joined.'); return; }
+    S.sel = { type: 'link', id: same.id }; renderMap(); renderInspector(); toast('Those two are already joined -- here is the path.'); return;
+  }
   remember();
   const l = { id: newId('ln'), a, b, kind, label: '', needs: '' };
   d.links.push(l);
@@ -784,10 +1142,11 @@ if (typeof document !== 'undefined') {
       if (S.sel) { S.sel = null; renderMap(); renderInspector(); }
       return;
     }
+    if (e.key.toLowerCase() === 'l') { setLayers(!S.layers); return; }
     if (S.mode !== 'build') return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); deleteSelected(); return; }
     const tool = { v: 'select', r: 'room', p: 'path' }[e.key.toLowerCase()];
-    if (tool) setTool(tool);
+    if (tool && !S.layers) setTool(tool);
   });
 }
 
@@ -888,12 +1247,14 @@ function dungeonPanel(d) {
     ${field('Notes', txt('notes', d.notes, 'The story, what lives here, what the players are after…', 4))}
 
     <div class="dm-dg-ptitle">🏢 Floors</div>
-    <div class="dm-dg-floorlist">${d.floors.map((f, i) => `<div class="dm-dg-floorrow">
+    <div class="dm-hint">The top floor first. Stairs stay joined when a floor moves.</div>
+    <div class="dm-dg-floorlist">${topFirst(d).map((f) => { const i = floorIndex(d, f.id); return `<div class="dm-dg-floorrow">
       <input class="dm-input" data-floorname="${escapeHtml(f.id)}" value="${escapeHtml(f.name)}" maxlength="40">
-      <button class="dm-btn small" data-act="floor-up" data-id="${escapeHtml(f.id)}" title="Move up the list" ${i ? '' : 'disabled'}>▲</button>
-      <button class="dm-btn small" data-act="floor-down" data-id="${escapeHtml(f.id)}" title="Move down the list" ${i < d.floors.length - 1 ? '' : 'disabled'}>▼</button>
+      <button class="dm-btn small" data-act="floor-up" data-id="${escapeHtml(f.id)}" title="One floor up" ${i < d.floors.length - 1 ? '' : 'disabled'}>▲</button>
+      <button class="dm-btn small" data-act="floor-down" data-id="${escapeHtml(f.id)}" title="One floor down" ${i ? '' : 'disabled'}>▼</button>
       <button class="dm-btn small danger" data-act="floor-del" data-id="${escapeHtml(f.id)}" title="Delete this floor" ${d.floors.length > 1 ? '' : 'disabled'}>🗑</button>
-    </div>`).join('')}</div>
+    </div>`; }).join('')}</div>
+    <button class="dm-btn small" data-act="floor-add">＋ Add a floor…</button>
 
     ${switchesHtml(d, true)}
 
@@ -918,7 +1279,6 @@ function kindChips(kinds, cur, attr) {
 
 function roomPanel(d, r) {
   const ways = linksOf(d, r.id);
-  const otherFloors = d.rooms.filter(x => x.floor !== r.floor);
   return `<div class="dm-dg-panel">
     <div class="dm-dg-ptitle">⬜ Room <button class="dm-btn small danger" data-act="room-del" title="Delete (Del)">🗑 Delete</button></div>
     ${field('Name', inp('name', r.name, 'The room\'s name'))}
@@ -938,13 +1298,7 @@ function roomPanel(d, r) {
       const away = o?.floor !== r.floor;
       return `<button class="dm-dg-way" data-sel-link="${escapeHtml(l.id)}">${k.icon || '↔'} <span>${escapeHtml(o?.name || '?')}${away ? ` <small>(${escapeHtml(floorName(d, o.floor))})</small>` : ''}</span><small>${escapeHtml(k.label)}${l.kind === 'oneway' ? (l.a === r.id ? ' · out' : ' · in') : ''}</small></button>`;
     }).join('') || '<div class="dm-hint"><em>Not joined to anything -- drag its 🔗 dot onto another room.</em></div>'}</div>
-    ${d.floors.length > 1 ? `<select class="dm-select" data-act-select="stairs">
-      <option value="">🪜 Stairs to a room on another floor…</option>
-      ${d.floors.filter(f => f.id !== r.floor).map(f => {
-        const here = otherFloors.filter(x => x.floor === f.id);
-        return here.length ? `<optgroup label="${escapeHtml(f.name)}">${here.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name || 'Unnamed room')}</option>`).join('')}</optgroup>` : '';
-      }).join('')}
-    </select>` : '<div class="dm-hint">Add a floor (＋ Floor above the map) to put stairs in.</div>'}
+    <button class="dm-btn small dm-dg-stairsbtn" data-act="stairs" title="Join this room to a room on another floor">🪜 Add stairs…</button>
 
     <div class="dm-dg-ptitle">⚡ Triggers</div>
     <div class="dm-dg-trigs">${r.triggers.map(t => triggerHtml(d, t)).join('') || '<div class="dm-hint"><em>Nothing happens here yet.</em></div>'}</div>
@@ -1082,9 +1436,6 @@ function wireInspector(box, d, room, link) {
       if (k === 'needs') el.closest('.dm-dg-trig').querySelector('[data-tf="needsOn"]').hidden = !el.value;
       if (k === 'when') { t.done = false; renderInspector(); }
       changed();
-    } else if (el.dataset.actSelect === 'stairs' && el.value) {
-      addLink(d, room.id, el.value, 'stairs', { select: false });
-      renderFloors();
     }
   };
   box.onclick = async (e) => {
@@ -1145,10 +1496,14 @@ function wireInspector(box, d, room, link) {
       d.links.forEach((l) => { if (l.needs === id) l.needs = ''; });
       d.rooms.forEach(r => r.triggers.forEach((t) => { if (t.needs === id) t.needs = ''; if (t.sets === id) t.sets = ''; }));
       changed({ insp: true });
+    } else if (act === 'stairs') {
+      openStairsPicker(d, room);
+    } else if (act === 'floor-add') {
+      addFloorDialog(d);
     } else if (act === 'floor-up' || act === 'floor-down') {
       remember();
       const i = d.floors.findIndex(f => f.id === id);
-      const j = act === 'floor-up' ? i - 1 : i + 1;
+      const j = act === 'floor-up' ? i + 1 : i - 1;
       [d.floors[i], d.floors[j]] = [d.floors[j], d.floors[i]];
       saveSoon(); renderFloors(); renderInspector(); renderMap();
     } else if (act === 'floor-del') {

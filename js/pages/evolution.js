@@ -828,6 +828,12 @@ async function checkAndPreloadEvolutionVideo() {
   evolutionVideoUrl = null;
   evolutionVideoBlobUrl = null;
   evolutionVideoReady = null;
+  // The evolution music starts as the form opens, video or not (the user's call, 2026-11-28: the default evolution has
+  // it too) -- with the player likely still adjusting stat points for a while yet, this gives the
+  // EvolutionStart->Evolution handoff plenty of room to settle into the loop well before the video (or the default
+  // evolution) ever appears, instead of the two coinciding and sounding like a restart right as it starts. It plays
+  // on until the finish sound; Cancel stops it.
+  audioManager.playEvolutionSequence();
   try {
     const result = await PokemonAPI.getEvolutionVideo(currentPokemon.name, selectedPokemon.name);
     if (result.status === 'success' && result.url) {
@@ -846,14 +852,6 @@ async function checkAndPreloadEvolutionVideo() {
         .then(res => res.ok ? res.blob() : null)
         .then(blob => { if (blob) evolutionVideoBlobUrl = URL.createObjectURL(blob); })
         .catch(() => {});
-
-      // Start the loop here, as soon as we know a video exists, instead of
-      // waiting for Confirm -- with the player likely still adjusting stat
-      // points for a while yet, this gives the EvolutionStart->Evolution
-      // handoff plenty of room to settle into the loop well before the
-      // video ever appears, instead of the two coinciding and sounding
-      // like a restart right as the video starts playing.
-      audioManager.playEvolutionSequence();
     }
   } catch (err) {
     console.warn('[Evolution] Video check failed:', err);
@@ -1168,8 +1166,8 @@ async function playEvolutionVideoTransition() {
 }
 
 // ---------------------------------------------------------------------------
-// The default evolution, for a pair with no video (the user's call, 2026-11-28): the Pokemon as it is ("… is
-// evolving…") while the server works, a white-blue glow fading in and out (DEFAULT_FLASH_MS each way) with the
+// The default evolution, for a pair with no video (the user's call, 2026-11-28): the Pokemon as it is (no words) while
+// the server works and the evolution music plays, a white-blue glow fading in and out (DEFAULT_FLASH_MS each way) with the
 // evolved Pokemon under it, then the finish sound. In the body (styled in css/styles.css), so the card can open under
 // it and it fades out over that. The display does the same, cued step by step.
 // ---------------------------------------------------------------------------
@@ -1183,8 +1181,7 @@ async function openDefaultEvolution() {
   stage.className = 'evo-default';
   stage.id = 'evoDefaultStage';
   stage.innerHTML = `<div class="evo-default-pic">${spriteMediaHtml(from, currentPokemon.name)}</div>
-    <div class="evo-default-text"></div><div class="evo-default-flash"></div>`;
-  stage.querySelector('.evo-default-text').textContent = `${currentPokemon.name} is evolving…`;
+    <div class="evo-default-flash"></div>`;
   document.body.appendChild(stage);
   // the display along with it: told the pictures (the evolved one as the species looks, to fetch meanwhile)
   displayCue = [currentPokemon.name, selectedPokemon.name];
@@ -1203,7 +1200,6 @@ async function flashDefaultEvolution(stage, evolved) {
   stage.classList.add('flash');
   await wait(DEFAULT_FLASH_MS);
   stage.querySelector('.evo-default-pic').innerHTML = spriteMediaHtml(to, selectedPokemon.name);
-  stage.querySelector('.evo-default-text').textContent = `${currentPokemon.name} evolved into ${selectedPokemon.name}!`;
   await wait(150);
   stage.classList.remove('flash');
   await wait(DEFAULT_FLASH_MS);

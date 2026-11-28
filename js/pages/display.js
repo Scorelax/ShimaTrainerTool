@@ -413,7 +413,6 @@ function defaultEvolution({ stage, key, fromName, toName, fromImage, toImage }) 
   const overlay = document.getElementById('evoOverlay');
   const box = document.getElementById('evoDefault');
   const pic = document.getElementById('evoDefaultPic');
-  const text = document.getElementById('evoDefaultText');
   const flash = document.getElementById('evoFlash');
   const video = document.getElementById('evoVideo');
   if (!overlay || !box) return;
@@ -428,7 +427,6 @@ function defaultEvolution({ stage, key, fromName, toName, fromImage, toImage }) 
     box.hidden = false;
     flash.classList.remove('on');
     pic.innerHTML = spriteMediaHtml(fromImage || 'assets/Pokeball.png', fromName || '');
-    text.textContent = `${fromName} is evolving…`;
     if (toImage) prefetchSprite(toImage);
     void overlay.offsetWidth;
     overlay.classList.add('visible');
@@ -443,7 +441,6 @@ function defaultEvolution({ stage, key, fromName, toName, fromImage, toImage }) 
     setTimeout(() => {
       if (run !== evoRun) return;
       pic.innerHTML = spriteMediaHtml(toImage || 'assets/Pokeball.png', toName || '');
-      text.textContent = `${fromName} evolved into ${toName}!`;
       setTimeout(() => flash.classList.remove('on'), 150);
     }, DEFAULT_FLASH_MS);
   } else if (stage === 'default-end') {

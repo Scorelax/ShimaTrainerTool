@@ -991,7 +991,6 @@ body {
 .evo-default.visible { opacity: 1; pointer-events: auto; }
 .evo-default-pic { width: min(70vw, 45vh); height: min(70vw, 45vh); display: flex; align-items: center; justify-content: center; }
 .evo-default-pic img, .evo-default-pic video { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 24px rgba(150, 205, 255, 0.45)); }
-.evo-default-text { color: #fff; font-size: 1.25rem; font-weight: 800; text-align: center; padding: 0 1.5rem; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
 .evo-default-flash {
   position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
   background: radial-gradient(circle at 50% 42%, #ffffff 0%, #e6f5ff 45%, #a8dbff 100%);

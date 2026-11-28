@@ -205,7 +205,7 @@ function pictureHtml(url, instead = '') {
 
 /** A picture from the DM's computer onto the Pi -> its URL (null: none picked / it failed, already told). A PNG stays a
  * PNG (an icon's see-through background kept). */
-function uploadPicture(maxSide = PICTURE_SIDE) {
+export function uploadPicture(maxSide = PICTURE_SIDE) {
   return new Promise((resolve) => {
     const el = document.createElement('input');
     el.type = 'file';
@@ -227,7 +227,7 @@ function uploadPicture(maxSide = PICTURE_SIDE) {
 /** One of the pictures already uploaded as backgrounds in the Display module (the user's call, 2026-10-20: no need to
  * upload the same picture twice) -> its URL (null: none picked / it failed, already told). Searchable by name and by
  * the folder it's in. The event keeps pointing at the background's file, so deleting it there takes it off here too. */
-async function pickBackground(locationId = '') {
+export async function pickBackground(locationId = '') {
   let images, folders;
   try {
     const [res, f] = await Promise.all([DmAPI.displayImages(), DmAPI.getState('display-folders').catch(() => null)]);

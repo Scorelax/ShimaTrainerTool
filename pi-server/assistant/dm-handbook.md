@@ -158,8 +158,14 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   check it, build it; older maps can be put back), or adds a region at a time. **🌲 Tree areas** picks which tree
   models grow where.
 - **🏰 Dungeons** — the DM's dungeon maps. **＋ New dungeon**, then in **✏️ Build**: **⬜ Room** drags out a room on the
-  grid (or double-click the empty grid), **🔗 Path** drags from one room to another (or drag a selected room's 🔗 dot).
-  Click a room for its name, kind (Entrance, Cave, Treasure, Boss…), square or round, what they see, DM notes, and its
+  grid (rooms are only drawn, never made by a click), and the tool goes back to **👆 Select** afterwards. Paths: drag a
+  selected room's **🔗 dot** onto another room — or let go anywhere and the path ends there in a small round **path
+  end** (a corridor going on). A path end can be dragged (onto a room to join the path there), carried on with its own
+  🔗 dot, or taken up or down a floor with its 🪜 (**🪜 Up or down a floor…**). In Play the ways list follows paths
+  through their ends to the room beyond (or says "Dead end"). The room's name sits above it. Click a room for its name,
+  kind (Room, Entrance, Boss), **colour** (swatches or 🎨 any colour), shape (square, round, triangle — **↻ Turn**
+  points a triangle another way), **picture** (⬆ Upload, or 🖼️ Select image from the Display module's backgrounds; it
+  fills the room on the map and in 3D, and shows on the Play panel), what they see, DM notes, and its
   **⚡ Triggers** (the first time they come in / every time / when they search / when the DM decides — each can wait on
   a switch or a condition in the DM's words, and flip a switch). Click a path for its kind: open, door, locked, secret,
   one-way (⇄ turns it), blocked, stairs; paths are drawn as tubes. Locked and blocked ones can open with a **🎚️ Switch**
@@ -167,8 +173,8 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   shows the stack of floors and the new one goes where the DM clicks (on top, at the bottom, or between two — stairs
   already between those stay joined; stairs join rooms, so they can skip floors). Stairs: a selected room's **🪜 dot**
   or **🪜 Add stairs…** opens the other floors drawn whole, with the room's own spot dashed on them — click the room
-  the stairs come out in, or an empty spot to make one there. **🧊 3D layers** (or L) shows every floor stacked: drag
-  to turn it, right-click and hold to move it, scroll to zoom, double-click a room to open its floor (in Play: to move
+  the stairs come out in, or an empty spot for a path end there. **🧊 3D layers** (or L) shows every floor stacked: drag
+  to move it, right-click and hold (or Shift-drag) to turn it, scroll to zoom, double-click a room to open its floor (in Play: to move
   the party there). Undo with ↶ / Ctrl+Z; Delete removes what's selected. **🎲 Play** runs it: double-click a room
   (or **🚶 Move the party here**) to move the party; rooms not explored yet are hatched, the ways on from the party's room
   are listed (and lit green on the map, shut ones red), triggers pop up as they come in, switches flip with a toggle,
@@ -200,8 +206,8 @@ the picture(s). They're used at once.
 **Create an event:** Admin → **📅 Events** → **＋ New event** → fill in the title, description, trigger, timeframe,
 where, and a picture if wanted. Or from a location in **📍 Locations** → **＋ New event here**.
 
-**Map a dungeon:** Admin → **🏰 Dungeons** → **＋ New dungeon** → draw rooms with **⬜ Room**, join them with
-**🔗 Path**, add floors with **＋ Floor**, click a room to add triggers. At the table, switch to **🎲 Play** and
+**Map a dungeon:** Admin → **🏰 Dungeons** → **＋ New dungeon** → draw rooms with **⬜ Room**, join them by dragging a
+room's **🔗 dot** (to another room, or anywhere for a corridor that ends there), add floors with **＋ Floor**, click a room to add triggers. At the table, switch to **🎲 Play** and
 double-click the room the party walks into.
 
 **ShimAI (this chat)** can draft an encounter and, when asked, save it into the encounter library; it then

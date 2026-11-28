@@ -57,13 +57,24 @@ def handle(conn, action, params):
         # The evolution video on the table's display too (the user's call, 2026-11-28): the evolving player's phone
         # says 'prepare' (a video was found -- the display fetches it while the form is filled in), 'play' (as the
         # phone fades into it) or 'stop' (cancelled, or the evolution failed). Only a video that's really on the Pi.
+        # With no video, the default evolution (the Pokemon, a glow, the evolved one): 'default-start' (both pictures),
+        # 'default-flash' (the evolved one's own picture), 'default-end'. Pictures only from this Pi (a path, no scheme).
         stage = params.get('stage')
-        if stage not in ('prepare', 'play', 'stop') or not params.get('from') or not params.get('to'):
+        if stage not in ('prepare', 'play', 'stop', 'default-start', 'default-flash', 'default-end') \
+                or not params.get('from') or not params.get('to'):
             raise ValueError('Missing or unknown evolution cue')
+        key = f"{params['from']}>{params['to']}"
+        if stage.startswith('default-'):
+            def own_picture(value):
+                value = str(value or '')
+                return value if value and ':' not in value and not value.startswith('//') else ''
+            live.publish({'type': 'evolution-video', 'stage': stage, 'key': key,
+                          'fromName': params['from'], 'toName': params['to'],
+                          'fromImage': own_picture(params.get('fromImage')), 'toImage': own_picture(params.get('toImage'))})
+            return {'status': 'success'}
         url = media.local_evolution_video_url(params['from'], params['to'])
         if url or stage == 'stop':
-            live.publish({'type': 'evolution-video', 'stage': stage, 'url': url,
-                          'key': f"{params['from']}>{params['to']}"})
+            live.publish({'type': 'evolution-video', 'stage': stage, 'url': url, 'key': key})
         return {'status': 'success', 'url': url}
 
     if action == 'battle-animation':

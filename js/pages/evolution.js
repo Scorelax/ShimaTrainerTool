@@ -6,7 +6,7 @@ import { PokemonAPI } from '../api.js';
 import { showSuccess, showError } from '../utils/notifications.js';
 import { audioManager } from '../utils/audio.js';
 import { initializeVisibility, getPokemonVisibility, shownEvolutions } from '../utils/visibility.js';
-import { showLoadingWithSplash, hideLoading } from '../utils/splash.js';
+import { hideLoading } from '../utils/splash.js';
 import { spriteMediaHtml, renderSpriteInto, prefetchSprite } from '../utils/sprite-media.js';
 import { loadTrainer } from '../utils/trainer-data.js';
 
@@ -23,12 +23,15 @@ let evolutionVideoReady = null;
 // The pair the table's display was told to get ready for ([from, to]) -- told 'play' / 'stop' for the same one.
 let displayCue = null;
 
-/** The table's display, along with this phone (the user's call, 2026-11-28): 'prepare' | 'play' | 'stop'. */
-function cueDisplay(stage) {
+/** The table's display, along with this phone (the user's call, 2026-11-28): 'prepare' | 'play' | 'stop' for a video,
+ * 'default-start' | 'default-flash' | 'default-end' for the evolution without one (with its pictures in `extra`). */
+function cueDisplay(stage, extra = {}) {
   if (!displayCue) return;
-  PokemonAPI.evolutionCue(stage, ...displayCue);
-  if (stage === 'stop') displayCue = null;
+  PokemonAPI.evolutionCue(stage, ...displayCue, extra);
+  if (stage === 'stop' || stage === 'default-end') displayCue = null;
 }
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function renderEvolution() {
   const selectedPokemonName = sessionStorage.getItem('selectedPokemonName');
@@ -1001,24 +1004,20 @@ async function confirmEvolution() {
 
   document.getElementById('evolutionModal').classList.remove('visible');
 
-  // Only show the plain splash loading screen when there's no transition
-  // video -- the video overlay (opaque, fixed, covers everything) handles
-  // hiding the old content itself when one exists.
+  // A transition video if there is one; else the default evolution (the user's call, 2026-11-28, in place of the
+  // splash screen): the Pokemon as it is, a white-blue glow, the one it evolved into -- on the display too.
   const hasVideo = !!evolutionVideoUrl;
-  if (!hasVideo) {
-    const splashUrl = sessionStorage.getItem('preloadedSplashImage');
-    showLoadingWithSplash(splashUrl);
-    document.getElementById('content').innerHTML = '<div class="loading">Evolving Pokemon...</div>';
-  }
+  let stage = null;
 
   try {
-    // Run the server call and the video transition concurrently -- the
-    // video's play time absorbs the API latency instead of stacking after
-    // it. Invisible to the player either way, since they're watching the
-    // video regardless.
+    // The server call runs while the video (or the Pokemon as it is) is on the screen -- its time absorbs the call's
+    // instead of stacking after it.
+    const evolving = evolveOnServer(str, dex, con, int, wis, cha);
+    evolving.catch(() => {}); // a failure is handled where it's awaited, below
+    if (!hasVideo) stage = await openDefaultEvolution();
     const [finalEvolvedPokemon] = await Promise.all([
-      evolveOnServer(str, dex, con, int, wis, cha),
-      hasVideo ? playEvolutionVideoTransition() : Promise.resolve()
+      evolving,
+      hasVideo ? playEvolutionVideoTransition() : wait(1200), // the Pokemon as it is, shown a moment at least
     ]);
 
     // Clean up pre-evolved Pokemon from cache
@@ -1035,9 +1034,8 @@ async function confirmEvolution() {
     sessionStorage.setItem('selectedPokemonName', finalEvolvedPokemon.name);
 
     console.log('[Evolution] Stored in sessionStorage, about to navigate');
-    displayCue = null; // done: the display plays its video out and fades back on its own
-
     if (hasVideo) {
+      displayCue = null; // done: the display plays its video out and fades back on its own
       // Still covered by the opaque video overlay -- navigate first so
       // there's no flash of stale content, then fade out to reveal it.
       window.dispatchEvent(new CustomEvent('navigate', {
@@ -1045,12 +1043,15 @@ async function confirmEvolution() {
       }));
       fadeOutEvolutionVideoOverlay();
     } else {
-      hideLoading();
+      // the glow, the evolved Pokemon, its sound -- then its card, faded into
+      await flashDefaultEvolution(stage, finalEvolvedPokemon);
       audioManager.stopBg();
       await audioManager.playSfxAndWait('EvolutionFinish');
+      cueDisplay('default-end');
       window.dispatchEvent(new CustomEvent('navigate', {
         detail: { route: 'pokemon-card', pokemonName: finalEvolvedPokemon.name }
       }));
+      closeDefaultEvolution(stage);
     }
   } catch (error) {
     console.error('Error during evolution:', error);
@@ -1058,6 +1059,9 @@ async function confirmEvolution() {
       cueDisplay('stop');
       fadeOutEvolutionVideoOverlay();
       audioManager.stopBg();
+    } else {
+      cueDisplay('default-end');
+      closeDefaultEvolution(stage);
     }
     hideLoading();
     showError('Evolution failed. Please try again.');
@@ -1161,6 +1165,54 @@ async function playEvolutionVideoTransition() {
 
   // Let the sting finish even if it outlasts the video itself.
   await finishSting;
+}
+
+// ---------------------------------------------------------------------------
+// The default evolution, for a pair with no video (the user's call, 2026-11-28): the Pokemon as it is ("… is
+// evolving…") while the server works, a white-blue glow fading in and out (DEFAULT_FLASH_MS each way) with the
+// evolved Pokemon under it, then the finish sound. In the body (styled in css/styles.css), so the card can open under
+// it and it fades out over that. The display does the same, cued step by step.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_FLASH_MS = 600;
+
+async function openDefaultEvolution() {
+  const from = currentPokemon.image || 'assets/Pokeball.png';
+  document.getElementById('evoDefaultStage')?.remove();
+  const stage = document.createElement('div');
+  stage.className = 'evo-default';
+  stage.id = 'evoDefaultStage';
+  stage.innerHTML = `<div class="evo-default-pic">${spriteMediaHtml(from, currentPokemon.name)}</div>
+    <div class="evo-default-text"></div><div class="evo-default-flash"></div>`;
+  stage.querySelector('.evo-default-text').textContent = `${currentPokemon.name} is evolving…`;
+  document.body.appendChild(stage);
+  // the display along with it: told the pictures (the evolved one as the species looks, to fetch meanwhile)
+  displayCue = [currentPokemon.name, selectedPokemon.name];
+  cueDisplay('default-start', { fromImage: from, toImage: selectedPokemon.image || '' });
+  prefetchSprite(selectedPokemon.image);
+  void stage.offsetWidth; // laid out first, so it fades in
+  stage.classList.add('visible');
+  await wait(500);
+  return stage;
+}
+
+async function flashDefaultEvolution(stage, evolved) {
+  if (!stage) return;
+  const to = evolved.image || selectedPokemon.image || 'assets/Pokeball.png';
+  cueDisplay('default-flash', { toImage: to });
+  stage.classList.add('flash');
+  await wait(DEFAULT_FLASH_MS);
+  stage.querySelector('.evo-default-pic').innerHTML = spriteMediaHtml(to, selectedPokemon.name);
+  stage.querySelector('.evo-default-text').textContent = `${currentPokemon.name} evolved into ${selectedPokemon.name}!`;
+  await wait(150);
+  stage.classList.remove('flash');
+  await wait(DEFAULT_FLASH_MS);
+}
+
+function closeDefaultEvolution(stage) {
+  if (!stage) return;
+  stage.classList.remove('visible');
+  setTimeout(() => stage.remove(), 500);
 }
 
 /** The video's layer out of the page into the body, styled on its own: the new Pokemon's card replaces this page

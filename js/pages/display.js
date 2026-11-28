@@ -19,7 +19,7 @@ import { CombatAPI, DmAPI } from '../api.js';
 import { initLiveUpdates } from '../utils/live-updates.js';
 import { audioManager } from '../utils/audio.js';
 import { getSettings } from '../utils/settings.js';
-import { spriteMediaHtml, patchPortraitMedia, useSpritePreviews, keepVideosPlaying } from '../utils/sprite-media.js';
+import { spriteMediaHtml, patchPortraitMedia, useSpritePreviews, keepVideosPlaying, prefetchSprite } from '../utils/sprite-media.js';
 import { preloadBattleAnimation, getBattleAnimationUrl } from '../utils/battle-animation.js';
 import { visibleToViewer } from '../utils/combat-visibility.js';
 import { normaliseScene, renderScene, sceneHasContent, sceneOnScreen, battleOnDisplay } from '../utils/display-scene.js';
@@ -87,6 +87,7 @@ async function init() {
     if (stage === 'prepare') prepareEvolution(key, url);
     else if (stage === 'play') playEvolution(key, url);
     else if (stage === 'stop') stopEvolution(key);
+    else if (stage?.startsWith('default-')) defaultEvolution(e.detail);
   });
 
   window.addEventListener('app:display-scene', (e) => {
@@ -354,6 +355,8 @@ async function playEvolution(key, url) {
   const clip = prepareEvolution(key, url); // fetched at 'prepare' -- or now, if this screen missed that
   const run = ++evoRun;
   evoPlaying = key;
+  document.getElementById('evoDefault').hidden = true;
+  video.hidden = false;
   let stopped = false;
   const stop = new Promise((resolve) => { evoEnd = () => { stopped = true; resolve(); }; });
   const wait = (ms, ...also) => Promise.race([new Promise(r => setTimeout(r, ms)), stop, ...also]);
@@ -396,6 +399,70 @@ function finishEvolution(clip, run) {
     video.load();
     if (clip.blobUrl) URL.revokeObjectURL(clip.blobUrl);
     if (evo === clip) evo = null;
+  }, EVO_FADE_MS);
+}
+
+/** No video for the pair (the user's call, 2026-11-28): the Pokemon as it is, a white-blue glow with the evolved one
+ * under it, then back -- step by step as the phone cues it ('default-start' / '-flash' / '-end'), with a cap of its
+ * own so this screen never stays on it. */
+const DEFAULT_FLASH_MS = 600;
+let evoDefaultCap = null;
+
+function defaultEvolution({ stage, key, fromName, toName, fromImage, toImage }) {
+  if (PREVIEW) return;
+  const overlay = document.getElementById('evoOverlay');
+  const box = document.getElementById('evoDefault');
+  const pic = document.getElementById('evoDefaultPic');
+  const text = document.getElementById('evoDefaultText');
+  const flash = document.getElementById('evoFlash');
+  const video = document.getElementById('evoVideo');
+  if (!overlay || !box) return;
+  const id = `default:${key}`;
+  if (stage === 'default-start') {
+    if (evoPlaying) evoEnd?.(); // a video still on: that one ends
+    const run = ++evoRun;
+    evoPlaying = id;
+    evoEnd = () => endDefaultEvolution(run);
+    video.pause();
+    video.hidden = true;
+    box.hidden = false;
+    flash.classList.remove('on');
+    pic.innerHTML = spriteMediaHtml(fromImage || 'assets/Pokeball.png', fromName || '');
+    text.textContent = `${fromName} is evolving…`;
+    if (toImage) prefetchSprite(toImage);
+    void overlay.offsetWidth;
+    overlay.classList.add('visible');
+    clearTimeout(evoDefaultCap);
+    evoDefaultCap = setTimeout(() => endDefaultEvolution(run), 40000);
+    return;
+  }
+  if (evoPlaying !== id) return;
+  if (stage === 'default-flash') {
+    const run = evoRun;
+    flash.classList.add('on');
+    setTimeout(() => {
+      if (run !== evoRun) return;
+      pic.innerHTML = spriteMediaHtml(toImage || 'assets/Pokeball.png', toName || '');
+      text.textContent = `${fromName} evolved into ${toName}!`;
+      setTimeout(() => flash.classList.remove('on'), 150);
+    }, DEFAULT_FLASH_MS);
+  } else if (stage === 'default-end') {
+    endDefaultEvolution(evoRun);
+  }
+}
+
+function endDefaultEvolution(run) {
+  if (run !== evoRun) return;
+  clearTimeout(evoDefaultCap);
+  document.getElementById('evoOverlay')?.classList.remove('visible');
+  evoPlaying = null;
+  evoEnd = null;
+  setTimeout(() => {
+    if (run !== evoRun) return; // another one started meanwhile
+    document.getElementById('evoDefault').hidden = true;
+    document.getElementById('evoDefaultPic').innerHTML = '';
+    document.getElementById('evoFlash').classList.remove('on');
+    document.getElementById('evoVideo').hidden = false;
   }, EVO_FADE_MS);
 }
 

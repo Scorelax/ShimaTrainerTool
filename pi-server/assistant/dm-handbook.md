@@ -151,6 +151,9 @@ next scene in the folder open (in the order they were made). Changing the displa
 display fades into the same video as their phone, over whatever it shows (scene, battle, anything), muted (the music
 comes from the player's phone), then fades back to what was there. Nothing to do in the console; if the player cancels
 or the evolution fails, the display drops it.
+With no video for the pair, both screens show the default evolution instead: the Pokémon as it is ("… is
+evolving…"), a white-blue glow fading in and out with the evolved Pokémon under it ("… evolved into …!"), the finish
+sound on the phone, then back.
 
 ## Admin module
 The game's data the DM adds to or changes, with their pictures. Tabs:

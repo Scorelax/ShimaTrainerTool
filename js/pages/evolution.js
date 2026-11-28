@@ -20,6 +20,15 @@ let pokedexUpdateHandler = null;
 let evolutionVideoUrl = null;
 let evolutionVideoBlobUrl = null;
 let evolutionVideoReady = null;
+// The pair the table's display was told to get ready for ([from, to]) -- told 'play' / 'stop' for the same one.
+let displayCue = null;
+
+/** The table's display, along with this phone (the user's call, 2026-11-28): 'prepare' | 'play' | 'stop'. */
+function cueDisplay(stage) {
+  if (!displayCue) return;
+  PokemonAPI.evolutionCue(stage, ...displayCue);
+  if (stage === 'stop') displayCue = null;
+}
 
 export function renderEvolution() {
   const selectedPokemonName = sessionStorage.getItem('selectedPokemonName');
@@ -612,6 +621,7 @@ export async function attachEvolutionListeners() {
   evolutionVideoUrl = null;
   evolutionVideoBlobUrl = null;
   evolutionVideoReady = null;
+  displayCue = null;
 
   // Set splash image on loading screen immediately (before it's shown)
   const loadingScreen = document.getElementById('loading-screen');
@@ -819,6 +829,9 @@ async function checkAndPreloadEvolutionVideo() {
     const result = await PokemonAPI.getEvolutionVideo(currentPokemon.name, selectedPokemon.name);
     if (result.status === 'success' && result.url) {
       evolutionVideoUrl = result.url;
+      // the display starts fetching it too, while the form is filled in
+      displayCue = [currentPokemon.name, selectedPokemon.name];
+      cueDisplay('prepare');
       // Fetch the full clip into memory rather than prefetchSprite()'s
       // header-only fetch -- that resolves once response headers arrive,
       // not once the body has actually finished downloading, so it never
@@ -1022,6 +1035,7 @@ async function confirmEvolution() {
     sessionStorage.setItem('selectedPokemonName', finalEvolvedPokemon.name);
 
     console.log('[Evolution] Stored in sessionStorage, about to navigate');
+    displayCue = null; // done: the display plays its video out and fades back on its own
 
     if (hasVideo) {
       // Still covered by the opaque video overlay -- navigate first so
@@ -1041,6 +1055,7 @@ async function confirmEvolution() {
   } catch (error) {
     console.error('Error during evolution:', error);
     if (hasVideo) {
+      cueDisplay('stop');
       fadeOutEvolutionVideoOverlay();
       audioManager.stopBg();
     }
@@ -1075,6 +1090,7 @@ async function playEvolutionVideoTransition() {
   await evolutionVideoReady;
 
   video.src = evolutionVideoBlobUrl || evolutionVideoUrl;
+  liftEvolutionVideoOverlay(overlay);
 
   // Wait for an actual decodable frame before revealing/playing anything --
   // a fixed delay here risked calling play() before the browser had
@@ -1090,7 +1106,11 @@ async function playEvolutionVideoTransition() {
     setTimeout(resolve, 15000);
   });
 
+  // the display fades into it with this phone (it fetched the clip while the form was filled in)
+  cueDisplay('play');
   overlay.classList.add('visible');
+  overlay.style.opacity = '1';
+  overlay.style.pointerEvents = 'auto';
   await new Promise(resolve => setTimeout(resolve, 500)); // let the fade-in finish
 
   try {
@@ -1143,16 +1163,34 @@ async function playEvolutionVideoTransition() {
   await finishSting;
 }
 
+/** The video's layer out of the page into the body, styled on its own: the new Pokemon's card replaces this page
+ * (its <style> too) the moment the evolution is done, which used to take the layer with it -- a hard cut instead of a
+ * fade, and the fade-out below failing on a layer that was gone. Lifted, it fades out over the card. */
+function liftEvolutionVideoOverlay(overlay) {
+  if (overlay.parentElement === document.body) return;
+  Object.assign(overlay.style, {
+    position: 'fixed', inset: '0', background: '#000', zIndex: '10000', display: 'flex', alignItems: 'center',
+    justifyContent: 'center', opacity: '0', pointerEvents: 'none', transition: 'opacity 0.5s ease',
+  });
+  const video = overlay.querySelector('video');
+  if (video) Object.assign(video.style, { width: '100%', height: '100%', objectFit: 'contain' });
+  document.body.appendChild(overlay);
+}
+
 function fadeOutEvolutionVideoOverlay() {
   const overlay = document.getElementById('evolutionVideoOverlay');
+  if (!overlay) return;
   overlay.classList.remove('visible');
+  overlay.style.opacity = '0';
+  overlay.style.pointerEvents = 'none';
   setTimeout(() => {
-    const video = document.getElementById('evolutionVideoPlayer');
+    const video = overlay.querySelector('video');
     if (video) {
       video.pause();
       video.removeAttribute('src');
       video.load();
     }
+    if (overlay.parentElement === document.body) overlay.remove(); // the evolution page brings its own next time
   }, 500);
 }
 
@@ -1198,6 +1236,7 @@ function cancelEvolution() {
   // was found, while the modal was still open) -- stop it on cancel too,
   // not just after a completed evolution.
   audioManager.stopBg();
+  cueDisplay('stop'); // the display drops the clip it fetched
 
   // Reset inputs
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(stat => {

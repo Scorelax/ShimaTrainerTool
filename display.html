@@ -84,6 +84,15 @@
      92%-black layer over the whole screen all the time. */
   .display-anim-overlay[hidden] { display: none; }
   .display-anim-overlay video { max-width: 90vw; max-height: 90vh; }
+  /* A player's Pokemon evolving: its video over everything (the scene, a battle, a move animation), faded in and back
+     out to whatever is underneath (js/pages/display.js's playEvolution). */
+  .display-evo-overlay {
+    position: fixed; inset: 0; background: #000; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.6s ease;
+  }
+  .display-evo-overlay.visible { opacity: 1; }
+  .display-evo-overlay video { width: 100%; height: 100%; object-fit: contain; }
 </style>
 </head>
 <body>
@@ -91,6 +100,7 @@
   <div id="idleLogo" hidden></div>
   <div id="battleLayer" hidden></div>
   <div class="display-anim-overlay" id="animOverlay" hidden></div>
+  <div class="display-evo-overlay" id="evoOverlay"><video id="evoVideo" playsinline muted disablepictureinpicture></video></div>
   <script type="module" src="js/pages/display.js"></script>
 </body>
 </html>

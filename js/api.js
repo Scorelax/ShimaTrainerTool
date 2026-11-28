@@ -357,6 +357,13 @@ export class PokemonAPI {
    * actually on disk right now, not a stale "no video" result from before
    * one was uploaded.
    */
+  /** The evolution video on the table's display too: 'prepare' | 'play' | 'stop' (routes_pokemon.py's evolution-cue).
+   * Fire-and-forget -- never awaited by the evolution itself, never retried (a late 'play' is worse than none). */
+  static evolutionCue(stage, fromName, toName) {
+    return API.request('pokemon', 'evolution-cue', { stage, from: fromName, to: toName }, { useCache: false, timeout: 5000, retries: 0 })
+      .catch(err => console.warn('[Evolution] Display cue failed:', err));
+  }
+
   static async getEvolutionVideo(fromName, toName) {
     return API.request('pokemon', 'evolution-video', {
       from: fromName,

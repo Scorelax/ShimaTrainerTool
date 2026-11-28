@@ -147,6 +147,10 @@ the planned scene open. (It used to be called "Override battle screen".)
 **📅 Planner**: build planned scenes (in folders) while the display carries on; they wait in the queue under "On the
 screen" and **Show** puts one on. The one on the display is marked **● On the display**; **▶ Next: <name>** shows the
 next scene in the folder open (in the order they were made). Changing the display's background by hand drops the mark.
+**Evolutions on the display:** when a player evolves a Pokémon and there's an evolution video for that pair, the
+display fades into the same video as their phone, over whatever it shows (scene, battle, anything), muted (the music
+comes from the player's phone), then fades back to what was there. Nothing to do in the console; if the player cancels
+or the evolution fails, the display drops it.
 
 ## Admin module
 The game's data the DM adds to or changes, with their pictures. Tabs:

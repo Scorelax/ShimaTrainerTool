@@ -23,6 +23,7 @@ export const PATCH_NOTES = [
         '🎯 You can pick your targets right on the battle map instead of the card grid. Just hit "Pick on the map".',
         '💚 Whoever\'s turn it is gets a green glow on the map, and the target you picked gets a pink ring.',
         '🗺️ If a fight starts out on the adventure map, you place yourself starting from where you were standing. When it\'s over, the adventure picks up right where everybody ended up.',
+        "✨ When your Pokémon evolves and there's a video for it, it plays on the big screen too, at the same time as on your phone, so everyone gets to watch. Your phone also fades back to your new Pokémon smoothly now instead of cutting away.",
       ],
     },
     dm: {
@@ -45,6 +46,7 @@ export const PATCH_NOTES = [
         "🏰 New in Admin: Dungeons! Draw rooms on a grid, join them with doors, locked gates, secret passages and one-way drops, stack floors with stairs, and give rooms triggers. Then flip to Play and you can track where the party is, what they've explored and where they can go next.",
         "🪜 Dungeon stairs: select a room and hit its 🪜 dot to see the other floor drawn whole and click where the stairs come out. ＋ Floor lets you slot a new floor on top, at the bottom or in between (stairs already there stay put). Paths are tubes now, and 🧊 3D layers shows the whole dungeon stacked up: drag to spin it, right-click and hold to move it.",
         "🎨 More dungeon stuff: pick any colour for a room, make it a triangle, and give it a picture (upload one or grab one of your display images). Names sit above the rooms now. Drag a path out to nowhere and it ends there, so corridors can bend, fork, or head up and down floors. In 3D, drag moves it and right-click turns it.",
+        "✨ Evolutions with a video now play on the display too, at the same time as the player's phone, over whatever's showing. It fades back to your scene when it's done.",
       ],
     },
   },

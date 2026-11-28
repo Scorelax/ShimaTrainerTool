@@ -53,6 +53,19 @@ def handle(conn, action, params):
         return {'status': 'success',
                 'url': media.local_evolution_video_url(params['from'], params['to'])}
 
+    if action == 'evolution-cue':
+        # The evolution video on the table's display too (the user's call, 2026-11-28): the evolving player's phone
+        # says 'prepare' (a video was found -- the display fetches it while the form is filled in), 'play' (as the
+        # phone fades into it) or 'stop' (cancelled, or the evolution failed). Only a video that's really on the Pi.
+        stage = params.get('stage')
+        if stage not in ('prepare', 'play', 'stop') or not params.get('from') or not params.get('to'):
+            raise ValueError('Missing or unknown evolution cue')
+        url = media.local_evolution_video_url(params['from'], params['to'])
+        if url or stage == 'stop':
+            live.publish({'type': 'evolution-video', 'stage': stage, 'url': url,
+                          'key': f"{params['from']}>{params['to']}"})
+        return {'status': 'success', 'url': url}
+
     if action == 'battle-animation':
         if not params.get('name'):
             raise ValueError('Missing pokemon name')

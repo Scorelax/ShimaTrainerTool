@@ -6,12 +6,12 @@
 // again for everyone who hasn't opened it since). No dates on the single changes -- just what's different.
 // An item is a line, or { title, list } for a line with names under it (the new animations go on top that way, the
 // user's call, 2026-11-28 -- only files new on the Pi since the last session; evolution videos are left out).
+// The players' side has no intro, just the list (the user's call, 2026-11-28); the DM's keeps one.
 export const PATCH_NOTES = [
   {
     id: '2026-11-18',
     title: 'Since the Nov 12 session',
     players: {
-      intro: "Mostly battle stuff this time. Last session's big fight showed us a bunch of things going wonky, so a lot of that should be way smoother now.",
       items: [
         { title: '🎞️ Added animations:', list: ['Cherpish', 'Denarius', 'Scalareph'] },
         { title: '⚔️ Added battle animations:', list: ['Albawk', 'Amplifuzz', 'Boradin', 'Caredevil', 'Cherpish', 'Circuitail', 'Denarius', 'Dracquatic', 'Flarelex', 'Hydrasylph', 'Igniscairn', 'Moltling', 'Octodendron', 'Octuber', 'Prayblade', 'Salamandrop', 'Scorab', 'Tangela (Stalker Form)', 'Toxchick', 'Toxeak', 'Yukinarbor'] },

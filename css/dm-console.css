@@ -1849,6 +1849,8 @@ button.dm-nav-fold:hover, .dm-world-fold:hover { color: var(--dm-gold); }
 .dm-patch-notes .patch-notes-list { list-style: none; margin: 0; padding: 0; }
 .dm-patch-notes .patch-notes-list li { padding: 0.4rem 0; border-bottom: 1px solid var(--dm-line); color: var(--dm-muted); font-size: 0.87rem; line-height: 1.45; }
 .dm-patch-notes .patch-notes-list li:last-child { border-bottom: none; }
+.dm-patch-notes .patch-notes-list .patch-notes-sub { list-style: disc; margin: 0.2rem 0 0; padding-left: 1.4rem; columns: 3; column-gap: 1.2rem; }
+.dm-patch-notes .patch-notes-list .patch-notes-sub li { padding: 0.05rem 0; border-bottom: none; break-inside: avoid; }
 .dm-assistant {
   position: fixed; top: 52px; right: 0; bottom: 0; z-index: 10045; width: min(440px, 92vw);
   display: flex; flex-direction: column; background: var(--dm-panel); border-left: 1px solid var(--dm-line);

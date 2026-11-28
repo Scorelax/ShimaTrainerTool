@@ -4,6 +4,8 @@
 //
 // Newest first. To add a new round after a session: put a new entry at the top with a new `id` (the button lights up
 // again for everyone who hasn't opened it since). No dates on the single changes -- just what's different.
+// An item is a line, or { title, list } for a line with names under it (the new animations go on top that way, the
+// user's call, 2026-11-28 -- only files new on the Pi since the last session; evolution videos are left out).
 export const PATCH_NOTES = [
   {
     id: '2026-11-18',
@@ -11,6 +13,8 @@ export const PATCH_NOTES = [
     players: {
       intro: "Mostly battle stuff this time. Last session's big fight showed us a bunch of things going wonky, so a lot of that should be way smoother now.",
       items: [
+        { title: '🎞️ Added animations:', list: ['Cherpish', 'Denarius', 'Scalareph'] },
+        { title: '⚔️ Added battle animations:', list: ['Albawk', 'Amplifuzz', 'Boradin', 'Caredevil', 'Cherpish', 'Circuitail', 'Denarius', 'Dracquatic', 'Flarelex', 'Hydrasylph', 'Igniscairn', 'Moltling', 'Octodendron', 'Octuber', 'Prayblade', 'Salamandrop', 'Scorab', 'Tangela (Stalker Form)', 'Toxchick', 'Toxeak', 'Yukinarbor'] },
         '🖼️ Added a bunch more item pictures.',
         '🔁 Fixed reactions getting the battle stuck in a loop (the Rapid Orders soft lock). You can react to someone taking an extra action now too.',
         "💥 Area moves (like Rock Slide): everyone caught in it rolls their save at the same time on their own phone, and the damage is rolled once for everybody. There's a little panel showing who's still rolling.",
@@ -30,6 +34,8 @@ export const PATCH_NOTES = [
     dm: {
       intro: 'A new helper, a tidier Battle tab, and a pile of battle fixes from the Nov 12 playtest.',
       items: [
+        { title: '🎞️ Added animations:', list: ['Cherpish', 'Denarius', 'Scalareph'] },
+        { title: '⚔️ Added battle animations:', list: ['Albawk', 'Amplifuzz', 'Boradin', 'Caredevil', 'Cherpish', 'Circuitail', 'Denarius', 'Dracquatic', 'Flarelex', 'Hydrasylph', 'Igniscairn', 'Moltling', 'Octodendron', 'Octuber', 'Prayblade', 'Salamandrop', 'Scorab', 'Tangela (Stalker Form)', 'Toxchick', 'Toxeak', 'Yukinarbor'] },
         '💬 Meet ShimAI, at the bottom of the rail. Ask it how to do stuff in the app, have it sum up the last battle, check on the party (HP, VP, conditions, held items, money), or get it to draft an encounter. The encounter one has blanks to fill in: Tab or Enter jumps to the next one.',
         '📋 The Battle module goes Encounter setup → Map setup → Post battle. Encounter setup is only about who\'s in the fight now, and Map setup is only the map.',
         '▶️ Start encounter from the adventure puts the fight in play right away, with your Pokémon and NPCs on the map where they stood, plus where the players were standing.',
@@ -67,12 +73,16 @@ export function markPatchNotesSeen(key = SEEN_KEY) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const itemHtml = (i) => (i && typeof i === 'object')
+  ? `<li>${esc(i.title)}<ul class="patch-notes-sub">${(i.list || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul></li>`
+  : `<li>${esc(i)}</li>`;
+
 // The notes for one side ('players' | 'dm') as HTML: each entry's title, intro and list, newest first.
 export function patchNotesHtml(side) {
   return PATCH_NOTES.filter(e => e[side]?.items?.length).map(e => `
     <section class="patch-notes-entry">
       <h3 class="patch-notes-title">${esc(e.title)}</h3>
       ${e[side].intro ? `<p class="patch-notes-intro">${esc(e[side].intro)}</p>` : ''}
-      <ul class="patch-notes-list">${e[side].items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+      <ul class="patch-notes-list">${e[side].items.map(itemHtml).join('')}</ul>
     </section>`).join('');
 }

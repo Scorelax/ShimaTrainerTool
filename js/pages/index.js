@@ -284,6 +284,21 @@ export function renderIndex() {
           border-bottom: none;
         }
 
+        .patch-notes-list .patch-notes-sub {
+          list-style: none;
+          margin: 0.2rem 0 0;
+          padding: 0;
+          columns: 2;
+          column-gap: 1.2rem;
+        }
+
+        .patch-notes-list .patch-notes-sub li {
+          padding: 0.05rem 0;
+          border-bottom: none;
+          color: rgba(255,255,255,0.75);
+          break-inside: avoid;
+        }
+
         @media (max-width: 360px) {
           .landing-buttons {
             max-width: 90vw;

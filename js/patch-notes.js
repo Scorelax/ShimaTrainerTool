@@ -6,7 +6,7 @@
 // again for everyone who hasn't opened it since). No dates on the single changes -- just what's different.
 // An item is a line, or { title, list } for a line with names under it (the new animations go on top that way, the
 // user's call, 2026-11-28 -- only files new on the Pi since the last session; evolution videos are left out).
-// The players' side has no intro, just the list (the user's call, 2026-11-28); the DM's keeps one.
+// No intros, just the lists (the user's call, 2026-11-28).
 export const PATCH_NOTES = [
   {
     id: '2026-11-18',
@@ -27,12 +27,10 @@ export const PATCH_NOTES = [
         '🎯 You can pick your targets right on the battle map instead of the card grid. Just hit "Pick on the map".',
         '💚 Whoever\'s turn it is gets a green glow on the map, and the target you picked gets a pink ring.',
         '🗺️ If a fight starts out on the adventure map, you place yourself starting from where you were standing. When it\'s over, the adventure picks up right where everybody ended up.',
-        "✨ When your Pokémon evolves and there's a video for it, it plays on the big screen too, at the same time as on your phone, so everyone gets to watch. Your phone also fades back to your new Pokémon smoothly now instead of cutting away.",
-        "🌟 No video for your evolution? Instead of the loading screen you now get a proper evolution: your Pokémon, a bright flash, and there's the new one. Shows up on the big screen too.",
+        "✨ Added default evolution sequence when evolution video is not created yet.",
       ],
     },
     dm: {
-      intro: 'A new helper, a tidier Battle tab, and a pile of battle fixes from the Nov 12 playtest.',
       items: [
         { title: '🎞️ Added animations:', list: ['Cherpish', 'Denarius', 'Scalareph'] },
         { title: '⚔️ Added battle animations:', list: ['Albawk', 'Amplifuzz', 'Boradin', 'Caredevil', 'Cherpish', 'Circuitail', 'Denarius', 'Dracquatic', 'Flarelex', 'Hydrasylph', 'Igniscairn', 'Moltling', 'Octodendron', 'Octuber', 'Prayblade', 'Salamandrop', 'Scorab', 'Tangela (Stalker Form)', 'Toxchick', 'Toxeak', 'Yukinarbor'] },
@@ -53,8 +51,7 @@ export const PATCH_NOTES = [
         "🏰 New in Admin: Dungeons! Draw rooms on a grid, join them with doors, locked gates, secret passages and one-way drops, stack floors with stairs, and give rooms triggers. Then flip to Play and you can track where the party is, what they've explored and where they can go next.",
         "🪜 Dungeon stairs: select a room and hit its 🪜 dot to see the other floor drawn whole and click where the stairs come out. ＋ Floor lets you slot a new floor on top, at the bottom or in between (stairs already there stay put). Paths are tubes now, and 🧊 3D layers shows the whole dungeon stacked up: drag to spin it, right-click and hold to move it.",
         "🎨 More dungeon stuff: pick any colour for a room, make it a triangle, and give it a picture (upload one or grab one of your display images). Names sit above the rooms now. Drag a path out to nowhere and it ends there, so corridors can bend, fork, or head up and down floors. In 3D, drag moves it and right-click turns it.",
-        "✨ Evolutions with a video now play on the display too, at the same time as the player's phone, over whatever's showing. It fades back to your scene when it's done.",
-        "🌟 No video for an evolution? Both screens show a default one instead: the Pokémon, a white-blue flash, the evolved one.",
+        "✨ Added default evolution sequence when evolution video is not created yet.",
       ],
     },
   },

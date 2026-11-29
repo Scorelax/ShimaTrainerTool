@@ -1199,10 +1199,17 @@
    "effect": "Causes certain Pokémon to evolve."
   },
   {
-   "name": "Deep Sea Scale / Tooth",
+   "name": "Deep Sea Scale",
    "category": "Evolutionary Items",
    "price": 4000,
-   "description": "Items that allow certain water Pokémon to evolve.",
+   "description": "A scale that shines a faint pink. It allows certain water Pokémon to evolve.",
+   "effect": "Causes certain Pokémon to evolve."
+  },
+  {
+   "name": "Deep Sea Tooth",
+   "category": "Evolutionary Items",
+   "price": 4000,
+   "description": "A fang that gleams a sharp silver. It allows certain water Pokémon to evolve.",
    "effect": "Causes certain Pokémon to evolve."
   },
   {

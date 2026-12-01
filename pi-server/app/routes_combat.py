@@ -2752,6 +2752,11 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
         if pid != anchor_id and (untargetable_state(p) or _altitude_of(state, pid) < 0):
             continue
         anchor = state['participants'].get(anchor_id) or {}
+        # Someone else being targeted / taking damage: every reaction of that kind protects "you or an ally" (Wide Guard,
+        # Baby-Doll Eyes, Sentinel Strike, Pharaoh's Curse...) -- never offered when the one under attack is an enemy
+        # (a 3v3 test offered Mekko Wide Guard as its own teammate attacked the other side).
+        if trigger in ('targeted', 'damaged') and pid != anchor_id and _hostile(state, p, anchor):
+            continue
         for move_name in (p.get('moves') or []):
             m = moves_by_name.get(move_name)
             triggers = m.get('reactionTrigger') if m else None

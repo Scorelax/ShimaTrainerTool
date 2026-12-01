@@ -120,7 +120,7 @@ function _cardHtml(p) {
  * A line move's area is { lineFt } instead: the caster aims a 5ft-wide line on the map (line-area-picker.js); a cone
  * move's { coneFt }, a cone the same way. The ones only on the edge of either come back tagged, as the result's `edgeIds`.
  */
-export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge' } = {}) {
+export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -138,6 +138,11 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   markOutOfRange(grid, participants); // beyond the move's reach or behind full cover: greyed out, not pickable
   const confirmBtn = document.getElementById('mtpConfirm');
   confirmBtn.disabled = true;
+  // A move for allies (Heal Bell, Aromatherapy, Tailwind...): an area only ticks the caster's own side -- an enemy
+  // standing in it can still be ticked by hand (the user's call, 2026-12-01).
+  const caster = session.participants[casterId];
+  const hostile = (p) => !!caster && (p.side !== caster.side || (session.battleType === 'pvp' && (p.owner || '') !== (caster.owner || '')));
+  const areaTick = (card, on) => toggle(card, on && !(alliesOnly && hostile(session.participants[card.dataset.targetId] || {})));
   const toggle = (card, on) => {
     if (on && card.disabled) return; // out of range
     const id = card.dataset.targetId;
@@ -180,7 +185,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       participants.forEach(p => {
         const card = grid.querySelector(`[data-target-id="${p.id}"]`);
         if (!card) return;
-        toggle(card, wall.ids.includes(p.id));
+        areaTick(card, wall.ids.includes(p.id));
         _markEdge(card, _edge.has(p.id));
       });
       return;
@@ -193,7 +198,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       participants.forEach(p => {
         const card = grid.querySelector(`[data-target-id="${p.id}"]`);
         if (!card) return;
-        toggle(card, cone.ids.includes(p.id));
+        areaTick(card, cone.ids.includes(p.id));
         _markEdge(card, _edge.has(p.id));
       });
       return;
@@ -206,7 +211,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       participants.forEach(p => {
         const card = grid.querySelector(`[data-target-id="${p.id}"]`);
         if (!card) return;
-        toggle(card, line.ids.includes(p.id));
+        areaTick(card, line.ids.includes(p.id));
         _markEdge(card, _edge.has(p.id));
       });
       return;
@@ -239,7 +244,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       const cover = inside && reachesHeight ? coverOf(p.id) : null;
       const caught = inside && reachesHeight && cover?.level !== 'full';
       if (cover?.level === 'partial' && caught && partialCoverAs !== 'disadvantage') { _edge.add(p.id); _coverEdge.set(p.id, coverText(cover)); }
-      toggle(card, caught);
+      areaTick(card, caught);
       _markEdge(card, _edge.has(p.id));
       card.querySelector('.mtp-cover-note')?.remove();
       if (cover && cover.level !== 'none') card.insertAdjacentHTML('beforeend', `<div class="mtp-cover-note" style="font-size:0.7rem;font-weight:700;color:${cover.level === 'full' ? '#e74c3c' : '#f0b232'};">${coverText(cover)}</div>`);

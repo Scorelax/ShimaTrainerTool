@@ -36,6 +36,7 @@ export const PATCH_NOTES = [
         "🛡️ Team-protecting reactions like Wide Guard only pop up when it's your own side getting hit.",
         "🌀 Thrash confuses you once, not once per hit.",
         "🔔 Heal Bell and Aromatherapy only cure the bad stuff now. They don't end your teammate's concentration or wipe its buffs anymore.",
+        "🤝 Team moves like Heal Bell, Aromatherapy, Tailwind and Safeguard only tick your own side when you mark the area. Enemies standing in it can still be ticked by hand.",
       ],
     },
     dm: {
@@ -70,6 +71,7 @@ export const PATCH_NOTES = [
         "⚙️ Energy Intensive (Mekko) drains its VP once at the start of its turn, not again on every End Turn.",
         "🌀 Thrash confuses once, not once per hit. Helping Hand shows its +1d6 in the log.",
         "🔔 Heal Bell and Aromatherapy only cure the bad stuff now, not concentrations or buffs.",
+        "🤝 Team moves (Heal Bell, Aromatherapy, Tailwind, Safeguard...) only tick the user's own side when the area is marked. You can still tick an enemy by hand.",
       ],
     },
   },

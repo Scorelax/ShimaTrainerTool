@@ -4619,6 +4619,15 @@ async function _repeatUseCheck(userId, moveName, rule) {
   return rule.vpHalfUnlessNatural20 && rolled < 20 ? 'vp_half' : 'ok';
 }
 
+/** A move for the user's allies (Heal Bell's "all allied creatures", Aromatherapy, Tailwind, Safeguard, Wing Command...),
+ * from its text: an area pick ticks only the user's own side (multi-target-picker.js's alliesOnly). Not one that also
+ * hits enemies (Harmony Breath's damage, Roar's "not your ally") or an attack that only mentions allies (the Pledges). */
+function _alliesOnlyMove(moveName) {
+  const text = String((findMoveRow(moveName) || {}).description || '');
+  return /\b(you and (?:all |any |your )?allies|all (?:active )?allied creatures?|all allies|any ally|allied creatures|ally creatures|your allies|[a-z]+-? ?type allies)\b/i.test(text)
+    && !/\bhostile\b|\benem(?:y|ies)\b|not your ally|call for allies|opposing|make an? (?:ranged |melee )?attack/i.test(text);
+}
+
 /** A move's own dice in one of its effects (Recover's 1d6 heal, Growth's 1d4 bonus) grow with the user's level the same
  * way damage dice do ("changes to 2d6 at level 5", the move's `scaling` text) -- only when they ARE the move's own dice
  * (the first in its text, or a text with none), so a side effect with dice of its own keeps them. */
@@ -6195,7 +6204,7 @@ async function _runEffectsOnly({ combatantId, moveName, computedData }) {
   const pr = session?.pendingReaction;
   const targetIds = (pr && pr.anchorId === combatantId && pr.attackerId)
     ? [pr.attackerId]
-    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName) });
+    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName) });
   if (!targetIds || !targetIds.length) return;
   for (const targetId of targetIds) {
     await _offerMoveEffects({ attackerId: combatantId, targetId, moveName, computedData, ctx, includeSelf: false });
@@ -6581,7 +6590,7 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
   // just for allies. Gated on the move actually having a non-self heal
   // effect, so this extra prompt never shows for any other AoE move.
   if (isSaveTriggered && moveEffectsFor(moveName).some((e) => e.kind === 'heal' && e.target !== 'self')) {
-    const allyIds = await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName) });
+    const allyIds = await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: true });
     if (allyIds && allyIds.length) {
       for (const allyId of allyIds) {
         await _offerMoveEffects({

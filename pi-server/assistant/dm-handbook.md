@@ -73,6 +73,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   It can still end its turn.
 - Reactions that guard someone else (Wide Guard, Baby-Doll Eyes, Sentinel Strike...) are only offered when it's the
   reactor's own side being attacked.
+- A move meant for allies (Heal Bell, Aromatherapy, Tailwind, Safeguard, Wing Command...) only ticks the user's own side
+  in "Who's caught in it?" when its area is marked; an enemy standing in it can still be ticked by hand.
+- During a reaction any move can be used, not only reaction moves (the DM's call, for flavor).
 - The panel on the right: the table screens, the encounter in play (its events and notes), the DM's creatures (with
   the capture helper), and **Reinforcements**.
 - The DM can **give any creature a turn** out of order.

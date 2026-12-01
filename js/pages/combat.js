@@ -3666,7 +3666,9 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
         pay(target);
       }
 
-      if (usedMoveName && usedMoveName.toLowerCase() === 'ingrain') {
+      // The old battle page's own Ingrain (its End Turn heal popup). The shared battle heals through the move's own
+      // `heal` effect (a repeat status) -- adding this too healed twice every turn.
+      if (!_isSharedCombat && usedMoveName && usedMoveName.toLowerCase() === 'ingrain') {
         const ingrainMove = _moveMap?.get(usedMoveName);
         const desc = ingrainMove?.description || '';
         const higherLevels = ingrainMove?.scaling || '';

@@ -15711,6 +15711,7 @@
           "note": "Blocks moving and being switched out."
         }
       ],
+      "noCastDamage": true,
       "attackRoll": false
     },
     {

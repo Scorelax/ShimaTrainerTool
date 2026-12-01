@@ -48,28 +48,32 @@ export function parseDamageDice(description, higherLevels, pokemonLevel, base = 
   }
   const diceMatch = base ? [null, String(base)] : description.match(/(\d+d\d+)/i);
   if (!diceMatch) return null;
-  let baseDice = diceMatch[1];
-  if (higherLevels && pokemonLevel > 1) {
-    const tierRegex = /(\d+d\d+)\s+at\s+level\s+(\d+)/gi;
-    let match, bestDice = null, bestLevel = 0;
-    while ((match = tierRegex.exec(higherLevels)) !== null) {
-      const tierLevel = parseInt(match[2]);
-      if (pokemonLevel >= tierLevel && tierLevel > bestLevel) { bestLevel = tierLevel; bestDice = match[1]; }
-    }
-    if (bestDice) baseDice = bestDice;
-    else {
-      // "The damage dice changes to a d8 at level 5, a d10 at level 10" (Rollout, Outrage, Archive Blast, Formation
-      // Strike): only the die grows -- the count stays the move's own.
-      const sizeRegex = /(?<!\d)d(\d+)\s+at\s+level\s+(\d+)/gi;
-      let bestSize = null;
-      while ((match = sizeRegex.exec(higherLevels)) !== null) {
-        const tierLevel = parseInt(match[2]);
-        if (pokemonLevel >= tierLevel && tierLevel > bestLevel) { bestLevel = tierLevel; bestSize = match[1]; }
-      }
-      if (bestSize && /^\d+d\d+$/i.test(baseDice)) baseDice = baseDice.replace(/d\d+$/i, `d${bestSize}`);
-    }
+  return scaledDiceAtLevel(diceMatch[1], higherLevels, pokemonLevel);
+}
+
+/**
+ * `baseDice` as a move's scaling text ("changes to 2d6 at level 5, 4d6 at level 10") makes it at `pokemonLevel` --
+ * the move's own dice, whatever they're for (damage above; a heal's or a stat bonus's, see combat-wip.js's
+ * _scaleEffectDice). Unchanged when no tier applies yet.
+ */
+export function scaledDiceAtLevel(baseDice, higherLevels, pokemonLevel) {
+  if (!higherLevels || !(pokemonLevel > 1)) return baseDice;
+  const tierRegex = /(\d+d\d+)\s+at\s+level\s+(\d+)/gi;
+  let match, bestDice = null, bestLevel = 0;
+  while ((match = tierRegex.exec(higherLevels)) !== null) {
+    const tierLevel = parseInt(match[2]);
+    if (pokemonLevel >= tierLevel && tierLevel > bestLevel) { bestLevel = tierLevel; bestDice = match[1]; }
   }
-  return baseDice;
+  if (bestDice) return bestDice;
+  // "The damage dice changes to a d8 at level 5, a d10 at level 10" (Rollout, Outrage, Archive Blast, Formation
+  // Strike): only the die grows -- the count stays the move's own.
+  const sizeRegex = /(?<!\d)d(\d+)\s+at\s+level\s+(\d+)/gi;
+  let bestSize = null;
+  while ((match = sizeRegex.exec(higherLevels)) !== null) {
+    const tierLevel = parseInt(match[2]);
+    if (pokemonLevel >= tierLevel && tierLevel > bestLevel) { bestLevel = tierLevel; bestSize = match[1]; }
+  }
+  return bestSize && /^\d+d\d+$/i.test(baseDice) ? baseDice.replace(/d\d+$/i, `d${bestSize}`) : baseDice;
 }
 
 /**

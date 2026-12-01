@@ -18,7 +18,7 @@ import { pickSwitchTile } from '../utils/token-placement-picker.js';
 import { waitForOpenWindow, playerOf, openPreparationWindow } from '../utils/reaction-window.js';
 import { pickSaveTarget, confirmSecondarySave, pickManualSaveTarget, setRemoteSaveHandler, promptAreaDamageRoll, closeSavePicker } from '../utils/save-picker.js';
 import { pickMultipleTargets } from '../utils/multi-target-picker.js';
-import { computeMoveDC, bestMoveStatModifier } from '../utils/pokemon-types.js';
+import { computeMoveDC, bestMoveStatModifier, scaledDiceAtLevel } from '../utils/pokemon-types.js';
 import { showBattleMap, updateBattleMap } from '../utils/battle-map-popup.js';
 import { showAdventureMap, updateAdventureMap } from '../utils/adventure-map.js';
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
@@ -4606,6 +4606,18 @@ async function _repeatUseCheck(userId, moveName, rule) {
   return rule.vpHalfUnlessNatural20 && rolled < 20 ? 'vp_half' : 'ok';
 }
 
+/** A move's own dice in one of its effects (Recover's 1d6 heal, Growth's 1d4 bonus) grow with the user's level the same
+ * way damage dice do ("changes to 2d6 at level 5", the move's `scaling` text) -- only when they ARE the move's own dice
+ * (the first in its text, or a text with none), so a side effect with dice of its own keeps them. */
+function _scaleEffectDice(effect, moveRow, level) {
+  const dice = typeof effect?.amount?.dice === 'string' ? effect.amount.dice.trim() : '';
+  if (!/^\d+d\d+$/i.test(dice) || !moveRow?.scaling) return effect;
+  const own = String(moveRow.description || '').match(/\d+d\d+/i)?.[0];
+  if (own && own.toLowerCase() !== dice.toLowerCase()) return effect;
+  const scaled = scaledDiceAtLevel(dice, moveRow.scaling, Number(level) || 1);
+  return scaled !== dice ? { ...effect, amount: { ...effect.amount, dice: scaled } } : effect;
+}
+
 async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
   // Protect, Endure, King's Shield...: after the first use this battle the move only works on a d20 roll.
   const repeatRule = moveFlagsFor(moveName).repeatUse;
@@ -4616,9 +4628,11 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const userWeathers = weathersAffecting(session, attackerId);
   // Thermal Shock: an effect with `env` only happens in that environment ('hot' / 'cold' / 'temperate').
   const envKind = _environmentKind(session);
-  const effects = moveEffectsFor(moveName).map(e => applyWeatherVariants(e, userWeathers)).filter(e => !e.env || e.env.includes(envKind));
-  if (!effects.length) return;
   const attacker = session?.participants?.[attackerId];
+  const moveRow = findMoveRow(moveName);
+  const effects = moveEffectsFor(moveName).map(e => _scaleEffectDice(applyWeatherVariants(e, userWeathers), moveRow, attacker?.level))
+    .filter(e => !e.env || e.env.includes(envKind));
+  if (!effects.length) return;
   const target = targetId ? session?.participants?.[targetId] : null;
   const dc = computedData?.moveDC ?? 0;
   const mine = effects.filter(e => (e.target === 'self' ? includeSelf : !!target));

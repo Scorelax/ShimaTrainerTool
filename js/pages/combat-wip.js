@@ -3903,7 +3903,9 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
     } else {
       nextPicked = await pickTarget(combatantId, { attackModifier, damageModifier, speciesName, guaranteedHit: _guaranteedHitFor(combatantId, categories, moveName), moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice, feintMoveName: _feintMoveNameFor(combatantId) });
     }
-    hitTargetId = await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, nextPicked);
+    // The user's own effects come once per move, not per hit (Thrash's "at the end of this attack, you become
+    // confused", Hyperspace Fury's advantage against it) -- the target's come with every hit.
+    hitTargetId = await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, nextPicked, { selfEffects: false });
   }
 }
 
@@ -6250,7 +6252,7 @@ async function _handleGroundTarget({ casterId, targetId, effect, moveName }) {
   }
 }
 
-async function _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier = 1, direct = false } = {}) {
+async function _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier = 1, direct = false, selfEffects = true } = {}) {
   if (picked) damageMultiplier *= _stateDamageMultiplier(moveName, picked.targetId);
   if (!picked) return null; // "no target" / closed -- move's own cost still applied, nothing more to do
   if (picked.blocked) return null; // a reactor's block_attack effect (Protect, ...) ended this attack entirely -- routes_combat.py's own block-pending-attack already logged it (reaction-block), nothing left to do
@@ -6276,7 +6278,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     // noise, not help). A miss can still trigger effects that don't need a hit (High Jump
     // Kick's self-prone).
     await _offerMoveEffects({
-      attackerId: combatantId, targetId: picked.targetId, moveName, computedData,
+      attackerId: combatantId, targetId: picked.targetId, moveName, computedData, includeSelf: selfEffects,
       ctx: { hit: false, attackRoll: picked.attackRoll ?? null, crit: false },
     });
     return null;
@@ -6375,7 +6377,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     CombatAPI.useStatus(combatantId, guaranteedHitId).catch(() => {});
   }
   await _offerMoveEffects({
-    attackerId: combatantId, targetId, moveName, computedData,
+    attackerId: combatantId, targetId, moveName, computedData, includeSelf: selfEffects,
     ctx: { hit: true, attackRoll, guaranteedHit, crit, save, damageDealt, targetFainted, rawDamage: rawDamageDealt },
   });
   return targetId;

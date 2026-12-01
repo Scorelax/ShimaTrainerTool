@@ -3214,6 +3214,15 @@ export function showMoveDetailsReadOnly(moveName, c, { round } = {}) {
   return showCombatMoveDetails(moveName, c.id, { combatants: [c], round }, { viewOnly: true });
 }
 
+/** A move made for the very state that otherwise stops a creature acting (the shared battle's incapacitatedBy): Snore /
+ * Sleep Talk while asleep, Flame Wheel / Flare Blitz / Fusion Flare thawing the user out while frozen. */
+function _usableWhileIncapacitated(condition, move) {
+  const text = String(move?.description || '');
+  if (condition === 'asleep') return /while you are asleep|only be used if you are asleep/i.test(text);
+  if (condition === 'frozen') return /thaw/i.test(text);
+  return false;
+}
+
 async function showCombatMoveDetails(moveName, combatantId, state, { onDamageResolved, onSaveTriggered, onReactiveSave, onMultiHitAoe, onEffectsOnly, onBideResolve, viewOnly } = {}) {
   // Only combat-wip.js's shared-combat flow ever passes any of these (see
   // _attachMainFocusListeners) -- the legacy page's own attachCombatListeners()
@@ -3264,6 +3273,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   // Not holding the floor (the shared battle's `hasFloor`: its own turn, a reaction it started, or an extra action): the
   // server would refuse the hit after the VP was already spent.
   const _useBlock = c.hasFloor === false ? `It isn't ${c.name}'s turn -- moves are used on its own turn (press React first for a reaction)`
+    : c.incapacitatedBy && !_usableWhileIncapacitated(c.incapacitatedBy, move) ? `${c.name} is ${c.incapacitatedBy} and can't act`
     : (c.disabledMoves || []).includes(moveName) ? `${moveName} is disabled right now`
     : c.lockedMove && c.lockedMove !== moveName ? `Only ${c.lockedMove} can be used right now`
     : c.burrowed && moveFlagsFor(moveName).semiInvulnerable !== 'underground' && String(move.range || '').trim().toLowerCase() !== 'self'

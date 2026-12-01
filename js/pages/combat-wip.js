@@ -1445,6 +1445,9 @@ function _standInCombatant(p) {
  * combatants keep their FULL prior local object (recharge states, status
  * effects, Stockpile stacks, expand state) across pushes, with only HP/VP
  * overlaid fresh from the server both directions. */
+// conditions.py's INCAPACITATING_CONDITIONS: no moves (see _syncLocalCombatState's incapacitatedBy).
+const _INCAPACITATING = ['incapacitated', 'stunned', 'unconscious', 'petrified', 'frozen', 'asleep'];
+
 // Shared conditions that match a status combat.js has always handled itself (end-of-turn
 // damage / reminders, its own badge colors) borrow that name so they inherit it.
 const LEGACY_BADGE_NAMES = { poisoned: 'Poison', burned: 'Burn', confused: 'Confusion', paralyzed: 'Paralysis', asleep: 'Sleep', frozen: 'Freeze' };
@@ -2188,6 +2191,10 @@ function _syncLocalCombatState(session) {
     merged.disabledMoves = (p.statuses || []).filter((s) => s.kind === 'condition' && s.apply === 'move_disabled' && s.value).map((s) => s.value);
     merged.lockedMove = (p.statuses || []).find((s) => s.kind === 'condition' && s.apply === 'move_locked_to' && s.value)?.value || null;
     merged.burrowed = (session?.board?.tokens?.[p.id]?.z || 0) < 0;
+    // Can't act at all (combat.js's move popup refuses every move but the ones made for that state): the same list as
+    // conditions.py's INCAPACITATING_CONDITIONS -- the server's own use-move check is never reached, the shared battle
+    // pays for a move itself (move-commit.js).
+    merged.incapacitatedBy = (p.statuses || []).find((s) => s.kind === 'condition' && _INCAPACITATING.includes(s.apply))?.apply || null;
     merged.powerUpStacks = (p.statuses || []).find((s) => s.kind === 'condition' && s.apply === 'power_up')?.stacks || 0;
     // Spirit Growth: moves using these abilities cost half VP (see combat.js's vpCostOverride).
     merged.vpHalvedAbilities = (p.statuses || []).filter((s) => s.kind === 'condition' && s.apply === 'vp_cost_halved' && s.value).map((s) => String(s.value).toUpperCase());

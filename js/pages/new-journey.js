@@ -529,7 +529,7 @@ export function renderNewJourney() {
             <label for="trainerClass">Trainer Class</label>
             <select id="trainerClass" name="trainerClass" required>
               <option value="Pokemon Trainer">Pokemon Trainer</option>
-              <option value="Conduit">Conduit</option>
+              <!-- Conduit hidden until its card exists (the user's call, 2026-12-01): main.js's conduit-card is a placeholder -->
             </select>
           </div>
 

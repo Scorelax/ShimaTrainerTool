@@ -299,7 +299,7 @@ async function drawSpecies(body) {
     const box = document.getElementById('admSpList');
     box.innerHTML = hits.slice(0, LIST_MAX).map(s => `
       <button class="dm-pdx-row${_speciesName === s.name ? ' selected' : ''}" data-sp="${escapeHtml(s.name)}">
-        <span class="dm-pdx-thumb" data-img="${escapeHtml(s.picture || s.image || '')}"></span>
+        <span class="dm-pdx-thumb" data-img="${escapeHtml(s.image || s.picture || '')}"></span>
         <span class="dm-pdx-main"><strong>#${escapeHtml(s.dex ?? '?')} ${escapeHtml(s.name)}</strong><small>${typeBadges(s.type1, s.type2)}</small></span><span></span>
       </button>`).join('') + (hits.length ? '' : '<div class="dm-hint" style="padding:0.4rem">No Pokémon matches.</div>');
     lazySprites(box);
@@ -564,7 +564,7 @@ function criterionHtml(c) {
 /** The evolution's Pokemon search: the console's own suggestion list, with the Pokemon's pictures. */
 function wireEvoRow(row, species) {
   const input = row.querySelector('[data-evo-species]');
-  attachSuggest(input, () => species.map(s => ({ value: s.name, label: s.name, sub: `#${s.dex ?? '?'} ${[s.type1, s.type2].filter(Boolean).join('/')}`, image: s.picture || s.image || '' })),
+  attachSuggest(input, () => species.map(s => ({ value: s.name, label: s.name, sub: `#${s.dex ?? '?'} ${[s.type1, s.type2].filter(Boolean).join('/')}`, image: s.image || s.picture || '' })),
     { imageFallback: 'assets/Pokeball-small.png', max: 30 });
 }
 

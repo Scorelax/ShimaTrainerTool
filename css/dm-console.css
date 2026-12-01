@@ -2010,6 +2010,7 @@ button.dm-nav-fold:hover, .dm-world-fold:hover { color: var(--dm-gold); }
 /* the panel */
 .dm-dg-panel { padding: 0.9rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .dm-dg-ptitle { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.9rem 0 0.45rem; font-size: 0.74rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--dm-gold); }
+.dm-dg-ptitle .dm-btn { text-transform: none; letter-spacing: normal; }
 .dm-dg-panel > .dm-dg-ptitle:first-child, .dm-dg-progress + .dm-dg-ptitle, .dm-dg-progress + .dm-dg-callout + .dm-dg-ptitle { margin-top: 0.2rem; }
 .dm-dg-pfoot { margin-top: 1.4rem; padding-top: 0.8rem; border-top: 1px solid var(--dm-line); }
 .dm-dg-chips { display: flex; flex-wrap: wrap; gap: 4px; }

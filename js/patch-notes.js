@@ -54,6 +54,7 @@ export const PATCH_NOTES = [
         "🎨 More dungeon stuff: pick any colour for a room, make it a triangle, and give it a picture (upload one or grab one of your display images). Names sit above the rooms now. Drag a path out to nowhere and it ends there, so corridors can bend, fork, or head up and down floors. In 3D, drag moves it and right-click turns it.",
         "✨ Added default evolution sequence when evolution video is not created yet.",
         "🎬 Admin → Pokédex entries: upload a Pokémon's battle animation, and an evolution video for each Pokémon it evolves into, right next to its animated pictures.",
+        "🔧 Dungeons: turning the 3D view goes the way you drag now, and Delete sits up by the dungeon's title. The Admin Pokédex list shows the animated sprites, like the Pokédex module.",
       ],
     },
   },

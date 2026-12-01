@@ -1107,7 +1107,7 @@ function wireStage() {
       const dx = e.clientX - dr.sx;
       const dy = e.clientY - dr.sy;
       if (dr.type === 'pan3') { S.v3.px = dr.v0.px + dx; S.v3.py = dr.v0.py + dy; }
-      else { S.v3.yaw = dr.v0.yaw + dx * 0.008; S.v3.pitch = Math.min(1.5, Math.max(0.3, dr.v0.pitch + dy * 0.006)); }
+      else { S.v3.yaw = dr.v0.yaw - dx * 0.008; /* dragged left, it turns left (the user's call, 2026-12-01) */ S.v3.pitch = Math.min(1.5, Math.max(0.3, dr.v0.pitch + dy * 0.006)); }
       renderMap();
       return;
     }
@@ -1408,7 +1408,7 @@ function renderInspector() {
 function dungeonPanel(d) {
   const locs = [..._locations].sort((a, b) => String(a.name).localeCompare(String(b.name)));
   return `<div class="dm-dg-panel">
-    <div class="dm-dg-ptitle">🏰 The dungeon</div>
+    <div class="dm-dg-ptitle"><span>🏰 The dungeon</span><button class="dm-btn small danger" data-act="dungeon-del" title="Delete this dungeon, with all its floors and rooms">🗑 Delete</button></div>
     ${field('Name', inp('name', d.name, 'The dungeon\'s name'))}
     ${field('Where it is', `<select class="dm-select" data-f="locationId"><option value="">Not tied to a location</option>${locs.map(l => `<option value="${escapeHtml(l.id)}" ${l.id === d.locationId ? 'selected' : ''}>${escapeHtml(l.name || 'Unnamed')}</option>`).join('')}</select>`)}
     ${field('Notes', txt('notes', d.notes, 'The story, what lives here, what the players are after…', 4))}
@@ -1424,8 +1424,6 @@ function dungeonPanel(d) {
     <button class="dm-btn small" data-act="floor-add">＋ Add a floor…</button>
 
     ${switchesHtml(d, true)}
-
-    <div class="dm-dg-pfoot"><button class="dm-btn small danger" data-act="dungeon-del">🗑 Delete this dungeon</button></div>
   </div>`;
 }
 

@@ -40,6 +40,7 @@ export const PATCH_NOTES = [
         "😵‍💫 A confused (or asleep...) Pokémon isn't offered reactions anymore. It couldn't use them anyway.",
         "💪 Bulk Up's choice says \"Attack rolls +1\" instead of \"-NaN\".",
         "🔁 Multi-hit moves like Swift stop asking \"Attack again?\" once your turn is over.",
+        "🛡️ Protect, Reflect, Light Screen and Wide Guard can only be used as a reaction (press React when an attack comes). Before, using one on your own turn ate the VP and showed an error.",
       ],
     },
     dm: {
@@ -78,6 +79,7 @@ export const PATCH_NOTES = [
         "😵‍💫 Confused, asleep or otherwise out-of-it creatures aren't offered reactions anymore (they'd just get refused).",
         "💪 Stacking buffs like Bulk Up show \"+1\" in the effects popup, not \"-NaN\".",
         "🔁 A multi-hit chain (Swift, Fury Attack...) stops asking \"Attack again?\" once the turn has been ended.",
+        "🛡️ Moves that block or halve an attack (Protect, Reflect, Wide Guard...) can only be used as a reaction. On their own turn they cost VP and then errored.",
       ],
     },
   },

@@ -76,6 +76,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - A move meant for allies (Heal Bell, Aromatherapy, Tailwind, Safeguard, Wing Command...) only ticks the user's own side
   in "Who's caught in it?" when its area is marked; an enemy standing in it can still be ticked by hand.
 - During a reaction any move can be used, not only reaction moves (the DM's call, for flavor).
+- The other way round has one limit: a move that blocks or halves an attack (Protect, Detect, Reflect, Light Screen,
+  Wide Guard...) can only be used as a reaction -- Use Move says so on the creature's own turn. Other reaction moves
+  (Withdraw...) work any time.
+- A confused, asleep or otherwise incapacitated creature isn't offered reactions.
 - The panel on the right: the table screens, the encounter in play (its events and notes), the DM's creatures (with
   the capture helper), and **Reinforcements**.
 - The DM can **give any creature a turn** out of order.

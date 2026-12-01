@@ -3274,6 +3274,10 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   // server would refuse the hit after the VP was already spent.
   const _useBlock = c.hasFloor === false ? `It isn't ${c.name}'s turn -- moves are used on its own turn (press React first for a reaction)`
     : c.incapacitatedBy && !_usableWhileIncapacitated(c.incapacitatedBy, move) ? `${c.name} is ${c.incapacitatedBy} and can't act`
+    // Blocking or halving an attack (Protect, Reflect, Wide Guard...) only means something mid-attack: on its own turn it
+    // would be paid for, then refused (a 3v3 test). Other reaction moves (Withdraw...) still work any time.
+    : c.reacting === false && moveEffectsFor(moveName).some(e => e.kind === 'block_attack' || e.kind === 'damage_multiplier')
+      ? `${moveName} only works as a reaction -- press React when an attack comes`
     : (c.disabledMoves || []).includes(moveName) ? `${moveName} is disabled right now`
     : c.lockedMove && c.lockedMove !== moveName ? `Only ${c.lockedMove} can be used right now`
     : c.burrowed && moveFlagsFor(moveName).semiInvulnerable !== 'underground' && String(move.range || '').trim().toLowerCase() !== 'self'

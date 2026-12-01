@@ -2150,6 +2150,7 @@ function _syncLocalCombatState(session) {
     merged.bonusActionBlockedBy = psychic && isGroundedIn(p, merged.activeTerrains) ? psychic.name : '';
     merged.bonusActionUsed = !!p.bonusActionUsed; // one bonus action per round -- see combat.js's _isBonusActionMove
     merged.hasFloor = p.id === activeId; // its turn, its reaction or its extra action -- combat.js's move popup only allows a move then
+    merged.reacting = session.reactingParticipantId === p.id; // Protect / Wide Guard / Reflect only do anything then
     merged.actionUsed = !!p.actionUsed; // Disengage / a trainer's Attack spent it -- locks the card's Actions row
     merged.bideHeld = !!p.bideHeld;
     // Archive Blast's own "every type of move you have witnessed so far
@@ -6200,7 +6201,8 @@ async function _runEffectsOnly({ combatantId, moveName, computedData }) {
   // precedent block_attack already has elsewhere (Crafty Shield), since
   // this app has no mechanism to selectively cancel just one target's own
   // share of a shared effect.
-  const reaction = await waitForBeneficialReactions(combatantId, moveName);
+  // Used as a reaction itself (Wide Guard, Light Screen...): a reaction can't be reacted to -- no window to open.
+  const reaction = session?.reactingParticipantId === combatantId ? null : await waitForBeneficialReactions(combatantId, moveName);
   if (reaction?.blocked) return false;
   await _offerMoveEffects({ attackerId: combatantId, moveName, computedData, ctx });
   if (!moveEffectsFor(moveName).some(e => e.target !== 'self')) return;

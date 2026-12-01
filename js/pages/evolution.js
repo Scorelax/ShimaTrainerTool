@@ -1033,7 +1033,7 @@ async function confirmEvolution() {
 
     console.log('[Evolution] Stored in sessionStorage, about to navigate');
     if (hasVideo) {
-      displayCue = null; // done: the display plays its video out and fades back on its own
+      cueDisplay('stop'); // done: the display, held on the video's last frame, fades back with the phone
       // Still covered by the opaque video overlay -- navigate first so
       // there's no flash of stale content, then fade out to reveal it.
       window.dispatchEvent(new CustomEvent('navigate', {
@@ -1124,9 +1124,11 @@ async function playEvolutionVideoTransition() {
   // Start the finish sting FINISH_LEAD_SECONDS before the video's natural
   // end (instead of waiting for it to finish first) so the two land
   // together, rather than the sting trailing after a beat of silence.
+  // 2 s (the user's call, 2026-12-01; was 4) -- the video then stays on its
+  // last frame until the sting is over.
   // Falls straight through immediately if the video ends/errors before
   // ever reaching that point (e.g. a clip shorter than the lead time).
-  const FINISH_LEAD_SECONDS = 4;
+  const FINISH_LEAD_SECONDS = 2;
   await new Promise((resolve) => {
     const finish = () => {
       video.removeEventListener('timeupdate', onTimeUpdate);
@@ -1161,7 +1163,8 @@ async function playEvolutionVideoTransition() {
     });
   }
 
-  // Let the sting finish even if it outlasts the video itself.
+  // Let the sting finish even if it outlasts the video itself -- the video
+  // held on its last frame meanwhile (an ended <video> keeps showing it).
   await finishSting;
 }
 

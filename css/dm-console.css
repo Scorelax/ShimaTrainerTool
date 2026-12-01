@@ -1352,7 +1352,7 @@ span.dm-trap-pick { cursor: default; }
 .dm-adm-critmenu small { font-size: 0.7rem; color: var(--dm-muted); }
 /* the four pictures side by side: still, still shiny, animated, animated shiny (the user's call, 2026-10-20) */
 .dm-adm-piccard { grid-column: 1 / -1; }
-.dm-adm-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 170px)); gap: 0.8rem; }
+.dm-adm-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 170px)); gap: 0.8rem; }
 .dm-adm-picslot { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; font-size: 0.8rem; }
 .dm-adm-picslot .dm-adm-picbox { width: 100%; height: auto; aspect-ratio: 1; }
 .dm-adm-picbox.missing span { font-size: 2rem; font-weight: 800; color: var(--dm-muted); }

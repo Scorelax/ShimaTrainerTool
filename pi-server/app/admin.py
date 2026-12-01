@@ -8,7 +8,9 @@ file's of the same name from then on.
 
 Pictures go where the app already looks for them (media.py): an item's into ITEM_IMAGE_DIR named after the item ("Frost
 Ball.png"), a species' still picture into POKEMON_IMAGE_DIR (<3-digit dex>-<name>.<ext>), its animated sprite into
-SPRITE_DIR (<name>.mp4), each with a "-shiny" twin, and the splashes into SPLASH_DIR (splash-<n>.<ext>).
+SPRITE_DIR (<name>.mp4), each with a "-shiny" twin, its battle animation into BATTLE_ANIMATION_DIR (<name>.mp4), an
+evolution video per Pokemon it evolves into into EVOLUTION_VIDEO_DIR (<name>_<evolved name>.mp4), and the splashes into
+SPLASH_DIR (splash-<n>.<ext>).
 """
 import base64
 import json
@@ -154,7 +156,30 @@ def species_pictures(sp):
         'stillShiny': _shiny_only(media.local_pokemon_image_url(name, dex, shiny=True)),
         'animated': media.local_sprite_url(name) or '',
         'animatedShiny': _shiny_only(media.local_sprite_url(name, shiny=True)),
+        'battle': media.local_battle_animation_url(name) or '',
+        # one per Pokemon it evolves into (the user's call, 2026-12-01)
+        'evolutions': [{'to': to, 'url': media.local_evolution_video_url(name, to) or ''} for to in _evolution_targets(sp)],
     }
+
+
+def _evolution_targets(sp):
+    """The names of the Pokemon this one evolves into, as its entry has them (no repeats)."""
+    out = []
+    for e in sp.get('evolvesInto') or []:
+        to = _text(e.get('species')) if isinstance(e, dict) else ''
+        if to and to.lower() not in (t.lower() for t in out):
+            out.append(to)
+    return out
+
+
+def _write_video(folder, filename, raw):
+    """An uploaded MP4 put in place whole (a player fetching it meanwhile never gets half a file)."""
+    os.makedirs(folder, exist_ok=True)
+    tmp = os.path.join(folder, filename + '.uploading')
+    with open(tmp, 'wb') as f:
+        f.write(raw)
+    os.replace(tmp, os.path.join(folder, filename))
+    os.utime(folder)
 
 
 def _names(v):
@@ -244,19 +269,27 @@ def _species_record_of(sp, existing):
     }
 
 
-def save_pokemon_picture(name, kind, data_url, shiny=False):
+def save_pokemon_picture(name, kind, data_url, shiny=False, to=None):
     """A species' still picture (`kind` 'still': JPG / PNG / WebP, into the Pokemon pictures folder as
-    <3-digit dex>-<name>) or animated sprite ('animated': MP4, into the sprites folder as <name>.mp4) -- replacing the
-    one it had. `shiny`: its shiny version (the "-shiny" twin)."""
+    <3-digit dex>-<name>), animated sprite ('animated': MP4, into the sprites folder as <name>.mp4), battle animation
+    ('battle': MP4, into the battle animations folder as <name>.mp4) or evolution video ('evolution': MP4, into the
+    evolution videos folder as <name>_<to>.mp4 -- `to` one of the Pokemon its entry evolves into) -- replacing the one
+    it had. `shiny`: its shiny version (the "-shiny" twin; still and animated only)."""
     sp = species_data.require(name)
     suffix = '-shiny' if shiny else ''
     base = media._sanitize_species_name(sp['name'])
     if kind == 'animated':
         raw, ext = _decode(data_url, {'video/mp4': '.mp4'}, _MAX_VIDEO_BYTES, 'an MP4 video')
-        os.makedirs(media.SPRITE_DIR, exist_ok=True)
-        with open(os.path.join(media.SPRITE_DIR, f'{base}{suffix}{ext}'), 'wb') as f:
-            f.write(raw)
-        os.utime(media.SPRITE_DIR)
+        _write_video(media.SPRITE_DIR, f'{base}{suffix}{ext}', raw)
+    elif kind == 'battle':
+        raw, ext = _decode(data_url, {'video/mp4': '.mp4'}, _MAX_VIDEO_BYTES, 'an MP4 video')
+        _write_video(media.BATTLE_ANIMATION_DIR, f'{base}{ext}', raw)
+    elif kind == 'evolution':
+        target = next((t for t in _evolution_targets(sp) if t.lower() == _text(to).lower()), None)
+        if not target:
+            raise ValueError(f"{sp['name']} doesn't evolve into {_text(to) or 'that'} -- add the evolution and save first")
+        raw, ext = _decode(data_url, {'video/mp4': '.mp4'}, _MAX_VIDEO_BYTES, 'an MP4 video')
+        _write_video(media.EVOLUTION_VIDEO_DIR, f'{base}_{media._sanitize_species_name(target)}{ext}', raw)
     elif kind == 'still':
         types = {k: v for k, v in _PICTURE_TYPES.items() if k != 'image/gif'}
         raw, ext = _decode(data_url, types, _MAX_PICTURE_BYTES, 'a picture (JPG, PNG or WebP)')
@@ -271,7 +304,7 @@ def save_pokemon_picture(name, kind, data_url, shiny=False):
                     os.remove(os.path.join(folder, filename))
         _replace_file(folder, stem, ext, raw, media._POKEMON_IMAGE_EXTS)
     else:
-        raise ValueError("kind must be 'still' or 'animated'")
+        raise ValueError("kind must be 'still', 'animated', 'battle' or 'evolution'")
     return species_pictures(sp)
 
 

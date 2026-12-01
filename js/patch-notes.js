@@ -28,6 +28,7 @@ export const PATCH_NOTES = [
         '💚 Whoever\'s turn it is gets a green glow on the map, and the target you picked gets a pink ring.',
         '🗺️ If a fight starts out on the adventure map, you place yourself starting from where you were standing. When it\'s over, the adventure picks up right where everybody ended up.',
         "✨ Added default evolution sequence when evolution video is not created yet.",
+        "🎵 The evolution music keeps going when you hit Evolve instead of starting over, and the end of the video waits for the finish sound.",
       ],
     },
     dm: {
@@ -52,6 +53,7 @@ export const PATCH_NOTES = [
         "🪜 Dungeon stairs: select a room and hit its 🪜 dot to see the other floor drawn whole and click where the stairs come out. ＋ Floor lets you slot a new floor on top, at the bottom or in between (stairs already there stay put). Paths are tubes now, and 🧊 3D layers shows the whole dungeon stacked up: drag to spin it, right-click and hold to move it.",
         "🎨 More dungeon stuff: pick any colour for a room, make it a triangle, and give it a picture (upload one or grab one of your display images). Names sit above the rooms now. Drag a path out to nowhere and it ends there, so corridors can bend, fork, or head up and down floors. In 3D, drag moves it and right-click turns it.",
         "✨ Added default evolution sequence when evolution video is not created yet.",
+        "🎬 Admin → Pokédex entries: upload a Pokémon's battle animation, and an evolution video for each Pokémon it evolves into, right next to its animated pictures.",
       ],
     },
   },

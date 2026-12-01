@@ -149,7 +149,8 @@ screen" and **Show** puts one on. The one on the display is marked **● On the 
 next scene in the folder open (in the order they were made). Changing the display's background by hand drops the mark.
 **Evolutions on the display:** when a player evolves a Pokémon and there's an evolution video for that pair, the
 display fades into the same video as their phone, over whatever it shows (scene, battle, anything), muted (the music
-comes from the player's phone), then fades back to what was there. Nothing to do in the console; if the player cancels
+comes from the player's phone). The finish sound starts 2 seconds before the video ends; both screens hold the video's
+last frame until it's over, then fade back to what was there. Nothing to do in the console; if the player cancels
 or the evolution fails, the display drops it.
 With no video for the pair, both screens show the default evolution instead (pictures only, no words): the Pokémon as
 it is, a white-blue glow fading in and out with the evolved Pokémon under it, then back. The phone plays the evolution
@@ -187,8 +188,10 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   are listed (and lit green on the map, shut ones red), triggers pop up as they come in, switches flip with a toggle,
   **↺ Reset** starts it over. DM-only — no player screen shows it.
 - **📕 Pokédex entries** — add or edit species and the abilities they name; each species' four pictures (still,
-  still shiny, animated, animated shiny). Export / Import a whole file of entries at once (it shows what would change
-  before saving).
+  still shiny, animated, animated shiny), its ⚔️ battle animation (MP4, played when it uses a move) and a 🧬 evolution
+  video (MP4) for each Pokémon it evolves into -- a newly added evolution gets its upload slot once the entry is saved.
+  They're saved on the Pi under the right names on their own. Export / Import a whole file of entries at once (it shows
+  what would change before saving).
 - **📜 Battle logs** — every battle (PvE, PvP, adventures), newest first, round by round; the DM can name each one.
   Lines hidden from the players are marked 🙈.
 - **🌲 Map pictures** — upload battle-map **objects** (PNG with a see-through background) and **backgrounds** (JPG,

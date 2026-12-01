@@ -355,9 +355,10 @@ def dm_admin_species(payload: dict):
 
 @app.post('/api/dm/admin-pokemon-image')
 def dm_admin_pokemon_image(payload: dict):
-    """A species' still picture or animated sprite ({species, kind: 'still' | 'animated', shiny, data})."""
+    """A species' still picture, animated sprite, battle animation or evolution video
+    ({species, kind: 'still' | 'animated' | 'battle' | 'evolution', shiny, to (the evolved Pokemon), data})."""
     return _admin(lambda: admin.save_pokemon_picture(payload.get('species'), payload.get('kind'), payload.get('data'),
-                                                     bool(payload.get('shiny'))))
+                                                     bool(payload.get('shiny')), payload.get('to')))
 
 
 @app.post('/api/dm/admin-splash')
@@ -600,20 +601,20 @@ os.makedirs(media.SPRITE_DIR, exist_ok=True)
 app.mount('/gifs', StaticFiles(directory=media.SPRITE_DIR), name='gifs')
 
 # Self-uploaded evolution transition videos (see media.EVOLUTION_VIDEO_DIR /
-# media.local_evolution_video_url)
-if os.path.isdir(media.EVOLUTION_VIDEO_DIR):
-    app.mount('/evolution-videos', StaticFiles(directory=media.EVOLUTION_VIDEO_DIR),
-              name='evolution-videos')
+# media.local_evolution_video_url). Made here if it isn't there yet: the Admin module can upload the first one.
+os.makedirs(media.EVOLUTION_VIDEO_DIR, exist_ok=True)
+app.mount('/evolution-videos', StaticFiles(directory=media.EVOLUTION_VIDEO_DIR),
+          name='evolution-videos')
 
 # Self-uploaded Pokemon cries (see media.CRY_DIR)
 if os.path.isdir(media.CRY_DIR):
     app.mount('/cries', StaticFiles(directory=media.CRY_DIR), name='cries')
 
 # Self-uploaded "use move" battle animations (see media.BATTLE_ANIMATION_DIR /
-# media.local_battle_animation_url)
-if os.path.isdir(media.BATTLE_ANIMATION_DIR):
-    app.mount('/battle-animations', StaticFiles(directory=media.BATTLE_ANIMATION_DIR),
-              name='battle-animations')
+# media.local_battle_animation_url). Made here if it isn't there yet: the Admin module can upload the first one.
+os.makedirs(media.BATTLE_ANIMATION_DIR, exist_ok=True)
+app.mount('/battle-animations', StaticFiles(directory=media.BATTLE_ANIMATION_DIR),
+          name='battle-animations')
 
 # Self-made trainer portraits (see media.CHARACTER_IMAGE_DIR / media.local_character_image_url)
 if os.path.isdir(media.CHARACTER_IMAGE_DIR):

@@ -193,6 +193,12 @@ class AudioManager {
   }
 
   playEvolutionSequence() {
+    // Already on (the evolution page started it, and the stat form asks again): it carries on instead of starting over
+    // (the user's call, 2026-12-01) -- only nudged if the browser held it back before a tap.
+    if ((this.currentTrack === 'EvolutionStart' || this.currentTrack === 'Evolution') && this.bgAudio) {
+      if (this.bgAudio.paused && !this.bgAudio.ended) this.bgAudio.play().catch(() => {});
+      return;
+    }
     this.stopBg();
     this.playBg('EvolutionStart', {
       loop: false,

@@ -449,8 +449,10 @@ function drawSpeciesForm(species, redrawList) {
         <div class="dm-card dm-adm-piccard">
           <div class="dm-card-title">Pictures</div>
           ${isNew ? '<div class="dm-hint">Save the Pokémon first.</div>' : `
-          <div class="dm-adm-pics">${PICTURE_SLOTS.map(([kind, shiny, label, key]) => pictureSlotHtml(kind, shiny, label, pictures[key])).join('')}</div>
-          <div class="dm-hint">Still: PNG, JPG or WebP. Animated: an MP4. A ? is one it doesn't have yet.</div>`}
+          <div class="dm-adm-pics">${PICTURE_SLOTS.map(([kind, shiny, label, key]) => pictureSlotHtml(kind, shiny, label, pictures[key])).join('')}
+            ${pictureSlotHtml('battle', false, '⚔️ Battle animation', pictures.battle)}
+            ${(pictures.evolutions || []).map(e => pictureSlotHtml('evolution', false, `🧬 Evolution → ${e.to}`, e.url, e.to)).join('')}</div>
+          <div class="dm-hint">Still: PNG, JPG or WebP. Animated, battle animation and evolutions: an MP4. A ? is one it doesn't have yet. A new evolution gets its upload here once the entry is saved.</div>`}
         </div>
       </div>
       <div class="dm-adm-actions"><button class="dm-btn primary" id="admSpSave">💾 Save Pokédex entry</button></div>
@@ -517,7 +519,7 @@ function drawSpeciesForm(species, redrawList) {
     const change = e.target.closest('[data-crit-pick]');
     if (change) pickCriterionValue(change.closest('.dm-adm-crit').dataset.type).then((v) => { if (v) setCriterionValue(change.closest('.dm-adm-crit'), v); });
   });
-  box.querySelectorAll('[data-upload]').forEach(b => b.addEventListener('click', () => uploadPicture(b.dataset.upload, b.dataset.shiny === '1', species, redrawList)));
+  box.querySelectorAll('[data-upload]').forEach(b => b.addEventListener('click', () => uploadPicture(b, species, redrawList)));
   document.getElementById('admSpSave').addEventListener('click', (e) => saveSpecies(e.currentTarget, species, redrawList));
 }
 
@@ -616,32 +618,38 @@ function setCriterionValue(row, value) {
   if (shown) shown.textContent = value;
 }
 
-function pictureSlotHtml(kind, shiny, label, url) {
+// `to`: an evolution video's evolved Pokemon (kind 'evolution' -- one slot per Pokemon it evolves into).
+function pictureSlotHtml(kind, shiny, label, url, to = '') {
   return `<div class="dm-adm-picslot">
     <div class="dm-adm-picbox${url ? '' : ' missing'}" data-pic-media="${escapeHtml(url || '')}">${url ? '' : '<span>?</span>'}</div>
-    <strong>${shiny ? '✨ ' : ''}${label}</strong>
-    <button class="dm-btn small" data-upload="${kind}" data-shiny="${shiny ? 1 : 0}">⬆ ${url ? 'Replace' : 'Upload'}…</button>
+    <strong>${shiny ? '✨ ' : ''}${escapeHtml(label)}</strong>
+    <button class="dm-btn small" data-upload="${kind}" data-shiny="${shiny ? 1 : 0}" data-to="${escapeHtml(to)}">⬆ ${url ? 'Replace' : 'Upload'}…</button>
   </div>`;
 }
+
+const UPLOAD_WHAT = { still: 'picture', animated: 'animated sprite', battle: 'battle animation', evolution: 'evolution video' };
 
 const moveChipHtml = name => `<span class="dm-adm-movechip" data-move="${escapeHtml(name)}">${escapeHtml(name)}<button type="button" data-move-remove title="Take it off">✕</button></span>`;
 /** The moves on the form for one level. */
 const levelMoves = l => [...document.querySelectorAll(`#admSpMoves_${l} .dm-adm-movechip`)].map(c => c.dataset.move);
 
-async function uploadPicture(kind, shiny, species, redrawList) {
-  const file = await pickFile(kind === 'animated' ? 'video/mp4' : 'image/png,image/jpeg,image/webp');
+async function uploadPicture(btn, species, redrawList) {
+  const { upload: kind, to } = btn.dataset;
+  const shiny = btn.dataset.shiny === '1';
+  const video = kind !== 'still';
+  const file = await pickFile(video ? 'video/mp4' : 'image/png,image/jpeg,image/webp');
   if (!file) return;
-  const btn = document.querySelector(`[data-upload="${kind}"][data-shiny="${shiny ? 1 : 0}"]`);
-  if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Uploading…';
   try {
-    const data = kind === 'animated' ? await readAsDataUrl(file) : await prepareImage(file, 1024);
-    _record.pictures = await DmAPI.adminPokemonImage({ species: _speciesName, kind, shiny, data });
+    const data = video ? await readAsDataUrl(file) : await prepareImage(file, 1024);
+    _record.pictures = await DmAPI.adminPokemonImage({ species: _speciesName, kind, shiny, to, data });
     dataChanged();
-    toast(`${_speciesName}'s ${kind === 'animated' ? 'animated sprite' : 'picture'}${shiny ? ' (shiny)' : ''} is saved.`);
+    toast(`${_speciesName}'s ${UPLOAD_WHAT[kind]}${to ? ` into ${to}` : ''}${shiny ? ' (shiny)' : ''} is saved.`);
     drawSpeciesForm(species, redrawList);
   } catch (err) {
     showCombatAlert(err.message, { title: "Couldn't upload it" });
-    if (btn) { btn.disabled = false; btn.textContent = '⬆ Upload…'; }
+    btn.disabled = false; btn.textContent = label;
   }
 }
 

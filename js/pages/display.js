@@ -322,6 +322,7 @@ async function playAnimationOverlay(species) {
 // ---------------------------------------------------------------------------
 
 const EVO_FADE_MS = 600;
+const EVO_HOLD_MS = 12000; // the longest the video's last frame waits for the phone's finish sound
 let evo = null;        // { key, url, blobUrl, ready } -- the clip fetched
 let evoPlaying = null; // the key of the one on the screen
 let evoEnd = null;     // ends the one on the screen early
@@ -382,6 +383,9 @@ async function playEvolution(key, url) {
     video.addEventListener('ended', resolve, { once: true });
     video.addEventListener('error', resolve, { once: true });
   }));
+  // held on its last frame until the phone's finish sound is over (its 'stop', as the phone fades back -- the user's
+  // call, 2026-12-01), or EVO_HOLD_MS if that never comes
+  await wait(EVO_HOLD_MS);
   finishEvolution(clip, run);
 }
 

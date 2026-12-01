@@ -3186,7 +3186,9 @@ def _status_label(s):
             return f"charging {s.get('moveName') or 'a move'}"
         return (s.get('apply') or '').replace('_', ' ')
     if kind == 'stat':
-        stat = (s.get('stat') or '').replace('_', ' ')
+        stat = 'attack roll or saving throw' if s.get('stat') == 'attack_rolls_or_saving_throws' else (s.get('stat') or '').replace('_', ' ')
+        if isinstance(s.get('amount'), dict) and s['amount'].get('dice'):
+            return f"{stat} +{s['amount']['dice']}"  # Helping Hand's / Wing Command's bonus die, rolled when it's used
         if s.get('stat') == 'saving_throws' and s.get('ability'):
             stat = f"{s['ability']} {stat}"
         if 'set' in s:

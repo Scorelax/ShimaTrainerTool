@@ -2745,6 +2745,8 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
             continue  # reaction-start itself requires 'participating' -- never offer one nobody could accept
         if p.get('reactionUsed'):
             continue  # one reaction per round -- spent until their own turn comes round again, so no popup either
+        if any(s.get('kind') == 'condition' and s.get('apply') in REACTION_BLOCKING_CONDITIONS for s in _statuses_of(p)):
+            continue  # confused, asleep...: reaction-start refuses it, so no offer it could never take (a 3v3 test)
         if only_ids is not None and pid not in only_ids:
             continue
         # Hidden away (underground -- Dig or burrowed on the map --, up in Fly, vanished...): can't step in for anyone

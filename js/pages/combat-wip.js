@@ -3895,6 +3895,8 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
   // specific rules this app doesn't encode), same trust model as every
   // other roll in this flow.
   while (true) {
+    // The turn passed meanwhile (the DM ended it): every further hit would be refused -- the chain is over.
+    if (!(await _stillHasFloor(combatantId))) return;
     const again = await showCombatConfirm(
       isSameTarget ? 'Hit the same target again?' : 'Attack again (pick a target)?',
       { title: moveName, yesLabel: 'Hit Again', noLabel: 'Stop' },
@@ -3914,6 +3916,14 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
     // confused", Hyperspace Fury's advantage against it) -- the target's come with every hit.
     hitTargetId = await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, nextPicked, { selfEffects: false });
   }
+}
+
+/** Whether `combatantId` still may act: its turn (someone else reacting meanwhile doesn't end it), or its reaction. */
+async function _stillHasFloor(combatantId) {
+  const r = await CombatAPI.getState().catch(() => null);
+  const s = r?.status === 'success' ? r.data : session;
+  if (!s?.active) return false;
+  return s.reactingParticipantId === combatantId || s.suspendedFloorId === combatantId || s.turnOrder?.[s.turnIndex] === combatantId;
 }
 
 const _ATTACK_COUNT_WORDS = { two: 2, three: 3, four: 4, five: 5 };

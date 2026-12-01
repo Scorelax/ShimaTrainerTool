@@ -290,7 +290,7 @@ export function statusLabel(s) {
       return `${stat}${scope} x${s.amount.multiplier}`;
     }
     if (typeof s.amount === 'number') {
-      const total = s.amount * (s.stacks || 1);
+      const total = s.amount * _stackCount(s);
       return `${stat} ${total >= 0 ? '+' : '-'}${Math.abs(total)}`;
     }
     return stat;
@@ -372,7 +372,8 @@ export function describeEnd(e) {
 // is confirmed.
 // ---------------------------------------------------------------------------
 
-const _stackCount = (s) => s.stacks || 1;
+// A live status's count; a move's own effect has { max } there instead (Bulk Up's label read "-NaN").
+const _stackCount = (s) => (typeof s.stacks === 'number' && s.stacks > 0 ? s.stacks : 1);
 const _hasUses = (s) => (s.ends || []).some(e => e.type === 'uses');
 const _sourceText = (s) => `${statusLabel(s)} from ${s.moveName || 'an effect'}`;
 

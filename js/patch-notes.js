@@ -41,6 +41,7 @@ export const PATCH_NOTES = [
         "💪 Bulk Up's choice says \"Attack rolls +1\" instead of \"-NaN\".",
         "🔁 Multi-hit moves like Swift stop asking \"Attack again?\" once your turn is over.",
         "🛡️ Protect, Reflect, Light Screen and Wide Guard can only be used as a reaction (press React when an attack comes). Before, using one on your own turn ate the VP and showed an error.",
+        "🌌 Geomancy's buffs end when you lose concentration, like they should. Same for the hold from Abyssal Grasp, Psycho Current and Moonlight Waltz, and Mesmerizing Dance's charm.",
       ],
     },
     dm: {
@@ -80,6 +81,7 @@ export const PATCH_NOTES = [
         "💪 Stacking buffs like Bulk Up show \"+1\" in the effects popup, not \"-NaN\".",
         "🔁 A multi-hit chain (Swift, Fury Attack...) stops asking \"Attack again?\" once the turn has been ended.",
         "🛡️ Moves that block or halve an attack (Protect, Reflect, Wide Guard...) can only be used as a reaction. On their own turn they cost VP and then errored.",
+        "🌌 Concentration now ends Geomancy's buffs, Abyssal Grasp's / Psycho Current's restraint, Moonlight Waltz's grapple and restraint (its charm stays, per the text), and Mesmerizing Dance's charm.",
       ],
     },
   },

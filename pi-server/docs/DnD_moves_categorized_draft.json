@@ -2764,6 +2764,9 @@
               "type": "save",
               "ability": "STR",
               "timing": "start_of_turn"
+            },
+            {
+              "type": "concentration"
             }
           ],
           "note": "needs a second successful melee attack roll (bonus action) after landing a melee attack; breaks free with a STR save on its turn"
@@ -7588,6 +7591,9 @@
             {
               "type": "rounds",
               "n": 3
+            },
+            {
+              "type": "concentration"
             }
           ]
         },
@@ -7603,6 +7609,9 @@
             {
               "type": "rounds",
               "n": 3
+            },
+            {
+              "type": "concentration"
             }
           ]
         },
@@ -7618,6 +7627,9 @@
             {
               "type": "rounds",
               "n": 3
+            },
+            {
+              "type": "concentration"
             }
           ]
         }
@@ -7945,6 +7957,9 @@
               "type": "save",
               "ability": "WIS",
               "timing": "end_of_turn"
+            },
+            {
+              "type": "concentration"
             }
           ]
         }
@@ -8099,14 +8114,24 @@
           "apply": "grappled",
           "when": {
             "type": "on_hit"
-          }
+          },
+          "ends": [
+            {
+              "type": "concentration"
+            }
+          ]
         },
         {
           "kind": "condition",
           "apply": "restrained",
           "when": {
             "type": "on_hit"
-          }
+          },
+          "ends": [
+            {
+              "type": "concentration"
+            }
+          ]
         },
         {
           "kind": "condition",
@@ -29770,6 +29795,9 @@
               "type": "save",
               "ability": "STR",
               "timing": "start_of_turn"
+            },
+            {
+              "type": "concentration"
             }
           ]
         }

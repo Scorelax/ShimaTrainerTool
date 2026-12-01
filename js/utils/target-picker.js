@@ -130,6 +130,7 @@ let _damageModifier = 0;
 // (combat-wip.js) pass these in; harmless empty defaults for any caller
 // that doesn't (nothing shows).
 let _damageDice = '';
+let _noDamage = false; // a move that rolls to hit but deals no damage (pickTarget's noDamage)
 let _abilityDice = []; // Blaze / Torrent's own extra dice -- an input of their own on the damage step
 let _damageNotes = [];
 // This attack's own target-conditional flat bonus (Crush Grip's
@@ -1148,7 +1149,21 @@ function _confirmAttack() {
     _confirmMiss();
     return;
   }
+  if (_noDamage) { _confirmNoDamageHit(targetAc); return; }
   _showStep3();
+}
+
+/** A move that rolls to hit but deals no damage (Will-O-Wisp, Trick, String Shot...): a hit ends the popup here -- its
+ * effects come next (combat-wip.js). With the target's AC unknown on this screen, the roller says whether it hit. */
+async function _confirmNoDamageHit(targetAc) {
+  const attackTotal = _attackRoll + _effectiveAttackMod();
+  if (targetAc === null && !_guaranteedHit) {
+    const hit = await showCombatConfirm(`Attack roll total: ${attackTotal}. Did it hit ${_selectedTargetName || 'the target'}?`, { title: _moveName, yesLabel: 'Hit', noLabel: 'Miss' });
+    if (!hit) { _confirmMiss(); return; }
+  }
+  if (!(await _finishPrep())) return; // (a reaction at the last moment: the roll is checked again)
+  _consume(_atkCtx);
+  _close({ targetId: _selectedTargetId, hit: true, rawRoll: 0, attackRoll: _attackRoll, attackTotal, rollMode: _atkCtx?.mode || 'normal' });
 }
 
 /** Damage step's Back button. Called with no arguments on purpose -- wiring
@@ -1515,7 +1530,7 @@ function _cardHtml(p) {
  * attacks, ...}) -- or null if closed before anything was rolled. `splitTargets`, `guaranteedAttacks` and
  * `perHitModifier` as described there.
  */
-export async function pickTarget(attackerId, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, feintMoveName = '', abilityDice = [], attacks = 1, splitTargets = false, guaranteedAttacks = null, perHitModifier = 0 } = {}) {
+export async function pickTarget(attackerId, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, feintMoveName = '', abilityDice = [], attacks = 1, splitTargets = false, guaranteedAttacks = null, perHitModifier = 0, noDamage = false } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -1534,6 +1549,7 @@ export async function pickTarget(attackerId, { attackModifier = 0, damageModifie
   _guaranteedHit = guaranteedHit;
   _moveName = moveName;
   _damageDice = damageDice;
+  _noDamage = !!noDamage;
   _abilityDice = abilityDice || [];
   _damageNotes = damageNotes;
   _moveModValue = moveModValue;
@@ -1592,6 +1608,7 @@ export async function pickTargetAgain(target, targetName, { attackModifier = 0, 
   _guaranteedHit = guaranteedHit;
   _moveName = moveName;
   _damageDice = damageDice;
+  _noDamage = false;
   _abilityDice = abilityDice || [];
   _damageNotes = damageNotes;
   _moveModValue = moveModValue;

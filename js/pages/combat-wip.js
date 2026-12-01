@@ -3919,6 +3919,34 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
   }
 }
 
+/** A move with no damage that still rolls to hit one creature for its effects ("Make a ranged attack roll... causing burn
+ * on a hit": Will-O-Wisp, Trick, String Shot, Spider Web, Gastro Acid, Flavor Savor...). Without this they always hit
+ * (a 3v3 test: Flavor Savor grappled with no roll). */
+function _rollsToHitForEffects(moveName) {
+  return !!moveFlagsFor(moveName).attackRoll && !_aoeAreaFor(moveName)
+    && moveEffectsFor(moveName).some((e) => e.when?.type === 'on_hit' && e.target !== 'self');
+}
+
+/** _rollsToHitForEffects's moves: the attack roll against one creature (target-picker.js, no damage step), then a miss is
+ * logged as any other, a hit offers the move's effects on it. */
+async function _runAttackRollEffects({ combatantId, moveName, move, computedData, speciesName }) {
+  const categories = moveCategoriesFor(moveName);
+  const picked = await pickTarget(combatantId, { attackModifier: computedData.attackBonus || 0, speciesName, moveName, noDamage: true,
+    guaranteedHit: _guaranteedHitFor(combatantId, categories, moveName), feintMoveName: _feintMoveNameFor(combatantId) });
+  if (!picked) return false;
+  if (picked.blocked) return;
+  if (!picked.hit) { await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { direct: true }); return; }
+  await _abilityTargetedTriggers(combatantId, picked.targetId, move); // Pressure
+  const attackerName = session?.participants?.[combatantId]?.name || '?';
+  const targetName = session?.participants?.[picked.targetId]?.name || '?';
+  CombatAPI.logEvent({
+    type: 'hit', actorId: combatantId, actorName: attackerName, targetId: picked.targetId, targetName, move: moveName,
+    text: `${attackerName} used ${moveName} on ${targetName} -- Hit (${picked.attackTotal})`,
+  }).catch(() => {});
+  await _offerMoveEffects({ attackerId: combatantId, targetId: picked.targetId, moveName, computedData,
+    ctx: { hit: true, attackRoll: picked.attackRoll ?? null, crit: false, save: null } });
+}
+
 /** Whether `combatantId` still may act: its turn (someone else reacting meanwhile doesn't end it), or its reaction. */
 async function _stillHasFloor(combatantId) {
   const r = await CombatAPI.getState().catch(() => null);
@@ -6189,7 +6217,8 @@ async function _handleEffectsOnly(args) {
   if (ran !== false && !unpaid) playBattleAnimationFloating(args.speciesName);
 }
 
-async function _runEffectsOnly({ combatantId, moveName, computedData }) {
+async function _runEffectsOnly({ combatantId, moveName, move, computedData, speciesName }) {
+  if (_rollsToHitForEffects(moveName)) return _runAttackRollEffects({ combatantId, moveName, move, computedData, speciesName });
   const ctx = { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: null };
   // A 'beneficial' reaction (Heal Block/Strength Sap/Spectral Surge/Snatch)
   // can cancel this move's own effects entirely before they're ever

@@ -80,6 +80,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   Wide Guard...) can only be used as a reaction -- Use Move says so on the creature's own turn. Other reaction moves
   (Withdraw...) work any time.
 - A confused, asleep or otherwise incapacitated creature isn't offered reactions.
+- A no-damage move whose text says to make an attack roll (Will-O-Wisp, Trick, String Shot, Spider Web, Gastro Acid,
+  Flavor Savor...) asks for the attack roll first; its effects only come on a hit (if the target's AC isn't shown on
+  that screen, the roller is asked Hit or Miss).
 - The panel on the right: the table screens, the encounter in play (its events and notes), the DM's creatures (with
   the capture helper), and **Reinforcements**.
 - The DM can **give any creature a turn** out of order.

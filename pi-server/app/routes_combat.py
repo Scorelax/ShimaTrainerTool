@@ -4574,6 +4574,8 @@ def _list_move_categories():
             marks['soundBased'] = True
         if m.get('attackRoll') is False:
             marks['noAttackRoll'] = True  # migrate_effects_v97.py -- the move popup shows no attack modifier
+        elif m.get('attackRoll') is True:
+            marks['attackRoll'] = True  # a no-damage move that still rolls to hit for its effects (combat-wip.js, Will-O-Wisp)
         if m.get('doubleDamageVsStates'):
             marks['doubleDamageVsStates'] = m['doubleDamageVsStates']
         if m.get('repeatUse'):

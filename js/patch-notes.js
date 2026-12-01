@@ -42,6 +42,7 @@ export const PATCH_NOTES = [
         "🔁 Multi-hit moves like Swift stop asking \"Attack again?\" once your turn is over.",
         "🛡️ Protect, Reflect, Light Screen and Wide Guard can only be used as a reaction (press React when an attack comes). Before, using one on your own turn ate the VP and showed an error.",
         "🌌 Geomancy's buffs end when you lose concentration, like they should. Same for the hold from Abyssal Grasp, Psycho Current and Moonlight Waltz, and Mesmerizing Dance's charm.",
+        "🎯 Will-O-Wisp, Trick, String Shot, Spider Web, Gastro Acid and friends ask for an attack roll now. They used to just land.",
       ],
     },
     dm: {
@@ -82,6 +83,7 @@ export const PATCH_NOTES = [
         "🔁 A multi-hit chain (Swift, Fury Attack...) stops asking \"Attack again?\" once the turn has been ended.",
         "🛡️ Moves that block or halve an attack (Protect, Reflect, Wide Guard...) can only be used as a reaction. On their own turn they cost VP and then errored.",
         "🌌 Concentration now ends Geomancy's buffs, Abyssal Grasp's / Psycho Current's restraint, Moonlight Waltz's grapple and restraint (its charm stays, per the text), and Mesmerizing Dance's charm.",
+        "🎯 No-damage moves that say \"make an attack roll\" (Will-O-Wisp, Trick, String Shot, Spider Web, Gastro Acid, Toxic Thread, Flavor Savor, Marinara Mist, Abyssal Grasp, Cold Embrace...) now roll to hit before their effects. A miss is logged like any other.",
       ],
     },
   },

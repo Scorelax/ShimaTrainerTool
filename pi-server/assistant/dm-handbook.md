@@ -67,6 +67,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - The middle is the same battle screen the players use, run as the DM: every DM creature has the same card, moves,
   saves and reactions as a player's Pokémon, and anything a player's attack asks of it (a save, a Sturdy roll) pops up
   for the DM.
+- A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
+  button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
+  work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.
+  It can still end its turn.
+- Reactions that guard someone else (Wide Guard, Baby-Doll Eyes, Sentinel Strike...) are only offered when it's the
+  reactor's own side being attacked.
 - The panel on the right: the table screens, the encounter in play (its events and notes), the DM's creatures (with
   the capture helper), and **Reinforcements**.
 - The DM can **give any creature a turn** out of order.

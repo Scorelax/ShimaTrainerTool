@@ -3014,6 +3014,12 @@ function endTurnForCombatant(combatantId, state) {
       remaining.push(se);
       continue;
     }
+    if ((se.name === 'Poison' || se.name === 'Burn') && se.serverStatusId) {
+      // The shared battle's Poisoned/Burning (combat-wip.js's LEGACY_BADGE_NAMES borrows these names): the server deals
+      // and logs that damage itself (routes_combat.py's _apply_condition_turn_damage) -- taking it here too doubled it.
+      remaining.push(se);
+      continue;
+    }
     if (se.name === 'Poison' || se.name === 'Burn') {
       const dmg = c.proficiency;
       c.currentHp = c.currentHp - dmg; // no floor -- see handleHpVpDelta
@@ -3056,7 +3062,9 @@ function endTurnForCombatant(combatantId, state) {
 
   // Start-of-turn ability effects
   const nextC = state.combatants[next];
-  if (nextC && nextC.type === 'pokemon' && hasAbility(nextC, 'Energy Intensive')) {
+  // Not in the shared battle (_onAddStatus is only set there): the server drains it at the start of the turn
+  // (_ability_auto 'start_of_turn'), and this screen's "next" is just its own next card, not whoever really goes next.
+  if (!_onAddStatus && nextC && nextC.type === 'pokemon' && hasAbility(nextC, 'Energy Intensive')) {
     const drain = nextC.proficiency || 2;
     nextC.currentVp = Math.max(0, nextC.currentVp - drain);
     showToast(`${nextC.name}: Energy Intensive — −${drain} VP at start of turn`, 'warning');

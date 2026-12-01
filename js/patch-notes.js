@@ -35,6 +35,7 @@ export const PATCH_NOTES = [
         "😵 A Pokémon that's incapacitated, asleep, frozen or stunned can't use moves anymore. Snore and Sleep Talk still work while asleep, and the fire moves that thaw you still work while frozen.",
         "🛡️ Team-protecting reactions like Wide Guard only pop up when it's your own side getting hit.",
         "🌀 Thrash confuses you once, not once per hit.",
+        "🔔 Heal Bell and Aromatherapy only cure the bad stuff now. They don't end your teammate's concentration or wipe its buffs anymore.",
       ],
     },
     dm: {
@@ -68,6 +69,7 @@ export const PATCH_NOTES = [
         "🛡️ Your Pokémon don't get offered Wide Guard and the like when one of your own is attacking the players anymore (that one could freeze your screen).",
         "⚙️ Energy Intensive (Mekko) drains its VP once at the start of its turn, not again on every End Turn.",
         "🌀 Thrash confuses once, not once per hit. Helping Hand shows its +1d6 in the log.",
+        "🔔 Heal Bell and Aromatherapy only cure the bad stuff now, not concentrations or buffs.",
       ],
     },
   },

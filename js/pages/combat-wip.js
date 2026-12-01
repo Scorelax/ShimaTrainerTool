@@ -1445,6 +1445,13 @@ function _standInCombatant(p) {
  * combatants keep their FULL prior local object (recharge states, status
  * effects, Stockpile stacks, expand state) across pushes, with only HP/VP
  * overlaid fresh from the server both directions. */
+// What Heal Bell / Aromatherapy cure ('dispel_conditions'): the status conditions (condition-rules.js, but not Invisible --
+// that one helps its holder) and the other ailments moves inflict.
+const _NEGATIVE_CONDITIONS = new Set([
+  ...Object.keys(CONDITION_RULES).filter((k) => k !== 'invisible'),
+  'bleeding', 'cursed', 'drowsy', 'infected', 'seeded', 'taunted', 'disoriented', 'move_disabled',
+]);
+
 // conditions.py's INCAPACITATING_CONDITIONS: no moves (see _syncLocalCombatState's incapacitatedBy).
 const _INCAPACITATING = ['incapacitated', 'stunned', 'unconscious', 'petrified', 'frozen', 'asleep'];
 
@@ -4080,14 +4087,11 @@ async function _handleStatTransfer({ mode, attackerId, targetId, moveName, field
     return;
   }
   if (mode === 'dispel_conditions') {
-    // Aromatherapy/Heal Bell's own "cured of all NEGATIVE STATUS AILMENTS"
-    // -- the inverse scope of plain 'dispel' (which only ever touches
-    // kind:'stat'): this removes every kind:'condition' status instead,
-    // leaving any active stat buffs/debuffs untouched. No "negative"
-    // filtering beyond that -- this app has no condition that's ever
-    // authored as a deliberate BENEFIT to its own holder, so "every
-    // condition" and "every negative one" are the same set in practice.
-    for (const s of (target.statuses || []).filter((st) => st.kind === 'condition')) {
+    // Aromatherapy/Heal Bell's own "cured of all NEGATIVE STATUS AILMENTS" -- the ailments only (_NEGATIVE_CONDITIONS),
+    // not every kind:'condition' status: a concentration or a charge it's holding, a buff (Power-Up, an immunity,
+    // Safeguard) or a neutral change (a new type, Ingrain's rooting) stays. (A 3v3 test: Heal Bell ended a teammate's
+    // concentration on Taunt.) Stat buffs/debuffs are plain 'dispel''s, untouched here.
+    for (const s of (target.statuses || []).filter((st) => st.kind === 'condition' && _NEGATIVE_CONDITIONS.has(st.apply))) {
       await remove(targetId, s, `cured by ${moveName}`);
     }
     return;

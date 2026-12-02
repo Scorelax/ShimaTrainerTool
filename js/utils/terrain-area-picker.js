@@ -44,6 +44,8 @@ function _injectStyles() {
     .tap-actions .tap-confirm:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
     .tap-count { font-size: 0.8rem; color: #a0a8d0; }
     .tap-actions button.on { background: rgba(var(--zc), 0.55); color: #0b0d1a; }
+    .tap-stage .bmap-cell.tap-far:not(.painting) { background: rgba(0,0,0,0.55); cursor: not-allowed; }
+    .tap-stage .bmap-cell.tap-near:not(.painting) { background: rgba(var(--zc), 0.1); box-shadow: inset 0 0 0 0.5px rgba(var(--zc), 0.4); }
   `;
   document.head.appendChild(style);
 }
@@ -83,18 +85,22 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
     if (centeredOnCaster) stamped = aroundCaster();
     rebuild();
     let stamp = !centeredOnCaster && !!radiusFt; // click = drop the move's area centred on that tile
+    // A move placed "at a point within range": the centre keeps to the range, and no tile goes past range + radius.
+    const awayFt = (col, row) => cellDistanceFt(board, caster, col, row);
+    const limited = maxCenterFt != null && !!casterPos && awayFt(casterPos.col, casterPos.row) != null;
+    const reachFt = limited ? maxCenterFt + (radiusFt || 0) : Infinity;
 
     const overlay = document.createElement('div');
     overlay.className = 'tap-overlay';
     overlay.innerHTML = `
       <div class="tap-card" style="--zc:${rgb}">
         <h3 class="tap-title">${title}</h3>
-        <div class="tap-sub">Mark where it takes effect${heightFt ? ` (${heightFt}ft high)` : ''}${radiusFt && centeredOnCaster ? ` — pre-filled with the ${radiusFt}ft area around ${caster?.name || 'the caster'}` : ''}. ${radiusFt ? `With the stamp on, a click drops the ${radiusFt}ft area centred on that tile (a new click moves it); turn the stamp off to ` : ''}${radiusFt ? 'click' : 'Click'} or drag to paint tiles by hand; start a drag on a marked tile to erase. Only creatures standing on these tiles are affected.</div>
+        <div class="tap-sub">Mark where it takes effect${heightFt ? ` (${heightFt}ft high)` : ''}${limited ? ` — its centre within ${maxCenterFt}ft of ${caster?.name || 'the caster'} (the lit squares)` : ''}${radiusFt && centeredOnCaster ? ` — pre-filled with the ${radiusFt}ft area around ${caster?.name || 'the caster'}` : ''}. ${radiusFt ? `With the stamp on, a click drops the ${radiusFt}ft area centred on that tile (a new click moves it); turn the stamp off to ` : ''}${radiusFt ? 'click' : 'Click'} or drag to paint tiles by hand; start a drag on a marked tile to erase. Only creatures standing on these tiles are affected.</div>
         <div class="tap-actions">
           ${zoomControlsHtml()}
           ${radiusFt ? `<button type="button" data-act="stamp" class="${stamp ? 'on' : ''}">Stamp ${radiusFt}ft</button>` : ''}
           ${radiusFt && casterPos ? `<button type="button" data-act="circle">Around ${caster?.name || 'caster'}</button>` : ''}
-          <button type="button" data-act="all">🗺️ All map</button>
+          ${limited ? '' : '<button type="button" data-act="all">🗺️ All map</button>'}
           <button type="button" data-act="clear">Clear</button>
           ${allowCancel ? '<button type="button" data-act="cancel">Cancel</button>' : ''}
           <span class="tap-count"></span>
@@ -124,7 +130,7 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
       stage.style.backgroundImage = `url(${board.backgroundImage})`;
     }
     grid.setAttribute('style', gridTemplateStyle(board));
-    grid.innerHTML = gridCellsHtml(board, 'bmap-cell');
+    grid.innerHTML = gridCellsHtml(board, 'bmap-cell', limited ? (col, row) => (awayFt(col, row) > maxCenterFt ? 'tap-far' : 'tap-near') : undefined);
 
     // Tokens for context only -- the caster ringed in gold.
     Object.entries(board.tokens).forEach(([id, pos]) => {
@@ -161,6 +167,11 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
     const paintAt = (x, y) => {
       const key = document.elementFromPoint(x, y)?.closest?.('[data-cell]')?.dataset.cell;
       if (!key || !cellEls.has(key)) return;
+      if (mode === 'add' && limited) {
+        const [col, row] = key.split(',').map(Number);
+        const away = awayFt(col, row);
+        if (away > reachFt) { countEl.textContent = `Too far -- that's ${away}ft away, it reaches ${reachFt}ft at most`; return; }
+      }
       if (mode === 'add') manual.add(key); else { manual.delete(key); stamped.delete(key); }
       rebuild();
       refresh();

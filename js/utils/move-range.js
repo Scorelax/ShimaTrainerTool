@@ -27,6 +27,16 @@ export function areaPlacementFt(rangeText) {
   return m ? Number(m[1]) : null;
 }
 
+/** A terrain / weather move "centered on a point within range" (Smog "30ft.", Magma Storm "80ft., 20ft. radius", Hail
+ * "100ft., 50ft. radius"): how far from the user its centre may go -- the range's first distance. null for "Self..." and
+ * a range with no distance (no limit). */
+export function pointPlacementFt(rangeText) {
+  const t = String(rangeText || '').trim().toLowerCase();
+  if (!t || t.startsWith('self')) return null;
+  const m = /^(\d+)\s*ft/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+
 /**
  * The area of a move whose range text has no shape ("30ft.", "Melee") but whose description does -- null when it has
  * none (it picks its targets: Fire Blast's "up to two creatures"). Returns one of

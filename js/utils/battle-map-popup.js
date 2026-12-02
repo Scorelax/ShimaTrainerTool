@@ -38,6 +38,7 @@ import { waitForOpenWindow } from './reaction-window.js';
 import { moveCostFt, altitudeLimits, blockedCellOnPath, isLevitating, movementBudget } from './move-effects.js';
 import { injectBattleMapStyles, zoneKindsByCell, legendHtml, spriteTransform, unwrapAngle, activeTerrainSummary } from './battle-map-view.js';
 import { coneSquares, coneHits, coneOutlineSvg, injectConeStyles } from './cone-area.js';
+import { moveReachFt, areaPlacementFt } from './move-range.js';
 import { attachMapZoom, zoomControlsHtml, injectMapZoomStyles, visibleFraction } from './map-zoom.js';
 import { lineFtFromRange, lineGeometry, lineAimOrigin, lineCells, lineCellsHtml, lineHits, lineGuideStyle, lineOutlineSvg, angleToPointer, injectLineStyles } from './line-area.js';
 
@@ -86,6 +87,11 @@ function _injectStyles() {
     .bmap-toolbar-slot { display: flex; justify-content: center; min-height: 2.8rem; margin-bottom: 0.5rem; }
     .bmap-toolbar-slot .bmap-toolbar { position: static; transform: none; }
     .bmap-toolbar .tb-name { font-size: 0.8rem; font-weight: 700; padding: 0 0.5rem 0 0.4rem; color: #ffd76a; }
+    .bmap-toolbar select { background: rgba(255,255,255,0.1); color: #e8ecff; border: 1px solid rgba(255,170,60,0.6); border-radius: 999px; padding: 0.3rem 0.5rem; font-size: 0.8rem; font-weight: 700; max-width: 12rem; }
+    .bmap-toolbar select option { background: #1a1d36; color: #e8ecff; }
+    .bmap-cell.in-range { background: rgba(255,140,30,0.34); box-shadow: inset 0 0 0 1px rgba(255,170,60,0.9); }
+    .bmap-cell.reach.in-range { background: rgba(255,140,30,0.34); box-shadow: inset 0 0 0 1px rgba(255,170,60,0.9); }
+    .bmap-cell.in-range:hover { background: rgba(255,215,0,0.28); }
     /* the whole screen (map-zoom.js): header with the zoom buttons, then everything you press, then the map */
     .bmap-content .combat-move-popup-header { padding: 0.55rem 0.9rem; }
     .bmap-content .combat-move-popup-header h2 { font-size: 1.05rem; }
@@ -129,6 +135,12 @@ let _coneChoice = 0;
 // Its length is one of the token's own line moves (cycled by tapping the length), or 30ft when it knows none.
 let _lineOn = false;
 let _lineChoice = 0;
+// The range tool (the user's call, 2026-12-02): the squares within N ft of the selected token -- of the square it's about
+// to move to, once one is picked -- tinted, to see how far a move reaches. N is one of its own moves' ranges or a plain
+// distance (the toolbar's list). Moving still works while it's on.
+let _rangeOn = false;
+let _rangeFt = 30;
+const RANGE_STEPS = [5, 10, 15, 20, 30, 40, 60, 80, 100, 120];
 let _aimAngle = 0;   // where the line / cone points (degrees clockwise from up)
 let _aiming = false; // a drag on the map is turning it
 // The altitude (ft) the selected token is being sent to, or null to stay where it is -- changed by the toolbar's ▲ ▼,
@@ -542,6 +554,7 @@ function _renderGrid() {
     if (sel && bestRemaining !== null && _distanceFt(sel.pos.col, sel.pos.row, col, row, sel.p, z0, _stagedAlt ?? z0) <= bestRemaining
         && !_blockedOnTheWay(sel, col, row)) classes.push('reach');
     if (_stagedDestination && col === _stagedDestination.col && row === _stagedDestination.row) classes.push('staged');
+    if (sel && _rangeOn && _inRange(sel, col, row)) classes.push('in-range');
     return classes.join(' ');
   });
   // The same squares as last time (most pushes -- someone else's turn, a log line): left as they are, clicks and all
@@ -693,6 +706,28 @@ function _coneOptions(p) {
   return opts.length ? opts : [{ label: '', ft: 15 }];
 }
 
+/** The range tool's list: the selected token's moves with a distance ("Smog · 30ft", sorted by distance), then the
+ * plain distances it doesn't already have. -> [{ ft, label }] */
+function _rangeOptions(p) {
+  let rows = [];
+  try { rows = JSON.parse(sessionStorage.getItem('moves') || '[]'); } catch { /* no move list -- the plain distances */ }
+  const own = (p?.moves || []).map((name) => {
+    const range = rows.find(r => r.name === name)?.range;
+    const ft = moveReachFt(range, p?.size) ?? areaPlacementFt(range) ?? Number(/^(\d+)\s*ft/i.exec(String(range || '').trim())?.[1] || 0);
+    return ft > 0 ? { ft, label: `${name} · ${ft}ft` } : null;
+  }).filter(Boolean).sort((a, b) => a.ft - b.ft);
+  return [...own, ...[...new Set([...RANGE_STEPS, _rangeFt])].sort((a, b) => a - b).filter(ft => !own.some(o => o.ft === ft)).map(ft => ({ ft, label: `${ft}ft` }))];
+}
+
+/** Within the range tool's distance of the selected token (on its picked square, if one is): the same squares a move's
+ * reach counts (nearest edge of its footprint, diagonals 5ft -- move-range.js). */
+function _inRange(sel, col, row) {
+  const at = _stagedDestination || sel.pos;
+  const n = sel.size;
+  const c0 = at.col, c1 = at.col + n - 1, r0 = at.row - n + 1, r1 = at.row;
+  return Math.max(Math.max(0, col - c1, c0 - col), Math.max(0, row - r1, r0 - row)) * 5 <= _rangeFt;
+}
+
 function _coneOption(p) {
   const opts = _coneOptions(p);
   return opts[_coneChoice % opts.length];
@@ -818,6 +853,8 @@ function _renderToolbar() {
     ${_altitudeControlsHtml(sel)}
     <button type="button" data-act="cone" class="${_coneOn ? 'on' : ''}" title="Show a cone you can aim at any angle">◔ Cone</button>
     <button type="button" data-act="line" class="${_lineOn ? 'on' : ''}" title="Show a 5ft-wide line you can aim at any angle">━ Line</button>
+    <button type="button" data-act="range" class="${_rangeOn ? 'on' : ''}" title="Mark the squares within a range -- from where it stands, or from the square you picked to move to">◎ Range</button>
+    ${_rangeOn ? `<select data-range title="How far -- one of its moves, or a distance">${_rangeOptions(sel.p).map(o => `<option value="${o.ft}" ${o.ft === _rangeFt ? 'selected' : ''}>${o.label}</option>`).join('')}</select>` : ''}
     ${_lineOn ? (() => { const o = _lineOption(sel.p); return `<button type="button" data-act="line-len" title="Switch line move">${o.ft}ft${o.label ? ` · ${o.label}` : ''}</button>`; })() : ''}
     ${_coneOn ? (() => { const o = _coneOption(sel.p); return `<button type="button" data-act="cone-len" title="Switch cone move">${o.ft}ft${o.label ? ` · ${o.label}` : ''}</button>`; })() : ''}
     <button type="button" data-act="close" title="Deselect (Esc)">✕</button>`;
@@ -836,9 +873,11 @@ function _renderToolbar() {
       if (turnOn) { _aimAngle = sel.pos.facing || 0; _stagedDestination = null; _stagedAlt = null; }
       _render();
     }
+    else if (act === 'range') { _rangeOn = !_rangeOn; _render(); }
     else if (act === 'line-len') { _lineChoice++; _render(); }
     else if (act === 'cone-len') { _coneChoice++; _render(); }
     else if (act === 'close') { _selectedTokenId = null; _stagedDestination = null; _stagedAlt = null; _render(); }
   });
+  bar.querySelector('[data-range]')?.addEventListener('change', (e) => { _rangeFt = Number(e.target.value) || 30; _render(); });
   slot.appendChild(bar);
 }

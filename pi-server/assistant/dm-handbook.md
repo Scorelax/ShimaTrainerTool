@@ -94,6 +94,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **🙈 Hide from the battle log** keeps what the DM does now out of the players' log (it stays in the DM's).
 - The **🗺️ Map** tab: the battle map (moves, cones, lines) or the live map editor — objects, hidden objects, traps,
   the background, and the **Creatures** tool moves, turns, lifts or resizes any creature without using its movement.
+- **◎ Range** (the toolbar of a picked token, beside Cone / Line, players' phones too): tints every square within a
+  distance of the token -- from the square picked to move to, once one is picked. The list beside it has the token's
+  own moves ("Smog · 30ft") and plain distances. Moving still works while it's on.
+- Moves dropped "at a point within range" (Smog, Poison Gas, Spikes, Fortune Ring, Magma Storm, Hail, Sandstorm...):
+  the area picker lights the squares the centre may go on and refuses the rest; tiles painted by hand reach range +
+  radius at most, and there's no "All map" for them.
 - **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
   board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
   shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.

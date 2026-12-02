@@ -46,7 +46,7 @@ import { describeCustomInPlay } from '../utils/custom-status.js';
 import { createBaseStatSync } from '../utils/stat-sync.js';
 import { setTargetabilityResolver, setMoveRangeResolver, setNoTargetHandler, moveCover } from '../utils/targetability.js';
 import { coverText } from '../utils/cover.js';
-import { areaPlacementFt, areaFromDescription, creatureDistanceFt } from '../utils/move-range.js';
+import { areaPlacementFt, areaFromDescription, creatureDistanceFt, pointPlacementFt } from '../utils/move-range.js';
 import { evaluateEffect, buildStatusSpec, untargetableState, UNTARGETABLE_STATES, effectiveAbilities, critThreshold, statusLabel, describeStatusEnds, pendingTurnSaves, pendingTurnHeals, statDeltas, statSetOverrides, reapplyStatDeltas, effectiveStats, isConcentration, guaranteedCritStatusId, guaranteedHitStatusId, isConcentrationHolder, tempHpRemaining, activeBuffCount, activeBuffCountsByStat, echoedVoiceMultiplier, maxSpeed, damageRollBonusOf, terrainKindOf, terrainHealDice, terrainsAffecting, weathersAffecting, weatherKindOf, applyWeatherVariants, weatherAttackMode, isGrounded, tierAt, critReductionFrom, zoneRuleActive, isMeleeMoveRow, isGroundedIn, isLevitating, altitudeLimits } from '../utils/move-effects.js';
 import { CONDITION_RULES } from '../utils/condition-rules.js';
 import { showTypeCalculator } from '../utils/type-calculator.js';
@@ -5035,6 +5035,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
           radiusFt: radiusFtFromRange(rangeText),
           // "Self, 50ft" is around the caster; "centered on a point in range" is placed by the caster instead.
           centeredOnCaster: /\bself\b/i.test(rangeText),
+          maxCenterFt: /\bself\b/i.test(rangeText) ? null : pointPlacementFt(rangeText), // Hail's centre within 100ft
           allowCancel: true, // changed their mind: nothing has happened yet, so nothing is spent
         });
         if (!area) continue;
@@ -5090,6 +5091,8 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
           // `center: 'point'` moves are placed by the caster, the rest are centered on them.
           radiusFt: effect.radiusFt ?? radiusFtFromRange(moveRow.range),
           centeredOnCaster: effect.center !== 'point',
+          // ...and dropped within the move's range (Smog's centre within 30ft -- before, it could go anywhere)
+          maxCenterFt: effect.center === 'point' ? pointPlacementFt(moveRow.range) : null,
           allowCancel: true, // changed their mind: nothing has happened yet, so nothing is spent
         });
         if (!area) continue;

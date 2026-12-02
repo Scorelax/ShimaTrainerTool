@@ -81,6 +81,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - A move meant for allies (Heal Bell, Aromatherapy, Tailwind, Safeguard, Wing Command...) only ticks the user's own side
   in "Who's caught in it?" when its area is marked; an enemy standing in it can still be ticked by hand.
 - During a reaction any move can be used, not only reaction moves (the DM's call, for flavor).
+- Turn order: yellow = whose turn it is (where the turn comes back to), red = who is taking a reaction or an extra
+  action right now.
+- An attack made as a reaction can't be reacted to: it opens no reaction window and goes straight to its roll.
 - The other way round has one limit: a move that blocks or halves an attack (Protect, Detect, Reflect, Light Screen,
   Wide Guard...) can only be used as a reaction -- Use Move says so on the creature's own turn. Other reaction moves
   (Withdraw...) work any time.
@@ -99,6 +102,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **🙈 Hide from the battle log** keeps what the DM does now out of the players' log (it stays in the DM's).
 - The **🗺️ Map** tab: the battle map (moves, cones, lines) or the live map editor — objects, hidden objects, traps,
   the background, and the **Creatures** tool moves, turns, lifts or resizes any creature without using its movement.
+- **Battle map + card side by side:** on the Map tab's ▶ Battle map, the right-hand column is the Battle tab's battle
+  view (turn order and card). Clicking a token picks it to move AND shows its card there, so the DM can move a creature
+  and use its moves without switching tabs. The "Players see" checkboxes stay on the Battle tab. ✏️ Edit map has the
+  editor only.
 - **◎ Range** (the toolbar of a picked token, beside Cone / Line, players' phones too): tints every square within a
   distance of the token -- from the square picked to move to, once one is picked. The list beside it has the token's
   own moves ("Smog · 30ft") and plain distances. Moving still works while it's on.

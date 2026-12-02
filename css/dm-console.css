@@ -1204,6 +1204,13 @@ span.dm-trap-pick { cursor: default; }
 .dm-seg button { border: none; background: none; color: var(--dm-muted); font: inherit; font-weight: 700; font-size: 0.88rem; padding: 0.4rem 0.95rem; cursor: pointer; }
 .dm-seg button.active { background: rgba(255, 215, 0, 0.16); color: var(--dm-gold); }
 .dm-live-map-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+/* Battle map: the map, and beside it the Battle tab's battle view (turn order + the picked creature's card) */
+.dm-live-map-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 36%); height: 100%; }
+.dm-live-map-main { min-width: 0; min-height: 0; overflow: auto; position: relative; }
+.dm-live-map-card { min-width: 0; min-height: 0; overflow-y: auto; border-left: 1px solid var(--dm-line); background: #14141f; }
+.dm-live-map-card > #content { height: 100%; }
+/* (the "Players see" checkboxes stay on the Battle tab -- the card gets the whole column here) */
+.dm-live-map-card #dmFocusSide { display: none; }
 
 /* Give a turn: the creatures to pick from */
 .dm-turn-pick-list { display: flex; flex-direction: column; gap: 0.35rem; max-height: 60vh; overflow-y: auto; }

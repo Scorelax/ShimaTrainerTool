@@ -132,6 +132,8 @@ const WIP_CSS = `
   }
   .wip-turn-item.focused .wip-turn-portrait { border-color: #5dade2; }
   .wip-turn-item.active .wip-turn-portrait { border-color: #FFD700; box-shadow: 0 0 5px rgba(255,215,0,0.5); }
+  /* taking a reaction or an extra action -- red; the yellow stays on whose turn it is, where the turn goes back to */
+  .wip-turn-item.reacting .wip-turn-portrait { border-color: #e74c3c; box-shadow: 0 0 7px rgba(231,76,60,0.75); }
   .wip-turn-item.spectating { opacity: 0.4; }
   /* border-radius/overflow live here (not on .wip-turn-portrait) so the
      reaction dot(s) below can sit fully outside the portrait's edge instead
@@ -2778,7 +2780,10 @@ function _syncTurnOrderSidebar(state) {
     return;
   }
 
-  const activeId = state.reactingParticipantId || state.turnOrder[state.turnIndex];
+  // Yellow: whose turn it is. Red: who holds the floor out of turn -- a reaction or an extra action (the user's call,
+  // 2026-12-02: the yellow stays put, so the turn order shows where the turn comes back to).
+  const turnId = state.turnOrder[state.turnIndex];
+  const reactingId = state.reactingParticipantId && state.reactingParticipantId !== turnId ? state.reactingParticipantId : null;
   const focusId = _resolveFocusId(state);
   // Benched (switched-out) and spectating creatures aren't in the battle -- they don't belong in the turn order at all.
   const orderedIds = [
@@ -2812,7 +2817,8 @@ function _syncTurnOrderSidebar(state) {
     const showName = visibleToViewer(p, 'name');
     const name = showName ? p.name : '???';
     node.className = ['wip-turn-item',
-      id === activeId ? 'active' : '',
+      id === turnId ? 'active' : '',
+      id === reactingId ? 'reacting' : '',
       id === focusId ? 'focused' : '',
       p.status === 'spectating' ? 'spectating' : ''].filter(Boolean).join(' ');
     node.querySelector('.wip-turn-name').textContent = name;

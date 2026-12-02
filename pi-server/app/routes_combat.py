@@ -2913,6 +2913,11 @@ def _open_reaction_window(state, trigger, anchor_id, attacker_id, move_name, onl
     """`anchor_ids`: an area move's creatures -- whoever may react for any of them is offered it, and each reactor's
     entry remembers which of them it was offered for (`anchors`: a block protects those, see _block_pending_attack)."""
     _close_stale_reaction_window(state)
+    # An attack made AS a reaction can't be reacted to (_reaction_start refuses it): offering it only stalled the attacker
+    # -- its window could never close while the attacker itself held the floor (playtest 2026-12-02: Karl's Flame Burst
+    # waited on close-reaction-window 54 times, Signe's Close Combat was paid twice).
+    if _reaction_in_progress(state) and state.get('reactingParticipantId') == attacker_id:
+        return {'opened': False}
     if state['pendingReaction']:
         raise ValueError('A reaction window is already open')
     anchors = [a for a in (anchor_ids or [anchor_id]) if a in state['participants']]
@@ -3137,6 +3142,8 @@ def _reaction_in_progress(state):
     from the DM, an extra turn), which holds the floor the same way (reactingParticipantId) but is no reaction anyone is
     waiting on: a reaction window opened by its own attack closes as usual (playtest 2026-11-12, it never did)."""
     rid = state.get('reactingParticipantId')
+    if rid and rid == (state.get('pendingReaction') or {}).get('attackerId'):
+        return False  # the floor holder is the attacker this window is about -- nobody else's reaction is under way
     return bool(rid) and not (state['participants'].get(rid) or {}).get('extraActionFrom')
 
 

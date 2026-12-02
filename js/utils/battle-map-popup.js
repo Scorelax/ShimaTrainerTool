@@ -121,6 +121,9 @@ let _zoom = null; // map-zoom.js: the map fitted to the screen, zoomed on its ow
 // the table's battle map zooms with it (js/dm/table-map-view.js). Only while shown inside the tab -- never on a phone.
 let _viewListener = null;
 export function setBattleMapViewListener(fn) { _viewListener = fn; }
+// The DM console's Map tab: (participantId) when a token is picked -- its card comes up beside the map.
+let _selectListener = null;
+export function setBattleMapSelectListener(fn) { _selectListener = fn; }
 let _session = null;
 let _ownerName = null;
 let _selectedTokenId = null;
@@ -670,6 +673,7 @@ function _renderTokens() {
         _selectedTokenId = _selectedTokenId === id ? null : id;
         _stagedDestination = null; _stagedAlt = null;
         _render();
+        if (_selectedTokenId) _selectListener?.(_selectedTokenId);
       });
     }
 

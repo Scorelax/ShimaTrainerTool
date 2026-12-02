@@ -19,7 +19,7 @@ import { patchPortraitMedia } from '../utils/sprite-media.js';
 import { VISIBILITY_DEFAULTS } from '../utils/combat-visibility.js';
 import { showCombatAlert, showCombatConfirm, queueCombatAlert } from '../utils/combat-alert.js';
 import { renderCombatWip, attachCombatWipListeners, startDmPlacement, setOnDmFocusChange, setDmMapOpener, focusParticipant, forgetLocalCombatant, setDmEventsTab, refreshDmEventsTab } from '../pages/combat-wip.js';
-import { showBattleMap, hideBattleMap, setBattleMapViewListener } from '../utils/battle-map-popup.js';
+import { showBattleMap, hideBattleMap, setBattleMapViewListener, setBattleMapSelectListener } from '../utils/battle-map-popup.js';
 import { pushTableMapView, boardRectOf } from './table-map-view.js';
 import { footprintCells, footprintForSize } from '../utils/battle-map-grid.js';
 import { DM, escapeHtml, typeBadges, getSpecies, rollD20, toast, participantFromPokemon, natureOptions, openDmModal, abilityMod } from './dm-common.js';
@@ -57,6 +57,8 @@ export async function mountLive(stageEl, toolsEl, currentSession) {
   // The Map tab's zoom: the table's battle map shows the same part of it (table-map-view.js; the players' map is the
   // board's own way round)
   setBattleMapViewListener((f, s, zoom) => pushTableMapView(boardRectOf(f), s?.logFile, zoom));
+  // A token picked on the Map tab: its card comes up in the column beside the map (dockBattleView)
+  setBattleMapSelectListener((id) => { if (liveTab === 'map' && session.participants?.[id]) focusParticipant(id); });
   setOnDmFocusChange(renderVisibilityColumn);
   stageEl.innerHTML = await renderCombatWip();
   attachCombatWipListeners();
@@ -711,7 +713,7 @@ export function showLiveTab(tab = liveTab, { mode = null, selectId = null } = {}
   if (encEl) encEl.hidden = tab !== 'encounters';
   // Encounter setup, while the battle runs: building the next encounter (encounters.js) -- drawn fresh when opened.
   if (tab === 'encounters' && was !== 'encounters') renderEncounters(encEl, { tab: 'library' });
-  if (tab !== 'map') { if (was === 'map') hideBattleMap(); return; }
+  if (tab !== 'map') { if (was === 'map') { hideBattleMap(); undockBattleView(); } return; }
   // Already showing (unless the map editor was taken by another screen meanwhile -- map-editor.js draws one at a time).
   if (was === 'map' && !mode && !selectId && mapEl.firstElementChild && (mapMode !== 'edit' || editorShownIn(mapEl))) return;
   renderMapTab(selectId);
@@ -721,6 +723,7 @@ export function showLiveTab(tab = liveTab, { mode = null, selectId = null } = {}
 export function leaveLive() {
   setDmEventsTab(null);
   hideBattleMap();
+  undockBattleView();
   setHideLog(false);
   setDmMapOpener(null);
   liveTab = 'battle';
@@ -728,9 +731,25 @@ export function leaveLive() {
   if (mapEl) mapEl.innerHTML = '';
 }
 
+/** The Map tab's right-hand column (the user's call, 2026-12-02): the Battle tab's own battle view -- the turn order and
+ * the card of the creature picked -- moved over while the Map tab shows the battle map, so the DM can move a creature
+ * and use its moves without switching tabs. The element itself moves (combat-wip.js keeps drawing into #content), and
+ * goes back to the Battle tab when the Map tab is left or switched to Edit map. */
+function dockBattleView(side) {
+  const content = document.getElementById('content');
+  if (content && side && content.parentElement !== side) side.appendChild(content);
+}
+
+function undockBattleView() {
+  const content = document.getElementById('content');
+  const home = document.getElementById('dmLive');
+  if (content && home && content.parentElement !== home) home.prepend(content);
+}
+
 function renderMapTab(selectId = null) {
   const mapEl = document.getElementById('dmLiveMap');
   hideBattleMap(); // out of the tab before the tab is redrawn
+  undockBattleView(); // (the redraw below would take the battle view with it)
   mapEl.innerHTML = `
     <div class="dm-live-map-head">
       <div class="dm-seg">
@@ -738,7 +757,7 @@ function renderMapTab(selectId = null) {
         <button data-mmode="edit" class="${mapMode === 'edit' ? 'active' : ''}" title="Objects, traps, the background, and moving / resizing any creature -- any time">✏️ Edit map</button>
       </div>
       <span class="dm-hint">${mapMode === 'play'
-        ? 'Your creatures move here on their turns, like the players\' do. Hidden objects and traps show see-through -- only you see them.'
+        ? 'Click one of your creatures to move it -- its card comes up on the right, to use its moves. Hidden objects and traps show see-through -- only you see them.'
         : 'Every change shows on the players\' screens and the table at once (except what you hide).'}</span>
     </div>
     <div class="dm-live-map-body" id="dmLiveMapBody"></div>`;
@@ -749,7 +768,10 @@ function renderMapTab(selectId = null) {
   const body = document.getElementById('dmLiveMapBody');
   if (!session?.board) { body.innerHTML = '<div class="dm-loading">No battle map yet.</div>'; return; }
   if (mapMode === 'play') {
-    showBattleMap(session, DM, { container: body, selectId, dmOverride: true });
+    body.innerHTML = '<div class="dm-live-map-split"><div class="dm-live-map-main" id="dmLiveMapMain"></div><aside class="dm-live-map-card" id="dmLiveMapCard"></aside></div>';
+    showBattleMap(session, DM, { container: document.getElementById('dmLiveMapMain'), selectId, dmOverride: true });
+    dockBattleView(document.getElementById('dmLiveMapCard'));
+    if (selectId && session.participants?.[selectId]) focusParticipant(selectId);
   } else {
     setLiveSession(session);
     renderMapEditor(body, { live: true, onDone: () => showLiveTab('battle') });

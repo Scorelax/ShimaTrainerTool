@@ -58,7 +58,7 @@ export async function renderCreatureSetup(root, { onDone, select = null }) {
           <div class="dm-map-viewbar">
             <div class="dm-editor-hint" id="csMapHint"></div>
             <div class="dm-map-turnpick" id="csTurnPick" role="group" aria-label="How the map is shown on this screen"
-              title="Only how the map is shown here -- the table TV shows it the same either way">
+              title="Only how the map is shown here -- the table screen shows it the same either way">
               <button class="dm-btn small" data-map-turn="0">▭ Horizontal</button>
               <button class="dm-btn small" data-map-turn="1">▯ Vertical</button>
             </div>

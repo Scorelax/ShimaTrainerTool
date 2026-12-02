@@ -101,6 +101,10 @@ const battleCreatures = () => !_live && !_opts.adventure && _store === setupStor
 const creaturesTool = () => _live || prepCreatures() || battleCreatures();
 /** One of the DM's own creatures (a player's can be moved, but not hidden or taken off from here). */
 const dmOwned = c => !_live || !c.owner || c.owner === 'DM';
+/** The adventure's Duplicate (the user's call, 2026-12-02): the species of a wild Pokemon of the DM's on the map, or ''. */
+const dupSpecies = c => (!_opts.adventure || !dmOwned(c) ? ''
+  : _live ? (c.participant?.combatantType === 'pokemon' ? c.participant.speciesName || '' : '')
+  : c.kind === 'pokemon' ? c.config?.species || c.participant?.speciesName || '' : '');
 
 /** A number field with − and + buttons either side (dm-common.js's, the user's call, 2026-10-19). */
 const stepperHtml = (id, value, opts = {}) => sharedStepper({ id, value, ...opts });
@@ -386,7 +390,7 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
               <div class="dm-field"><label for="mapDown">Squares down</label><input class="dm-input" id="mapDown" type="number" min="1" max="60" value="${m.cols}"></div>
             </div>
             <label class="dm-check"><input type="checkbox" id="mapLock" ${m.lockRatio ? 'checked' : ''}>
-              <span>Keep the table TV's shape <small>Squares stay square on the TV. Untick to make any shape.</small></span></label>
+              <span>Keep the table screen's shape <small>Squares stay square on the table screen. Untick to make any shape.</small></span></label>
             <button class="dm-btn wide" id="mapApplySize">Apply size</button>
           </div>
 
@@ -412,7 +416,7 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
         <div class="dm-map-viewbar">
           <div class="dm-editor-hint" id="mapHint"></div>
           <div class="dm-map-turnpick" id="mapTurnPick" role="group" aria-label="How the map is shown on this screen"
-            title="Only how the map is shown here -- the table TV shows it the same either way">
+            title="Only how the map is shown here -- the table screen shows it the same either way">
             <button class="dm-btn small" data-map-turn="0">▭ Horizontal</button>
             <button class="dm-btn small" data-map-turn="1">▯ Vertical</button>
           </div>
@@ -921,9 +925,13 @@ function renderToolPanel() {
   } else if (ed.tool === 'creatures' && ed.creatureQueue.length) {
     const q = ed.creatureQueue[0];
     panel.innerHTML = `
+      ${q.repeat ? `<div class="dm-edit-head"><b>⧉ More ${escapeHtml(q.label)}</b><small>Each square you click gets one more</small></div>` : ''}
       ${q.kind === 'pokemon' ? `<div class="dm-field"><label for="queueLevel">${escapeHtml(q.label)}'s level</label>${stepperHtml('queueLevel', q.level, { min: 1, max: 20 })}</div>` : ''}
-      <div class="dm-hint">${q.hidden ? '🙈 Hidden until you show it (the Creatures tool).' : prepCreatures() ? 'The players see it once the map is opened to them.' : 'The players see it as soon as it\'s on the map.'}</div>`;
-    hint.textContent = ed.placingCreature ? `Putting ${q.label} on the map…` : `Click a square to put ${q.label} there. Esc: stop placing.`;
+      <div class="dm-hint">${q.hidden ? '🙈 Hidden until you show it (the Creatures tool).' : prepCreatures() ? 'The players see it once the map is opened to them.' : 'The players see it as soon as it\'s on the map.'}</div>
+      ${q.repeat ? '<button class="dm-btn primary" id="queueDone">✓ Done</button>' : ''}`;
+    hint.textContent = ed.placingCreature ? `Putting ${q.label} on the map…`
+      : q.repeat ? `Click squares to put more ${q.label} there. Esc or Done: stop.` : `Click a square to put ${q.label} there. Esc: stop placing.`;
+    document.getElementById('queueDone')?.addEventListener('click', () => { ed.creatureQueue = []; renderToolPanel(); renderStage(); });
     document.getElementById('queueLevel')?.addEventListener('change', (e) => { q.level = Math.max(1, Math.min(20, Number(e.target.value) || q.level)); });
   } else if (ed.tool === 'creatures') {
     const c = getSetup().creatures.find(x => x.id === ed.creatureId);
@@ -938,6 +946,7 @@ function renderToolPanel() {
         <select class="dm-select" id="creSize">
           ${SIZES.map(z => `<option value="${z}" ${z.toLowerCase() === String(c.participant?.size || 'Medium').toLowerCase() ? 'selected' : ''}>${z}${{ Large: ' (2×2)', Huge: ' (3×3)', Gigantic: ' (4×4)' }[z] || ' (1 square)'}</option>`).join('')}
         </select></div>
+      ${dupSpecies(c) ? `<button class="dm-btn wide" data-cre="dup" style="margin-bottom:0.4rem" title="Put more ${escapeHtml(dupSpecies(c))} on the map -- click a square for each one">⧉ Duplicate</button>` : ''}
       <div class="dm-row">${dmOwned(c) ? '<button class="dm-btn" data-cre="remove">🗑 Take it off the map</button>' : ''}
         <button class="dm-btn primary" data-cre="done">✓ Done</button></div>`
       : `<div class="dm-hint">${prepCreatures() ? 'Tap a creature on the map, then tap a square to move it there. Add more with Pokémon / NPCs above.'
@@ -950,6 +959,13 @@ function renderToolPanel() {
       const now = getSetup().creatures.find(x => x.id === ed.creatureId);
       if (!now) return;
       if (b.dataset.cre === 'remove') { removeCreature(now); return; }
+      if (b.dataset.cre === 'dup') {
+        // the same species at the same level, hidden if it is -- placed again and again until Done / Esc
+        const sp = dupSpecies(now);
+        const level = Math.max(1, Math.min(20, Number(now.config?.level ?? now.participant?.level) || 1));
+        if (sp) { ed.creatureQueue = [{ kind: 'pokemon', key: sp, label: sp, hidden: !!now.hidden, level, repeat: true }]; startCreatureQueue(); }
+        return;
+      }
       const v = Number(b.dataset.v);
       moveCreature(now.id, b.dataset.cre === 'turn' ? { facing: ((((now.position.facing || 0) + v) % 360) + 360) % 360 } : { z: Math.max(-500, (now.z || 0) + v) });
     }));
@@ -1612,7 +1628,7 @@ async function placeQueuedCreature(col, row) {
       if (problem) { toast(problem); return; }
       updateSetup((st) => { st.creatures.push({ ...c, position: { col, row, facing: PLACED_FACING }, z: 0 }); });
     }
-    ed.creatureQueue.shift();
+    if (!q.repeat) ed.creatureQueue.shift();
   } catch (err) {
     showCombatAlert(err.message, { title: `Couldn't put ${q.label} on the map` });
   } finally {

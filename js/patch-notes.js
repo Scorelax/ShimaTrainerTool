@@ -77,6 +77,7 @@ export const PATCH_NOTES = [
         "✋ Zoomed in? Drag the map with the right mouse button, or hold Space and drag. The map editors also have a ✋ button: turn it on and any drag (or one finger) moves the map.",
         "🧭 Fixed the adventure map going blank when you moved an object (it happened if Map setup was left open in the Battle module). Battle maps had the same problem the other way round.",
         "📜 Long lists show everything now: all of the Pokédex entries, moves and items in Admin, and every Pokémon when you add them to a map. No more stopping at 250 or 300.",
+        "⧉ Adventure: click a wild Pokémon with Creatures, hit Duplicate, then click squares to drop more of the same one. Done or Esc when you've got enough.",
         "🐛 Fixed multiple move bugs.",
       ],
     },

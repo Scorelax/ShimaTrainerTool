@@ -46,7 +46,8 @@ export function getSetup() {
     map: { cols: b.grid.cols, rows: b.grid.rows, background: b.background, objects: b.objects, marks: b.marks, traps: b.traps, ready: true, live: true },
     creatures: Object.entries(b.tokens).filter(([id]) => participants[id]).map(([id, t]) => ({
       id, name: participants[id].name, position: { col: t.col, row: t.row, facing: t.facing || 0 }, z: t.z || 0,
-      participant: { size: participants[id].size, image: participants[id].image, speciesName: participants[id].speciesName },
+      participant: { size: participants[id].size, image: participants[id].image, speciesName: participants[id].speciesName,
+        level: participants[id].level, combatantType: participants[id].combatantType },
       hidden: participants[id].status === 'spectating', owner: participants[id].owner || '',
     })),
   };

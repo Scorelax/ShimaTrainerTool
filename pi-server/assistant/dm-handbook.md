@@ -161,6 +161,9 @@ adventure if it isn't running. During a battle both buttons are greyed out (the 
   bar decide when they may place themselves and move. **⚔️ Start encounter** turns the map as it stands into a new
   encounter put in play at once; after that battle the adventure carries on from how the battle ended. The capture
   guide shows how hard each Pokémon is to catch.
+  **More of the same Pokémon:** Creatures tool → click a wild Pokémon on the map → **⧉ Duplicate**; every square
+  clicked after that gets another of that species at the same level (hidden if it is, named "B", "C"...), until
+  ✓ Done or Esc. Works on the map being prepared and on the running one.
 
 ## Display module
 What the display shows. Left: a live preview with what's on it; right: every Pokémon, NPC and trainer to put on

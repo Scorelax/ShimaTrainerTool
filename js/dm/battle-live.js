@@ -549,6 +549,8 @@ function renderVisibilityColumn(focusId, currentSession) {
         <button class="dm-btn small" data-vis-act="edit" title="Change its level, stats, abilities, moves...">✏️ Edit</button>
         <button class="dm-btn small" data-vis-act="status" title="A status condition on it -- the rulebook's, or your own">🌀 Status</button>
       </div>
+      <label class="dm-vis-row dm-vis-ally" title="On the players' side: their moves, reactions and target pickers treat it as a friend, and the players see all of its card">
+        <input type="checkbox" data-ally ${p.side === 'player' ? 'checked' : ''}><span>🤝 Fights with the players<small>An ally, not an enemy</small></span></label>
       ${p.combatantType === 'pokemon' ? `<label class="dm-vis-row dm-vis-catch" title="A Poké Ball on its card -- click it when a player throws one: the capture DC, and register it to the trainer">
         <input type="checkbox" data-catchable ${p.catchable ? 'checked' : ''}><span>🔴 Catchable<small>Only you see this</small></span></label>` : ''}
       ${VISIBILITY_FIELDS.map(([field, label, sub]) => `
@@ -559,6 +561,14 @@ function renderVisibilityColumn(focusId, currentSession) {
       <div class="dm-vis-note">Its picture always shows. Moves it uses are shown to the players as it uses them.</div>
     </div>`;
   el.querySelector('[data-vis-act="pokedex"]')?.addEventListener('click', () => showPokedexKnowledge(p));
+  el.querySelector('[data-ally]').addEventListener('change', async (e) => {
+    try {
+      await CombatAPI.setAlly(p.id, e.target.checked);
+    } catch (err) {
+      e.target.checked = !e.target.checked;
+      showCombatAlert(err.message, { title: p.name });
+    }
+  });
   el.querySelector('[data-catchable]')?.addEventListener('change', async (e) => {
     try {
       await CombatAPI.setCatchable(p.id, e.target.checked);
@@ -798,7 +808,7 @@ async function giveTurn() {
     html: `<div class="dm-hint" style="margin-bottom:0.6rem">They take a whole turn now (action, bonus action, movement -- not their reaction). When they end it, the turn order carries on from ${escapeHtml(session.participants[current]?.name || 'where it was')}.</div>
       <div class="dm-turn-pick-list">${list.map(p => `
         <button class="dm-turn-pick" data-pid="${escapeHtml(p.id)}"><span class="dm-turn-pick-img" data-img="${escapeHtml(p.image || '')}"></span>
-          <span><b>${escapeHtml(p.name)}</b><small>${p.side === 'enemy' ? 'Yours' : escapeHtml(p.owner || '')} · init ${p.initiative ?? '?'}</small></span></button>`).join('')}</div>`,
+          <span><b>${escapeHtml(p.name)}</b><small>${p.owner === DM ? 'Yours' : escapeHtml(p.owner || '')} · init ${p.initiative ?? '?'}</small></span></button>`).join('')}</div>`,
     buttons: [{ label: 'Cancel', value: null }],
     onOpen: (bodyEl, close) => {
       bodyEl.querySelectorAll('[data-img]').forEach(el => { if (el.dataset.img) patchPortraitMedia(el, el.dataset.img, ''); });

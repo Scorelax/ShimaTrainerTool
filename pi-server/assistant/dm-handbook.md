@@ -84,6 +84,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - Turn order: yellow = whose turn it is (where the turn comes back to), red = who is taking a reaction or an extra
   action right now.
 - An attack made as a reaction can't be reacted to: it opens no reaction window and goes straight to its roll.
+- **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.
+- Movement refills the moment a creature's turn ends, so a reaction or a second wind before its next turn has all of it.
+- Trainer cards show their Size and Movement too.
 - The other way round has one limit: a move that blocks or halves an attack (Protect, Detect, Reflect, Light Screen,
   Wide Guard...) can only be used as a reaction -- Use Move says so on the creature's own turn. Other reaction moves
   (Withdraw...) work any time.
@@ -96,6 +99,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - The DM can **give any creature a turn** out of order.
 - Players see nothing of a DM creature but its picture until the DM ticks what to show (the HP / VP bars and their
   numbers are separate boxes); 📖 shows them what their Pokédex already knows.
+- **Allies:** "🤝 Fights with the players" (top of the Players see column, or 🤝 Ally in Map setup's participant list,
+  where a trainer's tick takes their Pokémon along) puts a DM creature on the players' side: reactions, ally moves and
+  target pickers treat it as a friend, and the players see all of its card. In a running battle each creature has its
+  own tick.
+- **Rename on the card:** clicking the name of one of the DM's own creatures on its card turns it into a text box;
+  Enter or clicking away saves, Esc cancels. (A player's creatures keep their own names.)
 - A **hidden creature (🙈)** is on no screen but the DM's — i.e. a Pokémon can be made invisible to the players, and
   unhidden later.
 - **✏️ Edit** changes anything about a creature mid-battle; DM creatures can be taught moves.

@@ -1520,6 +1520,7 @@ span.dm-trap-pick { cursor: default; }
 .dm-cap-row.adjust > span:last-child { display: flex; gap: 0.25rem; align-items: center; flex: none; }
 .dm-cap-row.adjust .dm-input { width: 4.2rem; text-align: center; padding: 0.25rem; }
 .dm-vis-catch { margin-bottom: 0.35rem; background: rgba(231, 76, 60, 0.12); }
+.dm-vis-ally { margin-bottom: 0.35rem; background: rgba(46, 204, 113, 0.12); }
 /* A catchable Pokemon's card: a Poke Ball at its picture's corner (the DM's screens only) */
 .combat-card-portrait-col { position: relative; }
 .dm-catch-ball { position: absolute; top: -4px; left: -4px; z-index: 5; width: 34px; height: 34px; padding: 0; border: 2px solid #fff; border-radius: 50%;

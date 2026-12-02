@@ -1147,6 +1147,16 @@ export class CombatAPI {
     return API.request('combat', 'disengage', { id }, { useCache: false });
   }
 
+  /** Dash: spends the action; double movement for the rest of this turn (routes_combat.py's _dash). */
+  static async dash(id) {
+    return API.request('combat', 'dash', { id }, { useCache: false });
+  }
+
+  /** The DM: one of their creatures fights with the players (an ally) or against them (routes_combat.py's _set_ally). */
+  static async setAlly(id, ally) {
+    return API.request('combat', 'set-ally', { id, ally: ally ? '1' : '0' }, { useCache: false });
+  }
+
   /** Bide's own two-phase toggle (see routes_combat.py's _bide_use) -- same
    * call either way, the server decides activate vs. resolve from the
    * participant's own current state. `hold` (10th level+ only) keeps

@@ -313,6 +313,7 @@ function renderHome(view) {
       <span class="dm-home-checks">
         <label class="dm-check" title="Ticks itself once they stand on the map"><input type="checkbox" disabled ${c.position ? 'checked' : ''}><span>Placed on map</span></label>
         <label class="dm-check" title="Only you see them -- see-through on the map, or joining later if not placed -- until you untick this"><input type="checkbox" data-part-hidden ${c.heldBack ? 'checked' : ''}><span>Hidden</span></label>
+        <label class="dm-check" title="On the players' side -- an ally, not an enemy. A trainer's Pokémon follow the trainer."><input type="checkbox" data-part-ally ${c.ally ? 'checked' : ''}><span>🤝 Ally</span></label>
       </span>
     </div>`;
 
@@ -390,6 +391,14 @@ function renderHome(view) {
     showSetupView('creatures', { select: row.dataset.part });
   });
   parts.addEventListener('change', (e) => {
+    if (e.target.matches('[data-part-ally]')) {
+      // Fights with the players (routes_combat.py's battle start: side 'player'); a trainer takes their Pokemon along
+      const id = e.target.closest('[data-part]').dataset.part;
+      const on = e.target.checked;
+      updateSetup((x) => x.creatures.forEach((c) => { if (c.id === id || (c.trainerId === id && c.kind === 'pokemon')) c.ally = on; }));
+      renderHome(view);
+      return;
+    }
     if (!e.target.matches('[data-part-hidden]')) return;
     const id = e.target.closest('[data-part]').dataset.part;
     updateSetup((x) => { const c = x.creatures.find(y => y.id === id); if (c) c.heldBack = e.target.checked; });

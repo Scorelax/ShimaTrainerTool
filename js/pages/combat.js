@@ -1179,6 +1179,8 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
     <div class="expanded-info-section">
       <div class="expanded-section-label">Trainer Stats</div>
       <div class="info-grid">
+        ${c.size       ? `<div class="info-row"><span class="info-label">Size</span><span>${c.size}</span></div>` : ''}
+        ${movement     ? `<div class="info-row"><span class="info-label">Movement</span><span>${movement}</span></div>` : ''}
         ${proficiencyDisplay ? `<div class="info-row"><span class="info-label">Proficiency</span><span>${proficiencyDisplay}</span></div>` : ''}
         ${savingThrowDisplay ? `<div class="info-row"><span class="info-label">Saving Throws</span><span>${savingThrowDisplay}</span></div>` : ''}
       </div>
@@ -1357,6 +1359,8 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
       <div class="expanded-basic-actions">
         <button class="combat-basic-action-btn" data-action="disengage" data-combatant-id="${c.id}" ${actionLocked ? 'disabled' : ''}
           title="Use your action to move away without provoking opportunity attacks or reactions">🏃 Disengage</button>
+        <button class="combat-basic-action-btn" data-action="dash" data-combatant-id="${c.id}" ${actionLocked ? 'disabled' : ''}
+          title="Use your action to double your movement for the rest of this turn">💨 Dash${c.dashed ? ' (on)' : ''}</button>
         ${c.type === 'trainer' ? `<button class="combat-basic-action-btn" data-action="attack" data-combatant-id="${c.id}" ${actionLocked ? 'disabled' : ''}
           title="Melee attack: 1d6 + STR">⚔️ Attack</button>` : ''}
         ${(() => {
@@ -2205,8 +2209,8 @@ export function attachBattleListeners(state, { onDamageResolved, onSaveTriggered
           showCombatMoveDetails('Attack', id, state, { onDamageResolved, onSaveTriggered, onReactiveSave, onMultiHitAoe, onEffectsOnly, onBideResolve });
         } else if (_onBasicAction) {
           const action = basicAction.dataset.action;
-          // (Disengage asks anyway -- combat-wip.js puts the "not its turn" warning in that question instead)
-          if (action === 'disengage') _onBasicAction(action, id);
+          // (Disengage and Dash ask anyway -- combat-wip.js puts the "not its turn" warning in that question instead)
+          if (action === 'disengage' || action === 'dash') _onBasicAction(action, id);
           else _okOutOfTurn(state.combatants.find(x => x.id === id)).then(ok => { if (ok) _onBasicAction(action, id); });
         }
         return;

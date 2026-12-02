@@ -942,7 +942,8 @@ export function movementBudget(p) {
   }
   const used = p?.movementUsed || 0;
   const speeds = base.map(({ type, ft }) => {
-    const eff = Math.max(0, (ft || 0) + (bonus.all || 0) + (bonus[type] || 0)) * (factor.all ?? 1) * (factor[type] ?? 1) * slow;
+    // (Dash doubles it for the rest of the turn -- routes_combat.py's _dash)
+    const eff = Math.max(0, (ft || 0) + (bonus.all || 0) + (bonus[type] || 0)) * (factor.all ?? 1) * (factor[type] ?? 1) * slow * (p?.dashed ? 2 : 1);
     return { type, ft: eff, remaining: Math.max(0, eff - used) };
   });
   return { speeds, fastest: Math.max(...speeds.map(s => s.ft)), remaining: Math.max(...speeds.map(s => s.remaining)) };

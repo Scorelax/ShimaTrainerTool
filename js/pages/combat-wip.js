@@ -133,6 +133,8 @@ const WIP_CSS = `
   .wip-turn-item.focused .wip-turn-portrait { border-color: #5dade2; }
   .wip-turn-item.active .wip-turn-portrait { border-color: #FFD700; box-shadow: 0 0 5px rgba(255,215,0,0.5); }
   /* taking a reaction or an extra action -- red; the yellow stays on whose turn it is, where the turn goes back to */
+  body.dm-console .combat-card-name { cursor: text; }
+  .wip-name-input { font: inherit; color: inherit; background: rgba(0,0,0,0.35); border: 1px solid #FFD700; border-radius: 6px; padding: 0 0.3rem; width: 11em; max-width: 100%; }
   .wip-turn-item.reacting .wip-turn-portrait { border-color: #e74c3c; box-shadow: 0 0 7px rgba(231,76,60,0.75); }
   .wip-turn-item.spectating { opacity: 0.4; }
   /* border-radius/overflow live here (not on .wip-turn-portrait) so the
@@ -2156,6 +2158,7 @@ function _syncLocalCombatState(session) {
     const dmAnyTime = !!_dmName && p.owner === _dmName && p.status === 'participating';
     merged.hasFloor = p.id === activeId || dmAnyTime; // its turn, its reaction or its extra action -- combat.js's move popup only allows a move then
     merged.dmOutOfTurn = dmAnyTime && p.id !== activeId;
+    merged.dashed = !!p.dashed; // Dash's "(on)" on its button
     merged.reacting = session.reactingParticipantId === p.id; // Protect / Wide Guard / Reflect only do anything then
     merged.actionUsed = !!p.actionUsed; // Disengage / a trainer's Attack spent it -- locks the card's Actions row
     merged.bideHeld = !!p.bideHeld;
@@ -2912,6 +2915,44 @@ export function forgetLocalCombatant(id) {
     sessionStorage.setItem(WIP_COMBAT_STATE_KEY, JSON.stringify(local));
   }
   if (session?.active) _syncMainFocus(session);
+}
+
+/** The DM console: the card's name becomes a text box -- Enter or clicking away saves it (dm-update-participant, as
+ * Edit does), Esc leaves it as it was. Only the DM's own creatures; a player's keep the name from their record. */
+function _renameOnCard(nameEl) {
+  const id = nameEl.closest('.combat-card')?.dataset.combatantId;
+  const p = id && session?.participants?.[id];
+  if (!p || p.owner !== _dmName || nameEl.querySelector('input')) return;
+  const input = document.createElement('input');
+  input.className = 'wip-name-input';
+  input.value = p.name;
+  input.maxLength = 40;
+  nameEl.textContent = '';
+  nameEl.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const name = input.value.trim();
+    if (!save || !name || name === p.name) { nameEl.textContent = p.name; return; }
+    nameEl.textContent = name;
+    try {
+      await CombatAPI.dmUpdateParticipant(id, { name });
+      forgetLocalCombatant(id); // (the card's own local copy still has the old name)
+    } catch (err) {
+      nameEl.textContent = p.name;
+      showCombatAlert(err.message, { title: 'Rename' });
+    }
+  };
+  input.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') finish(true);
+    else if (ev.key === 'Escape') finish(false);
+  });
+  input.addEventListener('click', ev => ev.stopPropagation());
+  input.addEventListener('blur', () => finish(true));
 }
 
 /** Shows `id`'s card in the battle view, as a click on its portrait would (the DM console's Give a turn). */
@@ -7993,18 +8034,22 @@ async function _rapidOrders(trainer, pokemon, closePopup) {
 /** combat.js's setOnBasicAction hook -- Disengage: spend the action, then straight onto the map to move. */
 async function _onBasicAction(action, participantId) {
   if (action === 'ability') return _useActivatedAbility(participantId);
-  if (action !== 'disengage') return;
+  if (action !== 'disengage' && action !== 'dash') return;
   const p = session?.participants?.[participantId];
   if (!p) return;
   // The DM acting for one of its own creatures out of turn: said in the same question (combat.js's _okOutOfTurn)
   const outOfTurn = !!_dmName && p.owner === _dmName && participantId !== (session.reactingParticipantId || session.turnOrder?.[session.turnIndex]);
+  const dash = action === 'dash';
+  const label = dash ? 'Dash' : 'Disengage';
   const ok = await showCombatConfirm(
-    `${outOfTurn ? `It's not ${p.name}'s turn. Are you sure you want to do this? ` : ''}${p.name} uses its action to disengage: moving away this turn won't provoke opportunity attacks or reactions from anyone in melee range.`,
-    { title: outOfTurn ? 'Not its turn -- Disengage' : 'Disengage', yesLabel: 'Disengage', noLabel: 'Cancel' },
+    `${outOfTurn ? `It's not ${p.name}'s turn. Are you sure you want to do this? ` : ''}${dash
+      ? `${p.name} uses its action to dash: double movement for the rest of this turn.`
+      : `${p.name} uses its action to disengage: moving away this turn won't provoke opportunity attacks or reactions from anyone in melee range.`}`,
+    { title: outOfTurn ? `Not its turn -- ${label}` : label, yesLabel: label, noLabel: 'Cancel' },
   );
   if (!ok) return;
   try {
-    const res = await CombatAPI.disengage(participantId);
+    const res = dash ? await CombatAPI.dash(participantId) : await CombatAPI.disengage(participantId);
     if (_dmMapOpener) _dmMapOpener(participantId); // the DM console: its Map tab
     else showBattleMap(res?.data || session, _currentTrainerName(), { selectId: participantId });
   } catch (err) {
@@ -8018,6 +8063,9 @@ let _statusClickHandler = null;
 function _bindStatusBadgeClicks() {
   if (_statusClickHandler) document.removeEventListener('click', _statusClickHandler);
   _statusClickHandler = (e) => {
+    // The DM console: a click on one of its own creatures' names renames it there and then (the user's call, 2026-12-02)
+    const nameEl = _dmName && e.target.closest?.('.combat-card-name');
+    if (nameEl) _renameOnCard(nameEl);
     const badge = e.target.closest?.('.status-badge[data-server-status-id]');
     if (badge) _openStatusDetail(badge.dataset.combatantId, badge.dataset.serverStatusId);
     // A move on another participant's card (a player's for the DM, anyone else's for a player): its popup, to read.

@@ -741,6 +741,17 @@ def _handle(conn, action, params):
             raise ValueError('Missing participant id')
         return _mutate(conn, lambda s: _disengage(s, params['id']))
 
+    if action == 'dash':
+        if not params.get('id'):
+            raise ValueError('Missing participant id')
+        return _mutate(conn, lambda s: _dash(s, params['id']))
+
+    if action == 'set-ally':
+        # The DM puts one of their creatures on the players' side (an ally) or back on the enemies' -- see _set_ally.
+        if not params.get('id'):
+            raise ValueError('Missing participant id')
+        return _mutate(conn, lambda s: _set_ally(s, params['id'], params.get('ally') in ('1', 'true')))
+
     if action == 'hold-action':
         if not params.get('id'):
             raise ValueError('Missing participant id')
@@ -858,7 +869,7 @@ def start_prepared_session(conn, setup):
             data = dict(creature.get('participant') or {})
             if not data.get('name'):
                 continue
-            data.update({'side': 'enemy', 'owner': DM_OWNER, 'id': creature.get('id') or None,
+            data.update({'side': 'player' if creature.get('ally') else 'enemy', 'owner': DM_OWNER, 'id': creature.get('id') or None,
                          'status': 'spectating' if creature.get('heldBack') else 'participating'})
             if js_parse_int(data.get('initiative')) is None:
                 data['initiative'] = random.randint(1, 20) + (js_parse_int(creature.get('initiativeBonus')) or 0)
@@ -2308,6 +2319,10 @@ def _advance_turn(state, after_departure=None):
     ending = state['participants'].get(ending_id) if ending_id else None
     if ending:
         ending['lastTurnRound'] = state['round'] - (1 if new_round else 0)
+        # Its movement comes back the moment its turn ends (the user's call, 2026-12-02) -- a reaction or a second wind
+        # before its next turn has the whole of it; a Dash ends with the turn.
+        ending['movementUsed'] = 0
+        ending['dashed'] = False
     if next_participant and next_participant.get('heldAction'):
         # A held action lasts until the holder's next turn starts.
         next_participant['heldAction'] = False
@@ -2318,6 +2333,7 @@ def _advance_turn(state, after_departure=None):
         next_participant['reactionUsed'] = False
         next_participant['bonusActionUsed'] = False
         next_participant['movementUsed'] = 0
+        next_participant['dashed'] = False
         next_participant['actionUsed'] = False
         next_participant['disengaged'] = False
     _log_event(state, 'turn-advance', text=f"Round {state['round']}: {next_participant['name'] if next_participant else '?'}'s turn",
@@ -2444,6 +2460,39 @@ def _disengage(state, pid):
     participant['disengaged'] = True
     state['started'] = True
     _log_event(state, 'disengage', text=f"{participant['name']} disengaged", actorId=pid, actorName=participant['name'])
+
+
+def _dash(state, pid):
+    """The Dash action (trainers and Pokemon alike; the user's call, 2026-12-02): spends the action and doubles its
+    movement for the rest of this turn (_movement_budget). `dashed` ends with the turn (_advance_turn)."""
+    participant = state['participants'].get(pid)
+    if not participant:
+        raise ValueError('Unknown participant: ' + pid)
+    if not _holds_floor(state, pid):
+        raise ValueError("It's not this participant's turn")
+    incap = _incapacitating_status(participant)
+    if incap:
+        raise ValueError(f"{participant['name']} is {incap['apply']} and can't act")
+    if participant.get('actionUsed'):
+        raise ValueError(f"{participant['name']} has already used their action this turn")
+    participant['actionUsed'] = True
+    participant['dashed'] = True
+    state['started'] = True
+    _log_event(state, 'dash', text=f"{participant['name']} dashed -- double movement this turn", actorId=pid, actorName=participant['name'])
+
+
+def _set_ally(state, pid, ally):
+    """One of the DM's creatures fights with the players (side 'player') or against them ('enemy') -- the user's call,
+    2026-12-02. Every hostile / ally check goes by `side` (_hostile, the target pickers, reactions, ally moves), and an
+    ally is fully visible to the players, like their own."""
+    p = state['participants'].get(pid)
+    if not p:
+        raise ValueError('Unknown participant: ' + pid)
+    if (p.get('owner') or '') != DM_OWNER:
+        raise ValueError(f"{p['name']} isn't one of the DM's creatures")
+    p['side'] = 'player' if ally else 'enemy'
+    _log_event(state, 'dm-edit', text=f"{p['name']} now fights {'with' if ally else 'against'} the players",
+               targetId=pid, targetName=p['name'], hidden=True)
 
 
 def _hold_action(state, pid):
@@ -2661,6 +2710,7 @@ def _reaction_end(state):
     extra = state['participants'].get(extra_id) if extra_id else None
     if extra and extra.get('status') == 'participating':
         extra['movementUsed'] = 0
+        extra['dashed'] = False
         extra['bonusActionUsed'] = False
         extra['actionUsed'] = False
         extra['disengaged'] = False
@@ -5189,6 +5239,7 @@ def _dm_give_turn(state, pid):
     if state['turnOrder'] and state['turnOrder'][state['turnIndex']] == pid:
         raise ValueError(f"It's already {p['name']}'s turn")
     p['movementUsed'] = 0
+    p['dashed'] = False
     p['actionUsed'] = False
     p['bonusActionUsed'] = False
     p['disengaged'] = False
@@ -5283,7 +5334,7 @@ def _movement_budget(participant):
     if not speeds:
         return (0, 0)
     used = participant.get('movementUsed', 0)
-    multiplier = effective_speed_multiplier(participant)
+    multiplier = effective_speed_multiplier(participant) * (2 if participant.get('dashed') else 1)  # Dash (_dash)
     bonuses = speed_bonus_entries(participant)
     buff_multipliers = speed_multiplier_entries(participant)
 

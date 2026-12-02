@@ -211,10 +211,26 @@ _REQUEST = threading.local()
 def handle(conn, action, params):
     with _SESSION_LOCK:
         _REQUEST.hide_log = str(params.get('hideLog') or '') == '1'
+        # The DM console sends dmOverride=1 on every battle request: the DM's own creatures may act out of turn (it asked
+        # the DM "it's not its turn -- are you sure?" first). See _holds_floor.
+        _REQUEST.dm_override = str(params.get('dmOverride') or '') == '1'
         try:
             return _handle(conn, action, params)
         finally:
             _REQUEST.hide_log = False
+            _REQUEST.dm_override = False
+
+
+def _dm_acting(state, pid):
+    """The DM console acting for one of the DM's own creatures (the user's call, 2026-12-02: the DM can use any of
+    their Pokemon's and trainers' actions at any time, after a "not its turn -- are you sure?" on the console)."""
+    p = state['participants'].get(pid) or {}
+    return bool(getattr(_REQUEST, 'dm_override', False)) and (p.get('owner') or '') == DM_OWNER
+
+
+def _holds_floor(state, pid):
+    """Whether `pid` may act now: it's its turn (or its reaction / extra action), or the DM is acting for it."""
+    return pid == _active_participant_id(state) or _dm_acting(state, pid)
 
 
 def _handle(conn, action, params):
@@ -1290,7 +1306,7 @@ def _bide_use(state, pid, hold=False):
     participant = state['participants'].get(pid)
     if not participant:
         raise ValueError('Unknown participant: ' + pid)
-    if pid != _active_participant_id(state):
+    if not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
 
     since_id = participant.get('bideChargingSinceLogId')
@@ -1912,7 +1928,7 @@ def _check_switch_turn(state, out, move_name=None):
     if (state.get('pendingForcedSwitch') or {}).get('pokemonId') == out['id']:
         return
     active = _active_participant_id(state)
-    if _switch_turn_owner(state, out, active):
+    if _switch_turn_owner(state, out, active) or _dm_acting(state, out['id']):
         return
     # The DM's creatures have no one trainer the server knows of (wild ones, and several NPC trainers' all owned by
     # 'DM'), so on their own turn they switch freely; a player's Pokemon needs a switching move on its own turn.
@@ -2417,7 +2433,7 @@ def _disengage(state, pid):
     participant = state['participants'].get(pid)
     if not participant:
         raise ValueError('Unknown participant: ' + pid)
-    if pid != _active_participant_id(state):
+    if not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
     incap = _incapacitating_status(participant)
     if incap:
@@ -2484,7 +2500,7 @@ def _rapid_orders(state, trainer_id, pokemon_id):
         raise ValueError('Unknown participant')
     if state.get('reactingParticipantId'):
         raise ValueError('Wait until the current reaction or extra action is over')
-    if trainer_id != _active_participant_id(state):
+    if not _holds_floor(state, trainer_id):
         raise ValueError(f"Rapid Orders can only be given on {trainer['name']}'s own turn")
     if (pokemon.get('owner') or '') != (trainer.get('owner') or '') or pokemon.get('combatantType') != 'pokemon':
         raise ValueError("Rapid Orders can only be given to your own Pokemon")
@@ -3761,7 +3777,7 @@ def _apply_move(conn, state, pid, move_name, vp_cost, target_id, dice_roll, move
     attacker = state['participants'].get(pid)
     if not attacker:
         raise ValueError('Unknown participant: ' + pid)
-    if pid != _active_participant_id(state):
+    if not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
     incap = _incapacitating_status(attacker)
     if incap:
@@ -4220,7 +4236,7 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
     when = (e.get('when') or {})
     if when.get('type') == 'activated' and spend:
         # An ability used on its own turn: it costs the action / bonus action its `when.action` names.
-        if holder_id != _active_participant_id(state):
+        if not _holds_floor(state, holder_id):
             raise ValueError(f"{holder['name']} can only use {ab} on its own turn")
         cost = str(when.get('action') or '')
         if 'bonus' in cost:
@@ -4311,7 +4327,7 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
     attacker = state['participants'].get(pid)
     if not attacker:
         raise ValueError('Unknown participant: ' + pid)
-    if turn_check and pid != _active_participant_id(state):
+    if turn_check and not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
     target = state['participants'].get(target_id)
     if not target:
@@ -5190,7 +5206,7 @@ def _rotate_token(state, pid, facing):
     but turn-gated exactly like move-token, so only the participant holding the floor can turn."""
     if pid not in state['participants']:
         raise ValueError('Unknown participant: ' + pid)
-    if pid != _active_participant_id(state) and state.get('battleType') != 'adventure':  # an adventure has no turns
+    if not _holds_floor(state, pid) and state.get('battleType') != 'adventure':  # an adventure has no turns
         raise ValueError("It's not this participant's turn")
     _check_adventure_allows(state, state['participants'][pid], 'canMove')
     token = state['board']['tokens'].get(pid)
@@ -5283,7 +5299,7 @@ def _stand_up(state, pid):
     participant = state['participants'].get(pid)
     if not participant:
         raise ValueError('Unknown participant: ' + pid)
-    if pid != _active_participant_id(state):
+    if not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
     prone = next((s for s in _statuses_of(participant) if s.get('kind') == 'condition' and s.get('apply') == 'prone'), None)
     if not prone:
@@ -5309,7 +5325,7 @@ def _move_token(state, pid, col, row, z=None):
         raise ValueError('Unknown participant: ' + pid)
     if state.get('battleType') == 'adventure':
         return _adventure_move(state, participant, col, row, z)
-    if pid != _active_participant_id(state):
+    if not _holds_floor(state, pid):
         raise ValueError("It's not this participant's turn")
     blocking = next((s for s in _statuses_of(participant)
                       if s.get('kind') == 'condition' and s.get('apply') in _MOVEMENT_BLOCKING_CONDITIONS), None)

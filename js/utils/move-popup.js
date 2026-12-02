@@ -184,7 +184,13 @@ function _createPopupDOM() {
     // in real browsers, same protection the confirm popup's Yes/No already
     // relied on -- can't double-fire onUseMove.
     if (overlay._skipConfirm) {
-      document.getElementById('useCombatMoveBtn').disabled = true;
+      const useBtn = document.getElementById('useCombatMoveBtn');
+      useBtn.disabled = true;
+      // `confirmUse` (the DM acting out of turn): asked first -- No leaves the popup open as it was
+      if (overlay._confirmUse) {
+        overlay._confirmUse().then((ok) => { if (ok) _performUseMove(); else useBtn.disabled = false; });
+        return;
+      }
       _performUseMove();
       return;
     }
@@ -585,7 +591,7 @@ function _renderCommander(trainerData) {
  * @param {boolean} [params.skipConfirm] - Skip the separate "Use MoveName (N VP)? Yes/No" confirm popup entirely -- clicking Use Move directly uses it (the same VP cost is already shown in this popup's own grid, so that confirm step was just a second click for no new information). Defaults to false (legacy behavior: confirm popup shown), so only callers that opt in (combat-wip.js) are affected -- pokemon-card.js's own semi-permanent VP/HP deduction keeps the confirm step.
  * @param {number} [params.vpCostOverride] - Actual VP cost to show/deduct, in place of move.vpCost's base value -- Fury Cutter/Ice Ball/Rollout's own escalating cost per consecutive hit (see combat.js's showCombatMoveDetails). Falls back to move.vpCost when not given, same as before this existed.
  */
-export function showMovePopup({ move, computedData, heldItemsHTML, size, critMod, trainerData, onUseMove, onDrainHeal, onDirectHeal, chargesLeft, disableUse, disableUseMsg, noteText, diceLabel, diceOverride, diceBreakdownOverride, vpCostOverride, spriteUrl, spriteAlt, speciesName, deferAnimation, skipConfirm, noAttackRoll, battleDiceInRolls, damageRange }) {
+export function showMovePopup({ move, computedData, heldItemsHTML, size, critMod, trainerData, onUseMove, onDrainHeal, onDirectHeal, chargesLeft, disableUse, disableUseMsg, noteText, diceLabel, diceOverride, diceBreakdownOverride, vpCostOverride, spriteUrl, spriteAlt, speciesName, deferAnimation, skipConfirm, confirmUse, noAttackRoll, battleDiceInRolls, damageRange }) {
   _injectStyles();
 
   let popup = document.getElementById('combatMovePopup');
@@ -604,6 +610,7 @@ export function showMovePopup({ move, computedData, heldItemsHTML, size, critMod
   popup._speciesName = speciesName || null;
   popup._deferAnimation = !!deferAnimation;
   popup._skipConfirm = !!skipConfirm;
+  popup._confirmUse = confirmUse || null; // () => Promise<boolean>, asked before a skipConfirm Use (the DM out of turn)
   popup._usingMove = false; // fresh move, fresh guard -- see _performUseMove's own comment on why this never resets itself
 
   const { attackBonus, damageBonus, attackBreakdown, damageBreakdown, damageDice } = computedData;

@@ -9,7 +9,7 @@
 // other should update within the SSE stream's normal latency, with no
 // manual refresh.
 import { allCachedPokemon, displayName, pokemonKey } from '../utils/owned-pokemon.js';
-import { CombatAPI, PokemonAPI, TrainerAPI, DmAPI } from '../api.js';
+import { CombatAPI, PokemonAPI, TrainerAPI, DmAPI, setDmActsAnyTime } from '../api.js';
 import { pickTarget, pickTargetAgain, setMoveAbilityResolver, setMoveFlagResolver, setMoveRowResolver, setWeatherAttackModeResolver, setCoverAttackModeResolver, setCritResolver } from '../utils/target-picker.js';
 import { setAnimationAnnouncer, setAnimationDeferral, preloadBattleAnimation } from '../utils/battle-animation.js';
 import { enqueuePopup, setPopupBusyCheck, waitingOnOthersCount, whileWaitingOnOthers } from '../utils/popup-queue.js';
@@ -2149,7 +2149,11 @@ function _syncLocalCombatState(session) {
     const psychic = merged.activeTerrains.find(t => terrainKindOf(t) === 'psychic');
     merged.bonusActionBlockedBy = psychic && isGroundedIn(p, merged.activeTerrains) ? psychic.name : '';
     merged.bonusActionUsed = !!p.bonusActionUsed; // one bonus action per round -- see combat.js's _isBonusActionMove
-    merged.hasFloor = p.id === activeId; // its turn, its reaction or its extra action -- combat.js's move popup only allows a move then
+    // The DM's own creatures can act any time (the user's call, 2026-12-02) -- out of turn, combat.js asks the DM first
+    // ("it's not its turn -- are you sure?") and the server lets it through (routes_combat.py's _holds_floor).
+    const dmAnyTime = !!_dmName && p.owner === _dmName && p.status === 'participating';
+    merged.hasFloor = p.id === activeId || dmAnyTime; // its turn, its reaction or its extra action -- combat.js's move popup only allows a move then
+    merged.dmOutOfTurn = dmAnyTime && p.id !== activeId;
     merged.reacting = session.reactingParticipantId === p.id; // Protect / Wide Guard / Reflect only do anything then
     merged.actionUsed = !!p.actionUsed; // Disengage / a trainer's Attack spent it -- locks the card's Actions row
     merged.bideHeld = !!p.bideHeld;
@@ -3022,7 +3026,8 @@ function _computeFocusContext(state) {
   const showHold = !state.reactingParticipantId && p.id === state.turnOrder[state.turnIndex];
   const showUseHeld = !!p.heldAction;
   const canUseHeld = showUseHeld && p.status === 'participating' && !state.reactingParticipantId;
-  const cardOptions = { compactWip: true, canReact, endTurnAtTop: true, showHold, showUseHeld, canUseHeld };
+  const cardOptions = { compactWip: true, canReact, endTurnAtTop: true, showHold, showUseHeld, canUseHeld,
+    dmAnyTime: !!_dmName && p.owner === _dmName && p.status === 'participating' }; // the DM's actions stay open out of turn
   return { p, isMine: true, filteredState, cardOptions };
 }
 
@@ -7985,9 +7990,11 @@ async function _onBasicAction(action, participantId) {
   if (action !== 'disengage') return;
   const p = session?.participants?.[participantId];
   if (!p) return;
+  // The DM acting for one of its own creatures out of turn: said in the same question (combat.js's _okOutOfTurn)
+  const outOfTurn = !!_dmName && p.owner === _dmName && participantId !== (session.reactingParticipantId || session.turnOrder?.[session.turnIndex]);
   const ok = await showCombatConfirm(
-    `${p.name} uses its action to disengage: moving away this turn won't provoke opportunity attacks or reactions from anyone in melee range.`,
-    { title: 'Disengage', yesLabel: 'Disengage', noLabel: 'Cancel' },
+    `${outOfTurn ? `It's not ${p.name}'s turn. Are you sure you want to do this? ` : ''}${p.name} uses its action to disengage: moving away this turn won't provoke opportunity attacks or reactions from anyone in melee range.`,
+    { title: outOfTurn ? 'Not its turn -- Disengage' : 'Disengage', yesLabel: 'Disengage', noLabel: 'Cancel' },
   );
   if (!ok) return;
   try {
@@ -8025,6 +8032,7 @@ const DM_OWNER = 'DM'; // routes_combat.py's DM_OWNER
 
 export function enableDmMode(name = DM_OWNER) {
   _dmName = name;
+  setDmActsAnyTime(true); // the DM's own creatures may act out of turn (asked first -- combat.js's _okOutOfTurn)
   setViewerSeesEverything(true); // the visibility toggles are about what the players see, never the DM
 }
 

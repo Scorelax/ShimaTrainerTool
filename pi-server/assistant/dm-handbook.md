@@ -67,6 +67,11 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - The middle is the same battle screen the players use, run as the DM: every DM creature has the same card, moves,
   saves and reactions as a player's Pokémon, and anything a player's attack asks of it (a save, a Sturdy roll) pops up
   for the DM.
+- **The DM can act any time:** every DM Pokémon and trainer keeps its moves, Disengage / Attack, abilities and Switch
+  open whoever's turn it is. Out of its turn the console first asks "It's not X's turn. Are you sure you want to do
+  this?" (on Use Move, or on the action button); Yes goes ahead, Cancel leaves everything as it was. End Turn stays on
+  the creature whose turn it is, and Hold Action stays an own-turn thing. Players' creatures still only act on their
+  own turn.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
   button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
   work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.

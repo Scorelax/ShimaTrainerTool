@@ -447,6 +447,14 @@ export function setOnAddStatus(fn) { _onAddStatus = fn || null; }
 export function setOnLocalStatusClick(fn) { _onLocalStatusClick = fn || null; }
 export function setOnBasicAction(fn) { _onBasicAction = fn || null; }
 
+/** The DM console, one of the DM's own creatures out of turn (`dmOutOfTurn`, bridged by combat-wip.js): asks first
+ * (the user's call, 2026-12-02). -> Promise<boolean>, true at once for anyone else. */
+function _okOutOfTurn(c) {
+  if (!c?.dmOutOfTurn) return Promise.resolve(true);
+  return showCombatConfirm(`It's not ${c.name}'s turn. Are you sure you want to do this?`,
+    { title: 'Not its turn', yesLabel: 'Yes, do it', noLabel: 'Cancel' });
+}
+
 /** Opens the bench picker for a move-driven switch (Baton Pass, U-turn / Volt Switch's trainer switch, Lunar Dance, Healing
  * Wish). The normal "⇄ Switch Pokémon" button opens the same picker with no options. */
 export function openSwitchPopup(options = {}) {
@@ -1000,7 +1008,7 @@ function _calcButtonHtml(c, compactWip) {
     : `<button class="combat-type-calc-btn combat-trainer-hpvp-btn" data-combatant-id="${c.id}" style="background:rgba(76,175,80,0.12);border-color:rgba(76,175,80,0.5);color:#4CAF50;">HP/VP${compactWip ? ' Calculator' : '<br>Calculator'}</button>`;
 }
 
-export function renderCombatCard(c, isActive, { compactWip, canReact, endTurnAtBottom, endTurnAtTop, readOnly, showHold, showUseHeld, canUseHeld } = {}) {
+export function renderCombatCard(c, isActive, { compactWip, canReact, endTurnAtBottom, endTurnAtTop, readOnly, showHold, showUseHeld, canUseHeld, dmAnyTime } = {}) {
   const fainted = c.currentHp <= 0;
   const hpPct = c.maxHp > 0 ? Math.round((c.currentHp / c.maxHp) * 100) : 0;
   const vpPct = c.maxVp > 0 ? Math.round((c.currentVp / c.maxVp) * 100) : 0;
@@ -1042,7 +1050,7 @@ export function renderCombatCard(c, isActive, { compactWip, canReact, endTurnAtB
       </div>`).join('') + concEffects.map(_badgeHtml).join('');
 
   // The shared battle shows one card at a time, always open -- only the legacy page still collapses cards.
-  const expandedHTML = c.isExpanded || compactWip ? renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive, concentrationHtml }) : '';
+  const expandedHTML = c.isExpanded || compactWip ? renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive, concentrationHtml, dmAnyTime }) : '';
 
   return `
     <div class="combat-card ${isActive ? 'combat-card--active' : ''} ${fainted ? 'combat-card--fainted' : ''}" data-combatant-id="${c.id}" id="card_${c.id}">
@@ -1103,7 +1111,7 @@ function renderItemForCombat(itemName) {
   return `<strong>${itemName}</strong>${desc ? `<span class="item-desc">: ${desc}</span>` : ''}`;
 }
 
-function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive, concentrationHtml = '' } = {}) {
+function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive, concentrationHtml = '', dmAnyTime = false } = {}) {
   // --- Feats section (both) ---
   const feats = nameList(c.feats);
   const featsSection = feats.length ? `
@@ -1341,7 +1349,8 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
   // --- Basic actions (shared battle only) ---
   // Disengage for everyone, Attack for trainers (they have no moves). Both spend the action, so they lock once
   // it's used (`actionUsed`, bridged from the session) and outside this combatant's own turn.
-  const actionLocked = !isActive || !!c.actionUsed;
+  // The DM's own creatures: open out of turn too (asked first -- _okOutOfTurn).
+  const actionLocked = (!isActive && !dmAnyTime) || !!c.actionUsed;
   const basicActionsSection = compactWip && !readOnly ? `
     <div class="expanded-basic-actions-section">
       <div class="expanded-section-label">Actions</div>
@@ -1353,7 +1362,7 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
         ${(() => {
           // An ability the creature uses on its own turn (Healing Rain, Between Worlds...) -- ability-mods.js.
           const used = activatedAbilityEffects(c);
-          return used.length ? `<button class="combat-basic-action-btn" data-action="ability" data-combatant-id="${c.id}" ${isActive ? '' : 'disabled'}
+          return used.length ? `<button class="combat-basic-action-btn" data-action="ability" data-combatant-id="${c.id}" ${isActive || dmAnyTime ? '' : 'disabled'}
             title="Use ${used[0].ability}">🌀 ${used[0].ability}</button>` : '';
         })()}
       </div>
@@ -2168,7 +2177,9 @@ export function attachBattleListeners(state, { onDamageResolved, onSaveTriggered
         showCombatBuffsPopup(); return;
       }
       if (e.target.closest('.combat-switch-open-btn')) {
-        showSwitchPopup(state); return;
+        const sc = state.combatants.find(x => x.id === e.target.closest('.combat-card')?.dataset.combatantId);
+        _okOutOfTurn(sc).then(ok => { if (ok) showSwitchPopup(state); });
+        return;
       }
       const statToggle = e.target.closest('.stat-tile-toggle');
       if (statToggle) {
@@ -2193,7 +2204,10 @@ export function attachBattleListeners(state, { onDamageResolved, onSaveTriggered
           // The trainers' Attack is an ordinary move entry (moves file, "Attack") -- same popup, roll and damage flow.
           showCombatMoveDetails('Attack', id, state, { onDamageResolved, onSaveTriggered, onReactiveSave, onMultiHitAoe, onEffectsOnly, onBideResolve });
         } else if (_onBasicAction) {
-          _onBasicAction(basicAction.dataset.action, id);
+          const action = basicAction.dataset.action;
+          // (Disengage asks anyway -- combat-wip.js puts the "not its turn" warning in that question instead)
+          if (action === 'disengage') _onBasicAction(action, id);
+          else _okOutOfTurn(state.combatants.find(x => x.id === id)).then(ok => { if (ok) _onBasicAction(action, id); });
         }
         return;
       }
@@ -3619,6 +3633,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     })(),
     deferAnimation: _willDeferToTargetPicker || _willDeferToSavePicker || _willDeferToReactiveSave || _willDeferToMultiHitAoe,
     skipConfirm: _isSharedCombat,
+    confirmUse: c.dmOutOfTurn ? () => _okOutOfTurn(c) : null, // the DM out of turn: asked before the move is used
     // Shared battle only (the legacy page and the Pokemon card keep showing both as before): no attack modifier for a
     // move that never rolls one, and Battle Dice move into the attack/damage roll windows.
     noAttackRoll: _isSharedCombat && !!moveFlagsFor(moveName).noAttackRoll,

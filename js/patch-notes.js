@@ -81,6 +81,7 @@ export const PATCH_NOTES = [
         "📜 Long lists show everything now: all of the Pokédex entries, moves and items in Admin, and every Pokémon when you add them to a map. No more stopping at 250 or 300.",
         "◎ Range button on the battle map (next to Cone and Line): lights up every square within one of the token's move ranges, or any distance. Works on your Map tab too.",
         "☁️ Smog, Spikes, Hail and other moves dropped \"at a point\" have to go within their range now (they could go anywhere before).",
+        "🎲 You can use moves and actions for any of your Pokémon and trainers whenever you want, not only on their turn. Out of turn you get an \"It's not their turn, are you sure?\" first.",
         "⧉ Adventure: click a wild Pokémon with Creatures, hit Duplicate, then click squares to drop more of the same one. Done or Esc when you've got enough.",
         "🐛 Fixed multiple move bugs.",
       ],

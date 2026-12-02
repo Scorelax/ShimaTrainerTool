@@ -122,6 +122,14 @@ export function hideBattleLogOn() {
   return _hideBattleLog;
 }
 
+// The DM console: every shared-battle request carries dmOverride=1, so the DM's own creatures may act out of turn
+// (routes_combat.py's _holds_floor) -- the console asks "it's not its turn, are you sure?" before such an action.
+let _dmActsAnyTime = false;
+
+export function setDmActsAnyTime(on) {
+  _dmActsAnyTime = !!on;
+}
+
 class API {
   static async request(route, action, params = {}, options = {}) {
     // Shared-battle actions (route 'combat') change live state, so a timed-out one is never retried -- the first try may
@@ -152,6 +160,7 @@ class API {
       }
     });
     if (isCombat && _hideBattleLog) url.searchParams.append('hideLog', '1');
+    if (isCombat && _dmActsAnyTime) url.searchParams.append('dmOverride', '1');
 
     let lastError;
     for (let attempt = 0; attempt <= retries; attempt++) {

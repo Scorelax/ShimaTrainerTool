@@ -43,6 +43,7 @@ export const PATCH_NOTES = [
         "💨 New Dash action next to Disengage: use your action to double your movement for the rest of the turn.",
         "🏃 Your movement refills as soon as your turn ends, so you can move during a reaction or a second wind.",
         "📏 Trainer cards show their Size and Movement now.",
+        "🎯 A Pokémon you've switched out can't be picked as a target anymore.",
         "⇄ Adventure: tap your trainer and hit Switch Pokémon to swap who's out with someone from your party. The new one pops up right next to you.",
         "🧭 When a battle starts on the adventure map, you and your Pokémon are already in it, right where you stood. Just roll initiative and go.",
         "🗺️ When the battle ends, you stay where you were on the adventure map. Pressing End Battle after the DM already ended it doesn't kick you off the map anymore.",

@@ -125,7 +125,8 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
 
-  const participants = filterTargetable(Object.values(session.participants).filter(p => p.id !== casterId), moveName, session, casterId);
+  // Only who's in the fight -- not a Pokemon switched out, nor a hidden DM creature (both 'spectating')
+  const participants = filterTargetable(Object.values(session.participants).filter(p => p.id !== casterId && p.status === 'participating'), moveName, session, casterId);
   if (!participants.length) return null;
 
   _ensureDom();

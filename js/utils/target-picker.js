@@ -1535,7 +1535,9 @@ export async function pickTarget(attackerId, { attackModifier = 0, damageModifie
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
 
-  const participants = filterTargetable(Object.values(session.participants).filter(p => p.id !== attackerId), moveName, session, attackerId);
+  // Only who's in the fight: a Pokemon switched out (or a hidden DM creature) is 'spectating' -- playtest 2026-12-02,
+  // Caredevil was offered Toxiclaw, which Joey had just called back
+  const participants = filterTargetable(Object.values(session.participants).filter(p => p.id !== attackerId && p.status === 'participating'), moveName, session, attackerId);
   if (!participants.length) return null;
 
   _ensureDom();

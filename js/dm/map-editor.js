@@ -48,7 +48,7 @@ import { openPicker } from './picker.js';
 import * as setupStore from './setup-store.js';
 import * as liveStore from './live-map-store.js';
 import { visibleFraction, attachPan, injectMapZoomStyles } from '../utils/map-zoom.js';
-import { pushTableMapView, boardRectOf } from './table-map-view.js';
+import { pushTableMapView, boardRectOf, tableZoomButtonHtml, bindTableZoomButton } from './table-map-view.js';
 
 const { emptySetup, TV_ASPECT } = setupStore;
 // Map setup edits the setup (setup-store.js); `live` mode edits the running battle's map (live-map-store.js) -- the
@@ -425,6 +425,7 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
             <button class="dm-btn small" data-mapzoom="out" aria-label="Zoom out">−</button>
             <button class="dm-btn small dm-map-zoom-pct" data-mapzoom="fit" title="The whole map">Fit</button>
             <button class="dm-btn small" data-mapzoom="in" aria-label="Zoom in">+</button>
+            ${live ? tableZoomButtonHtml() : ''}
           </div>
         </div>
         <div class="dm-map-wrap" id="mapWrap"></div>
@@ -1143,6 +1144,7 @@ function showZoom() {
 
 /** The zoom's buttons, wheel, middle button and fingers on the map's box (kept: only what's in it is drawn again). */
 function wireZoom(wrap) {
+  bindTableZoomButton(document.getElementById('mapZoom'));
   document.getElementById('mapZoom').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mapzoom]');
     if (!b) return;

@@ -20,7 +20,7 @@ import { VISIBILITY_DEFAULTS } from '../utils/combat-visibility.js';
 import { showCombatAlert, showCombatConfirm, queueCombatAlert } from '../utils/combat-alert.js';
 import { renderCombatWip, attachCombatWipListeners, startDmPlacement, setOnDmFocusChange, setDmMapOpener, focusParticipant, forgetLocalCombatant, setDmEventsTab, refreshDmEventsTab } from '../pages/combat-wip.js';
 import { showBattleMap, hideBattleMap, setBattleMapViewListener, setBattleMapSelectListener } from '../utils/battle-map-popup.js';
-import { pushTableMapView, boardRectOf } from './table-map-view.js';
+import { pushTableMapView, boardRectOf, tableZoomButtonHtml, bindTableZoomButton } from './table-map-view.js';
 import { footprintCells, footprintForSize } from '../utils/battle-map-grid.js';
 import { DM, escapeHtml, typeBadges, getSpecies, rollD20, toast, participantFromPokemon, natureOptions, openDmModal, abilityMod } from './dm-common.js';
 import { getClock, WEATHER } from './world-clock.js';
@@ -769,8 +769,10 @@ function renderMapTab(selectId = null) {
       <span class="dm-hint">${mapMode === 'play'
         ? 'Click one of your creatures to move it -- its card comes up on the right, to use its moves. Hidden objects and traps show see-through -- only you see them.'
         : 'Every change shows on the players\' screens and the table at once (except what you hide).'}</span>
+      ${mapMode === 'play' ? tableZoomButtonHtml() : ''}
     </div>
     <div class="dm-live-map-body" id="dmLiveMapBody"></div>`;
+  bindTableZoomButton(mapEl.querySelector('.dm-live-map-head'));
   mapEl.querySelector('.dm-seg').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mmode]');
     if (b && b.dataset.mmode !== mapMode) { mapMode = b.dataset.mmode; renderMapTab(); }

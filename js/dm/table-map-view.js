@@ -7,7 +7,14 @@
 // whichever way each screen shows the map, and the DM's zoom (1 = the whole map): the table zooms in as far, round the
 // middle of what the DM sees. `battle` (the session's logFile) keeps an old battle's view off a new one.
 // Sent a few times a second while the DM zooms or scrolls (not stored), then stored once it comes to rest.
+// The DM can turn it off (the user's call, 2026-12-02: a big map needs zooming in on the DM's screen, not on the table's):
+// 🔗 Table zoom next to the DM's zoom buttons (tableZoomButtonHtml / bindTableZoomButton). Off, the table shows the whole
+// map; on again, it jumps to what the DM sees. Remembered on this device.
 import { DmAPI } from '../api.js';
+
+const SYNC_KEY = 'dmTableZoomSync';
+let synced = localStorage.getItem(SYNC_KEY) !== '0';
+let lastView = null; // the DM's latest {rect, battle, zoom}, kept while it's off too
 
 const LIVE_MS = 150; // at most this often while it moves
 const REST_MS = 700; // ...and stored this long after the last change
@@ -24,6 +31,41 @@ const round = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
  * DM's zoom (1 = the whole map fitted). */
 export function pushTableMapView(rect, battle, zoom = 1) {
   if (!rect || !battle) return;
+  lastView = { rect, battle, zoom };
+  if (synced) send(rect, battle, zoom);
+}
+
+export function tableZoomSynced() {
+  return synced;
+}
+
+/** Turns the table's zoom-along on / off (off: the table shows the whole map at once). */
+export function setTableZoomSync(on) {
+  synced = !!on;
+  localStorage.setItem(SYNC_KEY, synced ? '1' : '0');
+  if (!lastView) return;
+  if (synced) send(lastView.rect, lastView.battle, lastView.zoom);
+  else send({ c0: 0, c1: 1, r0: 0, r1: 1 }, lastView.battle, 1);
+}
+
+/** The 🔗 Table zoom button (beside the DM's zoom buttons) -- bindTableZoomButton(root) makes it work. */
+export function tableZoomButtonHtml() {
+  return `<button type="button" class="dm-btn small dm-table-zoom${synced ? ' primary' : ''}" data-table-zoom
+    title="On: the table screen zooms in with you. Off: you zoom on your own screen only -- the table shows the whole map.">🔗 Table zoom${synced ? '' : ': off'}</button>`;
+}
+
+export function bindTableZoomButton(root) {
+  root?.querySelectorAll('[data-table-zoom]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setTableZoomSync(!synced);
+    document.querySelectorAll('[data-table-zoom]').forEach((x) => {
+      x.classList.toggle('primary', synced);
+      x.textContent = `🔗 Table zoom${synced ? '' : ': off'}`;
+    });
+  }));
+}
+
+function send(rect, battle, zoom) {
   zoom = Math.round(Math.max(1, Number(zoom) || 1) * 100) / 100;
   let view = { c0: round(rect.c0), c1: round(rect.c1), r0: round(rect.r0), r1: round(rect.r1), zoom, battle };
   // (the whole map: exactly that)

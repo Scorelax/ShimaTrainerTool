@@ -38,10 +38,26 @@ function _injectStyles() {
       background: rgba(14,16,32,0.9); border: 1px solid rgba(255,215,0,0.55); box-shadow: 0 4px 14px rgba(0,0,0,0.5);
       color: #e8ecff; font-size: 0.85rem; }
     .amap-picked[hidden] { display: none; }
-    .amap-picked b { color: #ffd76a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .amap-picked b { color: #ffd76a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .amap-picked span { white-space: nowrap; color: #b9c0e0; font-size: 0.78rem; }
     .amap-picked button { flex: 0 0 auto; border: none; border-radius: 50%; width: 1.9rem; height: 1.9rem; cursor: pointer;
       background: rgba(255,255,255,0.12); color: #e8ecff; font-size: 0.9rem; font-weight: 800; }
+    .amap-picked .amap-switch { width: auto; border-radius: 999px; padding: 0 0.75rem; white-space: nowrap;
+      background: rgba(255,215,0,0.18); color: #ffd76a; font-size: 0.8rem; }
+    /* Switch Pokemon: pick who comes back / who goes out */
+    .amap-choose { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .amap-choose-box { width: min(380px, 100%); max-height: 85vh; display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem;
+      border-radius: 16px; background: #1c1d33; border: 1px solid rgba(255,215,0,0.45); box-shadow: 0 10px 30px rgba(0,0,0,0.6); color: #e8ecff; }
+    .amap-choose-title { font-weight: 800; color: #ffd76a; text-align: center; }
+    .amap-choose-list { display: flex; flex-direction: column; gap: 0.4rem; overflow-y: auto; }
+    .amap-choose-list button { display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem 0.6rem; border-radius: 12px; cursor: pointer; text-align: left;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: inherit; font: inherit; }
+    .amap-choose-list button:hover { border-color: #ffd76a; }
+    .amap-choose-list b { flex: 1; }
+    .amap-choose-list small { color: #b9c0e0; }
+    .amap-choose-img { width: 2.6rem; height: 2.6rem; flex: none; border-radius: 50%; overflow: hidden; background: rgba(0,0,0,0.3); }
+    .amap-choose-img img, .amap-choose-img video { width: 100%; height: 100%; object-fit: cover; }
+    .amap-choose-cancel { padding: 0.55rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: none; color: #e8ecff; font: inherit; cursor: pointer; }
   `;
   document.head.appendChild(style);
 }
@@ -52,6 +68,12 @@ let _session = null;
 let _ownerName = null;
 let _pickedId = null;
 let _pending = null;               // { id, col, row } -- a move sent, drawn there until the server answers
+// Switch Pokemon (the user's call, 2026-12-02 -- combat-wip.js knows the party): { options() -> {out, bench}, run(outId, item) }
+let _switch = null;
+
+export function setAdventureSwitch(handlers) {
+  _switch = handlers || null;
+}
 const _spriteAngles = new Map();   // participantId -> the sprite's last drawn angle, unwrapped (turns go the short way)
 
 export function showAdventureMap(container, session, trainerName) {
@@ -95,6 +117,7 @@ export function showAdventureMap(container, session, trainerName) {
   });
   _root.querySelector('#amapPicked').addEventListener('click', (e) => {
     if (e.target.closest('[data-act="drop"]')) { _pickedId = null; _render(); }
+    if (e.target.closest('[data-act="switch"]')) _openSwitch();
   });
   _render();
   _zoom.reset(); // opens on the whole map
@@ -154,7 +177,11 @@ function _render() {
   const p = _pickedId && _session.participants[_pickedId];
   picked.hidden = !p;
   if (p) {
-    picked.innerHTML = `<b>${_esc(visibleToViewer(p, 'name') ? p.name : '???')}</b><span>tap where to go</span>`
+    // Your trainer: Switch Pokemon too (setAdventureSwitch)
+    const canSwitch = !!_switch && p.combatantType === 'trainer' && p.owner === _ownerName;
+    // (with Switch there's no room for the hint -- tapping the ground still walks)
+    picked.innerHTML = `<b>${_esc(visibleToViewer(p, 'name') ? p.name : '???')}</b>${canSwitch ? '' : '<span>tap where to go</span>'}`
+      + (canSwitch ? '<button type="button" class="amap-switch" data-act="switch">⇄ Switch Pokémon</button>' : '')
       + '<button type="button" data-act="drop" title="Let go" aria-label="Let go">✕</button>';
   }
 }
@@ -193,6 +220,45 @@ function _renderTokens() {
     sprite.style.transform = spriteTransform(angle);
   });
   layer.querySelectorAll('.bmap-token[data-id]').forEach((el) => { if (!seen.has(el.dataset.id)) el.remove(); });
+}
+
+/** Switch Pokemon: which one comes back (when more than one is out), then which one goes out. */
+async function _openSwitch() {
+  if (!_switch) return;
+  const { out, bench } = _switch.options();
+  if (!bench.length) {
+    showCombatAlert('There are no other Pokémon in your party to send out.', { title: 'Switch Pokémon' });
+    return;
+  }
+  let back = out.length === 1 ? out[0] : null;
+  if (out.length > 1) {
+    back = await _choose('Which Pokémon comes back?', out);
+    if (!back) return;
+  }
+  const go = await _choose(back ? `Who goes out instead of ${back.name}?` : 'Who goes out?', bench);
+  if (!go) return;
+  await _switch.run(back?.id || null, go);
+}
+
+/** A list to pick one from -> the item, or null (Cancel / outside the box). */
+function _choose(title, items) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'amap-choose';
+    overlay.innerHTML = `<div class="amap-choose-box">
+        <div class="amap-choose-title">${_esc(title)}</div>
+        <div class="amap-choose-list">${items.map((it, i) => `<button type="button" data-i="${i}"><span class="amap-choose-img"></span><b>${_esc(it.name)}</b><small>${_esc(it.sub || '')}</small></button>`).join('')}</div>
+        <button type="button" class="amap-choose-cancel">Cancel</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelectorAll('.amap-choose-img').forEach((el, i) => patchPortraitMedia(el, items[i].image, items[i].name, { small: true }));
+    const done = (v) => { overlay.remove(); resolve(v); };
+    overlay.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-i]');
+      if (b) done(items[Number(b.dataset.i)]);
+      else if (e.target === overlay || e.target.closest('.amap-choose-cancel')) done(null);
+    });
+  });
 }
 
 function _esc(s) {

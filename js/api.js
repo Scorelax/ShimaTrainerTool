@@ -804,6 +804,11 @@ export class CombatAPI {
     return API.request('combat', 'leave-session', { owner, ...(logFile ? { logFile } : {}) }, { useCache: false });
   }
 
+  /** The adventure map's Switch: `outId` (or null: none out) back to the bench, `inId` out (routes_combat.py's _adventure_switch). */
+  static async adventureSwitch(outId, inId) {
+    return API.request('combat', 'adventure-switch', { ...(outId ? { id: outId } : {}), inId }, { useCache: false });
+  }
+
   /** A player's creature carried into the battle from the adventure map: its initiative (routes_combat.py's _set_initiative). */
   static async setInitiative(id, initiative) {
     return API.request('combat', 'set-initiative', { id, initiative }, { useCache: false });

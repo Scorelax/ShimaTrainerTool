@@ -20,7 +20,7 @@ import { pickSaveTarget, confirmSecondarySave, pickManualSaveTarget, setRemoteSa
 import { pickMultipleTargets } from '../utils/multi-target-picker.js';
 import { computeMoveDC, bestMoveStatModifier, scaledDiceAtLevel } from '../utils/pokemon-types.js';
 import { showBattleMap, updateBattleMap } from '../utils/battle-map-popup.js';
-import { showAdventureMap, updateAdventureMap } from '../utils/adventure-map.js';
+import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../utils/adventure-map.js';
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
@@ -796,7 +796,7 @@ function _renderCurrentView() {
   // An adventure joined earlier but not placed yet (the page was reloaded or left mid-placement): place them first.
   if (_isAdventure() && !_dmName && !_joinStage && !_spectating) {
     const me = _currentTrainerName();
-    const unplaced = Object.values(session.participants || {}).filter(p => p.owner === me && !p.placed).map(p => p.id);
+    const unplaced = Object.values(session.participants || {}).filter(p => p.owner === me && !p.placed && p.status !== 'spectating').map(p => p.id);
     if (unplaced.length) { _placementQueue = unplaced; _joinStage = 'placement'; }
   }
   // A battle started on the adventure's map: this player's creatures are already in it, where they stood
@@ -2047,6 +2047,34 @@ function _benchFor(session, myName) {
     }
     return bench;
   }).filter(Boolean);
+}
+
+/** The adventure map's Switch Pokemon (adventure-map.js): this player's Pokemon on the map, and the party ones that
+ * aren't (_benchFor). */
+function _adventureSwitchOptions() {
+  const me = _currentTrainerName();
+  const out = Object.values(session?.participants || {})
+    .filter(p => p.owner === me && p.combatantType === 'pokemon' && p.status === 'participating' && session.board?.tokens?.[p.id])
+    .map(p => ({ id: p.id, name: p.name, image: p.image, sub: `HP ${p.currentHP}/${p.maxHP}` }));
+  const bench = _benchFor(session, me)
+    .map(b => ({ name: b.name, image: b.image, sub: `HP ${b.currentHp}/${b.maxHp}`, combatant: b }));
+  return { out, bench };
+}
+
+/** Calls `outId` back (null: none out) and sends `item`'s Pokemon out next to the trainer -- one new to the adventure is
+ * added first, benched (routes_combat.py's _adventure_switch). */
+async function _adventureSwitch(outId, item) {
+  const bench = item.combatant;
+  try {
+    let inId = bench.id && session.participants[bench.id] ? bench.id : null;
+    if (!inId) {
+      inId = `p${Math.random().toString(36).slice(2, 10)}`;
+      await CombatAPI.addParticipant({ ..._combatantToParticipant(bench), id: inId, initiative: null, status: 'spectating' });
+    }
+    await CombatAPI.adventureSwitch(outId, inId);
+  } catch (err) {
+    showCombatAlert(err.message, { title: 'Switch Pokémon' });
+  }
 }
 
 /** Switches the viewer's active Pokemon for `bench` in the shared battle: a Pokemon new to the fight is added to the session
@@ -3816,7 +3844,10 @@ function attachBodyListeners() {
   const adv = document.getElementById('wipAdventure');
   if (adv && !adv.firstElementChild && _isAdventure()) {
     if (_dmName) showBattleMap(session, _currentTrainerName(), { container: adv });
-    else showAdventureMap(adv, session, _currentTrainerName());
+    else {
+      setAdventureSwitch({ options: _adventureSwitchOptions, run: _adventureSwitch });
+      showAdventureMap(adv, session, _currentTrainerName());
+    }
   }
   document.getElementById('createSessionBtn')?.addEventListener('click', async () => {
     const battleType = 'pvp'; // PvE battles come from the DM console

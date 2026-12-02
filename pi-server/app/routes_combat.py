@@ -458,6 +458,12 @@ def _handle(conn, action, params):
                                                        js_parse_int(params.get('col')), js_parse_int(params.get('row')),
                                                        params.get('move') or None))
 
+    if action == 'adventure-switch':
+        # A player's trainer on the adventure map swaps a Pokemon (id, optional: none out -- it's sent out) for a benched one
+        if not params.get('inId'):
+            raise ValueError('Missing the Pokemon to send out (inId)')
+        return _mutate(conn, lambda s: _adventure_switch(s, params.get('id') or None, params['inId']))
+
     if action == 'cancel-pending-switch':
         if not params.get('id'):
             raise ValueError('Missing participant id')
@@ -1572,7 +1578,8 @@ def _add_participant(state, data):
     if status not in ('participating', 'spectating'):
         raise ValueError('status must be participating or spectating')
     owner = data.get('owner') or ''
-    _check_adventure_allows(state, {'owner': owner}, 'canJoin')
+    if status == 'participating':  # (a benched Pokemon isn't on the map -- the adventure's Switch adds one any time)
+        _check_adventure_allows(state, {'owner': owner}, 'canJoin')
     if owner and owner != DM_OWNER and not data.get('id'):
         # A player's join sent again -- retried after a lost answer, or tapped again after one that broke halfway: the
         # trainer (and a Pokemon of the same name) they already have in the battle isn't added a second time. (The DM may
@@ -1916,6 +1923,40 @@ def _switch_placement(state, out, inn, col=None, row=None):
     if not best:
         raise ValueError('There is no free tile within 20ft of the trainer to send the Pokemon out to')
     return {'col': best[1], 'row': best[2]}
+
+
+def _adventure_switch(state, out_id, in_id):
+    """Switching on the adventure map (the user's call, 2026-12-02: tap the trainer -> Switch Pokemon): no turns, no
+    reactions, no switch-in effects -- the Pokemon called back goes to the bench (status 'spectating', off the map) and the
+    one sent out stands on a free square near the trainer (_switch_placement: the nearest to the one called back, or to
+    the trainer when none is out). Held back only by the DM's "moving paused"."""
+    if state.get('battleType') != 'adventure':
+        raise ValueError("Only on the adventure map -- in a battle, Switch is on the trainer's card")
+    inn = state['participants'].get(in_id)
+    if not inn or inn.get('combatantType') != 'pokemon':
+        raise ValueError('Unknown Pokemon')
+    owner = inn.get('owner') or ''
+    if not owner or owner == DM_OWNER:
+        raise ValueError("Only a player's own Pokemon can be sent out here")
+    if inn.get('status') == 'participating':
+        raise ValueError(f"{inn['name']} is already out")
+    out = state['participants'].get(out_id) if out_id else None
+    if out_id and (not out or (out.get('owner') or '') != owner or out.get('combatantType') != 'pokemon'
+                   or out.get('status') != 'participating'):
+        raise ValueError("That Pokemon isn't one of yours on the map")
+    _check_adventure_allows(state, inn, 'canMove')
+    tokens = state['board']['tokens']
+    place = _switch_placement(state, out or {'id': None, 'owner': owner}, inn)
+    facing = (tokens.get(out_id) or {}).get('facing', 0) if out else 0
+    if out:
+        out['status'] = 'spectating'
+        tokens.pop(out_id, None)
+    inn['status'] = 'participating'
+    if place:
+        tokens[in_id] = {'col': place['col'], 'row': place['row'], 'facing': facing, 'z': 0}
+        inn['placed'] = True
+    _log_event(state, 'switch', text=f"{owner} {'calls back ' + out['name'] + ' and ' if out else ''}sends out {inn['name']}",
+               actorId=in_id, actorName=inn['name'])
 
 
 def _switch_pokemon(state, out_id, in_id, pass_statuses=False, col=None, row=None, move_name=None):

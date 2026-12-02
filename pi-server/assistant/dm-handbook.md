@@ -124,6 +124,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
   board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
   shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.
+  **🔗 Table zoom** (beside the zoom buttons on the Map tab, Edit map and the running adventure's map) turns this off and
+  on: off, the DM zooms on their own screen only and the board screen shows the whole map; on again, it jumps to what
+  the DM sees. Remembered on the DM's device.
 - **Resizing a running map:** Edit map (and the running adventure's map) has the same **Size** card as Map setup:
   squares across / down, Apply size. Squares come and go at the right and bottom; objects, marked squares, traps,
   terrain zones and creatures move along. It asks before dropping objects or squares that end up off the map, and it
@@ -195,6 +198,9 @@ adventure if it isn't running. During a battle both buttons are greyed out (the 
   **More of the same Pokémon:** Creatures tool → click a wild Pokémon on the map → **⧉ Duplicate**; every square
   clicked after that gets another of that species at the same level (hidden if it is, named "B", "C"...), until
   ✓ Done or Esc. Works on the map being prepared and on the running one.
+  **Players switching Pokémon on the adventure:** a player taps their own trainer → **⇄ Switch Pokémon** → (which one
+  comes back, if more than one is out) → which party Pokémon goes out. It appears on a free square next to the one
+  called back (or next to the trainer when none was out). No turns or reactions; only "moving paused" stops it.
 
 ## Display module
 What the display shows. Left: a live preview with what's on it; right: every Pokémon, NPC and trainer to put on

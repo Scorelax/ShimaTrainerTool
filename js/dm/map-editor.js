@@ -47,6 +47,8 @@ import { creatureSpotProblem } from './map-view.js';
 import { openPicker } from './picker.js';
 import * as setupStore from './setup-store.js';
 import * as liveStore from './live-map-store.js';
+import { visibleFraction } from '../utils/map-zoom.js';
+import { pushTableMapView, boardRectOf } from './table-map-view.js';
 
 const { emptySetup, TV_ASPECT } = setupStore;
 // Map setup edits the setup (setup-store.js); `live` mode edits the running battle's map (live-map-store.js) -- the
@@ -1029,6 +1031,22 @@ function sizeMapStage(wrap, m = getSetup().map) {
   if (outer && ed.zoom > 1) outer.style.width = `calc(${outer.style.width} * ${ed.zoom})`;
   wrap.classList.toggle('zoomed', ed.zoom > 1);
   wrap.style.height = ed.zoom > 1 ? `calc(${avail})` : '';
+  reportTableView();
+}
+
+/** The running battle's map (live mode): the table's battle map shows the part zoomed into here (table-map-view.js) --
+ * after the zoom, a scroll or a redraw, once a frame. */
+let _tableViewFrame = 0;
+function reportTableView() {
+  if (!_live || _tableViewFrame) return;
+  _tableViewFrame = requestAnimationFrame(() => {
+    _tableViewFrame = 0;
+    const wrap = document.getElementById('mapWrap');
+    if (!_live || !wrap?.isConnected) return;
+    // (shown upright, the turned stage's box is the board's own way round; shown the way the table shows it, it's turned)
+    const f = visibleFraction(wrap.querySelector('.dm-map-stage'), wrap);
+    pushTableMapView(boardRectOf(f, { tv: !mapUpright() }), liveStore.session()?.logFile, ed.zoom);
+  });
 }
 
 // Zoom (the user's call, 2026-10-27): −, + and Fit over the map, Ctrl + the wheel (a trackpad's pinch too) at the pointer,
@@ -1049,6 +1067,7 @@ function setZoom(z, at = null) {
   wrap.scrollLeft = fx * wrap.scrollWidth - px;
   wrap.scrollTop = fy * wrap.scrollHeight - py;
   showZoom();
+  reportTableView();
 }
 
 function stepZoom(dir) {
@@ -1072,6 +1091,7 @@ function wireZoom(wrap) {
     if (b.dataset.mapzoom === 'fit') setZoom(1); else stepZoom(b.dataset.mapzoom === 'in' ? 1 : -1);
   });
   showZoom();
+  wrap.addEventListener('scroll', reportTableView, { passive: true });
   wrap.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && !e.metaKey) return; // the wheel alone scrolls
     e.preventDefault();

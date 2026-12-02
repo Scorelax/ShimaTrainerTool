@@ -19,7 +19,8 @@ import { patchPortraitMedia } from '../utils/sprite-media.js';
 import { VISIBILITY_DEFAULTS } from '../utils/combat-visibility.js';
 import { showCombatAlert, showCombatConfirm, queueCombatAlert } from '../utils/combat-alert.js';
 import { renderCombatWip, attachCombatWipListeners, startDmPlacement, setOnDmFocusChange, setDmMapOpener, focusParticipant, forgetLocalCombatant, setDmEventsTab, refreshDmEventsTab } from '../pages/combat-wip.js';
-import { showBattleMap, hideBattleMap } from '../utils/battle-map-popup.js';
+import { showBattleMap, hideBattleMap, setBattleMapViewListener } from '../utils/battle-map-popup.js';
+import { pushTableMapView, boardRectOf } from './table-map-view.js';
 import { footprintCells, footprintForSize } from '../utils/battle-map-grid.js';
 import { DM, escapeHtml, typeBadges, getSpecies, rollD20, toast, participantFromPokemon, natureOptions, openDmModal, abilityMod } from './dm-common.js';
 import { getClock, WEATHER } from './world-clock.js';
@@ -53,6 +54,9 @@ export async function mountLive(stageEl, toolsEl, currentSession) {
   trapsInside = trapOccupants(session); // whoever already stands on a trap isn't news
   bindLiveTabs();
   setDmMapOpener((selectId) => showLiveTab('map', { mode: 'play', selectId }));
+  // The Map tab's zoom: the table's battle map shows the same part of it (table-map-view.js; the players' map is the
+  // board's own way round)
+  setBattleMapViewListener((f, s, zoom) => pushTableMapView(boardRectOf(f), s?.logFile, zoom));
   setOnDmFocusChange(renderVisibilityColumn);
   stageEl.innerHTML = await renderCombatWip();
   attachCombatWipListeners();

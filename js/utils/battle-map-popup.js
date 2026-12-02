@@ -38,7 +38,7 @@ import { waitForOpenWindow } from './reaction-window.js';
 import { moveCostFt, altitudeLimits, blockedCellOnPath, isLevitating, movementBudget } from './move-effects.js';
 import { injectBattleMapStyles, zoneKindsByCell, legendHtml, spriteTransform, unwrapAngle, activeTerrainSummary } from './battle-map-view.js';
 import { coneSquares, coneHits, coneOutlineSvg, injectConeStyles } from './cone-area.js';
-import { attachMapZoom, zoomControlsHtml, injectMapZoomStyles } from './map-zoom.js';
+import { attachMapZoom, zoomControlsHtml, injectMapZoomStyles, visibleFraction } from './map-zoom.js';
 import { lineFtFromRange, lineGeometry, lineAimOrigin, lineCells, lineCellsHtml, lineHits, lineGuideStyle, lineOutlineSvg, angleToPointer, injectLineStyles } from './line-area.js';
 
 
@@ -110,6 +110,11 @@ function _injectStyles() {
 
 let _overlay = null;
 let _zoom = null; // map-zoom.js: the map fitted to the screen, zoomed on its own
+// The DM console's Map tab: told what part of the map is in view (as fractions of the map, the board's own way round)
+// and the zoom, so
+// the table's battle map zooms with it (js/dm/table-map-view.js). Only while shown inside the tab -- never on a phone.
+let _viewListener = null;
+export function setBattleMapViewListener(fn) { _viewListener = fn; }
 let _session = null;
 let _ownerName = null;
 let _selectedTokenId = null;
@@ -168,6 +173,11 @@ function _ensureDom() {
     stage: document.getElementById('bmapStage'),
     getGrid: () => _session?.board?.grid,
     controls: document.getElementById('bmapZoomControls'),
+    onView: (zoom) => {
+      if (!_viewListener || !_overlay.classList.contains('bmap-inline') || _overlay.style.display === 'none') return;
+      const f = visibleFraction(document.getElementById('bmapStage'), document.getElementById('bmapViewport'));
+      if (f) _viewListener(f, _session, zoom);
+    },
   });
 
   document.getElementById('battleMapClose').addEventListener('click', _close);

@@ -1554,6 +1554,12 @@ export class DmAPI {
     return DmAPI._post('region-map-view', { view, save }, 'Moving the map');
   }
 
+  /** The part of the battle map the DM is looking at ({c0, c1, r0, r1, battle}: the board's columns and rows in view, as
+   * fractions) -- the table's battle map follows it. Pushed at once, stored unless `save` is false. */
+  static async saveBattleMapView(view, { save = true } = {}) {
+    return DmAPI._post('battle-map-view', { view, save }, 'Zooming the table map');
+  }
+
   /** The pictures uploaded for the TV, newest first: [{id, name, url, createdAt}]. */
   static async displayImages() {
     return API.request('dm', 'display-images', {}, { useCache: false });

@@ -18,6 +18,11 @@ import { footprintForSize, mapObjectsHtml, MAP_OBJECT_CSS, MAP_MARK_CSS, trapCel
 import { zoneKindsByCell, legendHtml, activeTerrainSummary, spriteTransform, unwrapAngle } from '../utils/battle-map-view.js';
 
 let session = { active: false, participants: {}, board: null };
+// The part of the board the DM is looking at on the DM console ({c0, c1, r0, r1}: the board's columns and rows in view,
+// as fractions; zoom: the DM's zoom; `battle`: its session's logFile) -- this screen shows the same part (js/dm/table-map-view.js, the
+// user's call, 2026-12-02). Null, or another battle's: the whole board.
+let tableView = null;
+const MAX_TABLE_ZOOM = 6;
 
 async function init() {
   // The DM's map pictures and difficult / blocked squares -- the same styles the in-app maps use.
@@ -31,6 +36,18 @@ async function init() {
   const result = await CombatAPI.getState();
   if (result.status === 'success') session = result.data;
   render();
+
+  // The DM's zoom: where it was left (a reloaded screen), then live
+  DmAPI.getState('battle-map-view').then((v) => { if (v && !tableView) { tableView = v; applyTableView(); } }).catch(() => {});
+  window.addEventListener('app:battle-map-view', (e) => {
+    if (!e.detail?.view) return;
+    tableView = e.detail.view;
+    applyTableView();
+  });
+  window.addEventListener('app:live-resync', async () => {
+    const v = await DmAPI.getState('battle-map-view').catch(() => null);
+    if (v) { tableView = v; applyTableView(); }
+  });
 
   window.addEventListener('app:combat-updated', (e) => {
     session = e.detail;
@@ -139,6 +156,26 @@ function render() {
   updateObjects();
   updateTokens();
   updateTerrainOverlay();
+  applyTableView();
+}
+
+/** Shows the part of the board the DM is looking at (tableView): zoomed in as far as the DM is, evenly -- the board keeps
+ * the shape it has on this screen -- round the middle of the DM's view, never past the board's edges. The board is shown
+ * turned here: its rows run across (row 0 at the right), its columns down. */
+function applyTableView() {
+  const boardEl = document.getElementById('mapBoard');
+  if (!boardEl) return;
+  const v = tableView && session.active && session.logFile && tableView.battle === session.logFile ? tableView : null;
+  let zoom = 1, left = 0, top = 0;
+  if (v) {
+    const x0 = 1 - v.r1, x1 = 1 - v.r0, y0 = v.c0, y1 = v.c1;
+    zoom = Math.min(MAX_TABLE_ZOOM, Math.max(1, Number(v.zoom) || 1));
+    left = Math.min(0, Math.max(1 - zoom, 0.5 - ((x0 + x1) / 2) * zoom));
+    top = Math.min(0, Math.max(1 - zoom, 0.5 - ((y0 + y1) / 2) * zoom));
+  }
+  const pct = n => `${Math.round(n * 10000) / 100}%`;
+  const next = { left: pct(left), top: pct(top), width: pct(zoom), height: pct(zoom) };
+  if (Object.entries(next).some(([k, val]) => boardEl.style[k] !== val)) Object.assign(boardEl.style, next);
 }
 
 /** The DM's map pictures (trees, rocks...), drawn turned with the rest of this sideways board. Pictures are rebuilt

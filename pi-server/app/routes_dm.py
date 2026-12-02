@@ -23,7 +23,7 @@ _CLOCK_KEY = 'world-clock'
 # battle that ended (routes_combat._remember_battle, marked done by the aftermath), saved Pokemon for reuse, species left
 # out of the random generators, what the table TV shows outside the battle (js/dm/display-store.js), and where the
 # region map on the board screen is looking (js/dm/pokenav.js).
-_STATE_KEYS = {'encounter-run', 'last-battle', 'saved-pokemon', 'encounter-exclusions', 'display-scene', 'region-map-view',
+_STATE_KEYS = {'encounter-run', 'last-battle', 'saved-pokemon', 'encounter-exclusions', 'display-scene', 'region-map-view', 'battle-map-view',
                'pokedex-caught', 'saved-maps',  # saved-maps: the DM's battle maps kept for reuse (js/dm/map-editor.js)
                'adventure-map',  # the Adventure module's map (js/dm/adventure.js), until the adventure starts
                'display-folders',  # the Display module's folders for its pictures: [{id, name, parent}] (js/dm/display.js)
@@ -689,6 +689,34 @@ def save_region_map_view(conn, view, store=True):
     if store:
         save_state(conn, 'region-map-view', clean)
     live.publish({'type': 'region-map-view', 'view': clean})
+
+
+def save_battle_map_view(conn, view, store=True):
+    """The part of the battle map the DM is looking at (the user's call, 2026-12-02: the table's battle-map.html zooms
+    with the DM) -- POST /api/dm/battle-map-view from the DM console's Map tab and Edit map, a few times a second while
+    the DM zooms or scrolls. Pushed to the table every time; stored (`store`) where it comes to rest, so a reloaded table
+    screen picks it up. {c0, c1, r0, r1}: the board's columns and rows in view, as fractions of the board (0..1), `zoom`:
+    the DM's zoom (1 = the whole map), and `battle`: the session's logFile -- the table follows only its own battle's
+    view."""
+    import math
+    from . import live
+    if not isinstance(view, dict):
+        raise ValueError('view must be an object')
+    try:
+        clean = {k: min(1.0, max(0.0, float(view[k]))) for k in ('c0', 'c1', 'r0', 'r1')}
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('view needs c0, c1, r0 and r1')
+    if not all(math.isfinite(v) for v in clean.values()) or clean['c1'] <= clean['c0'] or clean['r1'] <= clean['r0']:
+        raise ValueError('view must be a real part of the map')
+    try:
+        zoom = float(view.get('zoom') or 1)
+    except (TypeError, ValueError):
+        zoom = 1.0
+    clean['zoom'] = min(10.0, max(1.0, zoom)) if math.isfinite(zoom) else 1.0
+    clean['battle'] = str(view.get('battle') or '')[:80]
+    if store:
+        save_state(conn, 'battle-map-view', clean)
+    live.publish({'type': 'battle-map-view', 'view': clean})
 
 
 _IMAGE_TYPES = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif'}

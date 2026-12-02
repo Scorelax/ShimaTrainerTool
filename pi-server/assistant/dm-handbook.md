@@ -94,6 +94,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **🙈 Hide from the battle log** keeps what the DM does now out of the players' log (it stays in the DM's).
 - The **🗺️ Map** tab: the battle map (moves, cones, lines) or the live map editor — objects, hidden objects, traps,
   the background, and the **Creatures** tool moves, turns, lifts or resizes any creature without using its movement.
+- **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
+  board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
+  shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.
 - Weather and the enemies are the DM's: the DM console owns them, not the players.
 
 ### Post battle

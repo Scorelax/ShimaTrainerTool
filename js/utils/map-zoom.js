@@ -68,17 +68,38 @@ export function clampText(el) {
   el.addEventListener('click', () => el.classList.toggle('open'));
 }
 
+/** The part of `stage` showing inside `viewport` (scrolled, zoomed), as fractions of the stage's box: {x0, x1, y0, y1}.
+ * Null while either isn't on screen. (The DM console sends this to the table's battle map -- js/dm/table-map-view.js.) */
+export function visibleFraction(stage, viewport) {
+  if (!stage || !viewport) return null;
+  const s = stage.getBoundingClientRect();
+  const v = viewport.getBoundingClientRect();
+  if (!s.width || !s.height || !v.width || !v.height) return null;
+  const x0 = Math.max(s.left, v.left), x1 = Math.min(s.right, v.right);
+  const y0 = Math.max(s.top, v.top), y1 = Math.min(s.bottom, v.bottom);
+  if (x1 <= x0 || y1 <= y0) return null;
+  return { x0: (x0 - s.left) / s.width, x1: (x1 - s.left) / s.width, y0: (y0 - s.top) / s.height, y1: (y1 - s.top) / s.height };
+}
+
 /**
  * Makes `stage` (a .bmap-stage-style element whose content is laid out in percentages) fit inside `viewport` and zoom.
  * `getGrid()` returns the board's { cols, rows } (read on every fit, so a map the DM resizes keeps square cells);
- * `controls` holds the zoomControlsHtml() buttons. Returns { refit, reset } -- refit after the popup is shown or its
+ * `controls` holds the zoomControlsHtml() buttons; `onView(zoom)` (optional) is called, at most once a frame, whenever
+ * the part of the map in view changes -- zoomed, scrolled or resized. Returns { refit, reset } -- refit after the popup is shown or its
  * board changes, reset to go back to the whole map.
  */
-export function attachMapZoom({ viewport, stage, getGrid, controls }) {
+export function attachMapZoom({ viewport, stage, getGrid, controls, onView = null }) {
   injectMapZoomStyles();
   viewport.classList.add('mz-viewport');
   stage.classList.add('mz-stage');
   let zoom = 1;
+  // (a frame later: after the new size is laid out and the anchor's scroll -- that frame was asked for first)
+  let viewFrame = 0;
+  const reportView = () => {
+    if (!onView || viewFrame) return;
+    viewFrame = requestAnimationFrame(() => { viewFrame = 0; onView(zoom); });
+  };
+  if (onView) viewport.addEventListener('scroll', reportView, { passive: true });
   let pendingAnchor = null;
   let anchorFrame = 0;
 
@@ -125,6 +146,7 @@ export function attachMapZoom({ viewport, stage, getGrid, controls }) {
     const inn = controls?.querySelector('[data-mz="in"]');
     if (out) out.disabled = zoom <= MIN_ZOOM;
     if (inn) inn.disabled = zoom >= MAX_ZOOM;
+    reportView();
   };
 
   const centre = () => {
@@ -180,6 +202,6 @@ export function attachMapZoom({ viewport, stage, getGrid, controls }) {
 
   return {
     refit: () => fit(),
-    reset: () => { zoom = 1; fit(); viewport.scrollLeft = 0; viewport.scrollTop = 0; },
+    reset: () => { zoom = 1; fit(); viewport.scrollLeft = 0; viewport.scrollTop = 0; reportView(); },
   };
 }

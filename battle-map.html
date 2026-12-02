@@ -51,6 +51,13 @@
   }
 
   .map-bg { display: none; }
+  /* The board itself (background, grid, pictures, tokens): the whole stage, or -- the DM zoomed in on the DM console
+     (battle-map.js's applyTableView) -- bigger than it, moved so the DM's part of the map fills the screen. Sized and
+     placed in percentages, so everything in it is laid out again at the screen's real resolution (a CSS scale would
+     stretch a picture drawn at the small size -- the TV stick's pixelation again). Its own size container, so the
+     background above turns to fill it. */
+  .map-board { position: absolute; left: 0; top: 0; width: 100%; height: 100%; container-type: size;
+    transition: left 0.3s ease, top 0.3s ease, width 0.3s ease, height 0.3s ease; }
   .map-stage.has-bg .map-bg { display: block; }
 
   /* Same look as the in-app map (js/utils/battle-map-view.js), minus the costly bits (no blur, no looping
@@ -150,10 +157,12 @@
 <body>
   <div id="mapRoot">
     <div class="map-stage" id="mapStage">
-      <div class="map-bg" id="mapBg"></div>
-      <div class="map-grid" id="mapGrid"></div>
-      <div class="bmap-objects" id="mapObjects"></div>
-      <div class="map-tokens" id="mapTokens"></div>
+      <div class="map-board" id="mapBoard">
+        <div class="map-bg" id="mapBg"></div>
+        <div class="map-grid" id="mapGrid"></div>
+        <div class="bmap-objects" id="mapObjects"></div>
+        <div class="map-tokens" id="mapTokens"></div>
+      </div>
       <div class="bmap-legend" id="mapLegend"></div>
       <div class="map-empty-bg" id="mapEmptyBg"></div>
       <div class="map-region" id="mapRegion"><div id="mapRegionMap"></div></div>

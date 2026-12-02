@@ -477,6 +477,20 @@ def dm_save_region_map_view(payload: dict):
     return JSONResponse({'status': 'success'})
 
 
+@app.post('/api/dm/battle-map-view')
+def dm_save_battle_map_view(payload: dict):
+    """The part of the battle map the DM is looking at (routes_dm.save_battle_map_view), pushed to the table's battle
+    map at once and stored when `save` isn't false."""
+    conn = db.connect()
+    try:
+        routes_dm.save_battle_map_view(conn, payload.get('view'), store=payload.get('save', True) is not False)
+    except ValueError as e:
+        return JSONResponse({'status': 'error', 'error': str(e)})
+    finally:
+        conn.close()
+    return JSONResponse({'status': 'success'})
+
+
 @app.post('/api/dm/display-image')
 def dm_save_display_image(payload: dict):
     """A picture uploaded from the DM's computer for the table TV, or a new name for one (routes_dm.save_display_image)."""

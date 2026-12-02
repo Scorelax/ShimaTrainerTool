@@ -74,6 +74,8 @@ export const PATCH_NOTES = [
         "🔔 Heal Bell and Aromatherapy only cure the bad stuff now, not concentrations or buffs.",
         "🔍 The table's battle map zooms with you: zoom in on the Map tab or in Edit map and the table zooms in on the same spot. Fit shows the whole map again. Nice for big grids.",
         "📐 You can resize a map that's already running now: the adventure map, or a battle's Edit map. Everything on it moves along, and it won't let a Pokémon fall off the edge.",
+        "✋ Zoomed in? Drag the map with the right mouse button, or hold Space and drag. The map editors also have a ✋ button: turn it on and any drag (or one finger) moves the map.",
+        "🧭 Fixed the adventure map going blank when you moved an object (it happened if Map setup was left open in the Battle module). Battle maps had the same problem the other way round.",
         "🐛 Fixed multiple move bugs.",
       ],
     },

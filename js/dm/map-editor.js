@@ -47,7 +47,7 @@ import { creatureSpotProblem } from './map-view.js';
 import { openPicker } from './picker.js';
 import * as setupStore from './setup-store.js';
 import * as liveStore from './live-map-store.js';
-import { visibleFraction } from '../utils/map-zoom.js';
+import { visibleFraction, attachPan, injectMapZoomStyles } from '../utils/map-zoom.js';
 import { pushTableMapView, boardRectOf } from './table-map-view.js';
 
 const { emptySetup, TV_ASPECT } = setupStore;
@@ -86,6 +86,7 @@ const ed = {
   extraAssets: new Map(), // the items' pictures as object pictures, by key ('item:<name>')
   placingCreature: false,
   zoom: 1, // the map's size on screen, 1 = all of it in view (the user's call, 2026-10-27)
+  hand: false, // the ✋ button: a drag moves the map instead of using the tool (the user's ask, 2026-12-02)
   pinch: null, // two fingers on the map: {d, z, x, y} at the start -- zooming and moving it, not using the tool
 };
 
@@ -309,14 +310,24 @@ function applyEdit() {
 
 /** `store`: another map than Map setup's (map-store.js -- an encounter's, the adventure's); `backLabel` / `title` name it. */
 export async function renderMapEditor(root, { onDone, live = false, store = null, backLabel = null, title = null, adventure = false }) {
+  // ...but a module that's put away never takes it from the one in use (2026-12-02: the Battle module's Map setup, left
+  // open, drew itself again on every push of the running adventure and emptied the adventure's editor -- the screen went
+  // blank on every object moved). It's drawn when it's shown again (dm-console.js's showModule -> route, editorShownIn).
+  if (_root && _root !== root && document.body.contains(_root) && !_root.closest('[hidden]') && root.closest('[hidden]')) return;
   _opts = { onDone, live, store, backLabel, title, adventure };
   // One editor at a time: it finds its parts by id, so one still drawn somewhere else (another module, a hidden tab)
   // would be the one it changes. That one is emptied -- its owner draws it again when it's shown (editorShownIn).
   if (_root && _root !== root && document.body.contains(_root)) { _unsub?.(); _unsub = null; _root.innerHTML = ''; }
+  const nextStore = store || (live ? liveStore : setupStore);
+  if (root !== _root || nextStore !== _store) {
+    // Another map: nothing of the last one's stays picked up, half-drawn or waiting to be placed (an object picked up on
+    // the adventure's map showed as "Editing" on the battle's, where it isn't)
+    Object.assign(ed, { selectedId: null, creatureId: null, trapId: null, draftTrap: null, gesture: null, pinch: null, queue: [], creatureQueue: [], placingCreature: false });
+  }
   _root = root;
   _onDone = onDone;
   _live = live;
-  _store = store || (live ? liveStore : setupStore);
+  _store = nextStore;
   if (!creaturesTool() && ed.tool === 'creatures') ed.tool = 'objects';
   if (!live && !adventure) ed.creatureQueue = [];
   root.innerHTML = '<div class="dm-loading">Loading the map tools…</div>';
@@ -405,7 +416,8 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
             <button class="dm-btn small" data-map-turn="0">▭ Horizontal</button>
             <button class="dm-btn small" data-map-turn="1">▯ Vertical</button>
           </div>
-          <div class="dm-map-zoom" id="mapZoom" role="group" aria-label="Zoom" title="Zoom -- or Ctrl + the mouse wheel, or two fingers. The wheel (or the middle button held) moves around.">
+          <div class="dm-map-zoom" id="mapZoom" role="group" aria-label="Zoom" title="Zoom -- or Ctrl + the mouse wheel, or two fingers. Move the map: drag it with the right mouse button, or hold Space and drag (or the wheel, the middle button, two fingers).">
+            <button class="dm-btn small" data-mapzoom="hand" aria-label="Move the map" title="✋ Move the map: drag it with one finger or the mouse -- the tools wait while this is on. (Or drag with the right mouse button, or hold Space and drag.)">✋</button>
             <button class="dm-btn small" data-mapzoom="out" aria-label="Zoom out">−</button>
             <button class="dm-btn small dm-map-zoom-pct" data-mapzoom="fit" title="The whole map">Fit</button>
             <button class="dm-btn small" data-mapzoom="in" aria-label="Zoom in">+</button>
@@ -1107,6 +1119,10 @@ function showZoom() {
   box.querySelector('[data-mapzoom="fit"]').textContent = ed.zoom > 1 ? `${Math.round(ed.zoom * 100)}%` : 'Fit';
   box.querySelector('[data-mapzoom="out"]').disabled = ed.zoom <= 1;
   box.querySelector('[data-mapzoom="in"]').disabled = ed.zoom >= MAX_ZOOM;
+  const hand = box.querySelector('[data-mapzoom="hand"]');
+  hand?.classList.toggle('primary', ed.hand);
+  hand?.setAttribute('aria-pressed', ed.hand ? 'true' : 'false');
+  document.getElementById('mapWrap')?.classList.toggle('mz-hand', ed.hand);
 }
 
 /** The zoom's buttons, wheel, middle button and fingers on the map's box (kept: only what's in it is drawn again). */
@@ -1114,9 +1130,13 @@ function wireZoom(wrap) {
   document.getElementById('mapZoom').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mapzoom]');
     if (!b) return;
+    if (b.dataset.mapzoom === 'hand') { ed.hand = !ed.hand; showZoom(); return; }
     if (b.dataset.mapzoom === 'fit') setZoom(1); else stepZoom(b.dataset.mapzoom === 'in' ? 1 : -1);
   });
   showZoom();
+  // Drag to move it: the right button, Space + drag, or anything while ✋ is on (map-zoom.js)
+  injectMapZoomStyles();
+  attachPan(wrap, { handOn: () => ed.hand });
   wrap.addEventListener('scroll', reportTableView, { passive: true });
   wrap.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && !e.metaKey) return; // the wheel alone scrolls

@@ -43,6 +43,9 @@ export function injectMapZoomStyles() {
     .mz-controls .mz-btn:disabled { opacity: 0.35; cursor: default; }
     .mz-controls .mz-fit { font-size: 0.78rem; }
     .mz-controls .mz-level { min-width: 3.2em; text-align: center; font-size: 0.78rem; font-weight: 700; color: #b9c8ff; }
+    /* moving the map by hand (attachPan): Space held shows the hand, dragging grabs it */
+    .mz-pan-ready, .mz-pan-ready *, .mz-hand, .mz-hand * { cursor: grab !important; }
+    .mz-panning, .mz-panning * { cursor: grabbing !important; user-select: none; }
     /* a long explanation above the map: two lines, tap for the rest */
     .mz-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
     .mz-clamp.open { display: block; }
@@ -50,10 +53,79 @@ export function injectMapZoomStyles() {
   document.head.appendChild(style);
 }
 
+// Moving a zoomed-in map by hand (the user's ask, 2026-12-02: the wheel, the middle button and two fingers weren't easy
+// enough): the right mouse button held and dragged, or Space held and the left button dragged -- or, with `handOn()`
+// true (the map editor's ✋ button), any drag, a finger's too. Meanwhile the map's own tools get nothing.
+let _spaceDown = false;
+let _keysWired = false;
+const _typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+function _wireKeys() {
+  if (_keysWired) return;
+  _keysWired = true;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || _typing(document.activeElement)) return;
+    const over = document.querySelector('.mz-pan-hover');
+    if (!over) return; // only over a map -- Space keeps its job everywhere else
+    e.preventDefault(); // (no page scroll, no pressed button)
+    _spaceDown = true;
+    over.classList.add('mz-pan-ready');
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space') return;
+    _spaceDown = false;
+    document.querySelectorAll('.mz-pan-ready').forEach(el => el.classList.remove('mz-pan-ready'));
+  });
+  window.addEventListener('blur', () => { _spaceDown = false; });
+}
+
+/** Drag-to-move on `viewport` (the scrolling box the map sits in). `handOn()`: the left button / one finger moves it too. */
+export function attachPan(viewport, { handOn = () => false } = {}) {
+  if (!viewport || viewport._panWired) return;
+  viewport._panWired = true;
+  _wireKeys();
+  viewport.addEventListener('pointerenter', () => viewport.classList.add('mz-pan-hover'));
+  viewport.addEventListener('pointerleave', () => { viewport.classList.remove('mz-pan-hover', 'mz-pan-ready'); });
+  viewport.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button moves the map here
+  let drag = null;
+  let swallowClick = false;
+  viewport.addEventListener('pointerdown', (e) => {
+    if (drag) { if (e.pointerId !== drag.id) drag = null; return; } // a second finger: the pinch's
+    const right = e.pointerType === 'mouse' && e.button === 2;
+    const left = e.button === 0 && (_spaceDown || handOn());
+    if (!right && !left) return;
+    e.preventDefault();
+    e.stopPropagation();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, l: viewport.scrollLeft, t: viewport.scrollTop, moved: false };
+    viewport.classList.add('mz-panning');
+    const move = (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      ev.stopPropagation();
+      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      viewport.scrollLeft = drag.l - dx;
+      viewport.scrollTop = drag.t - dy;
+    };
+    const end = (ev) => {
+      if (drag && ev.pointerId !== drag.id) return;
+      if (drag?.moved || left) swallowClick = true; // (the click the release makes isn't a tap on the map)
+      setTimeout(() => { swallowClick = false; }, 0);
+      drag = null;
+      viewport.classList.remove('mz-panning');
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+  }, true);
+  viewport.addEventListener('click', (e) => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
+}
+
 /** − / zoom level / + / Fit, for wherever the popup keeps its buttons (attachMapZoom wires them). */
 export function zoomControlsHtml() {
   return `<span class="mz-controls">
-      <button type="button" class="mz-btn" data-mz="out" title="Zoom out (Ctrl + mouse wheel, or pinch)">−</button>
+      <button type="button" class="mz-btn" data-mz="out" title="Zoom out (Ctrl + mouse wheel, or pinch). Move the map: drag it with the right mouse button, or hold Space and drag">−</button>
       <span class="mz-level">100%</span>
       <button type="button" class="mz-btn" data-mz="in" title="Zoom in (Ctrl + mouse wheel, or pinch)">+</button>
       <button type="button" class="mz-btn mz-fit" data-mz="fit" title="Show the whole map">Fit</button>
@@ -100,6 +172,7 @@ export function attachMapZoom({ viewport, stage, getGrid, controls, onView = nul
     viewFrame = requestAnimationFrame(() => { viewFrame = 0; onView(zoom); });
   };
   if (onView) viewport.addEventListener('scroll', reportView, { passive: true });
+  attachPan(viewport);
   let pendingAnchor = null;
   let anchorFrame = 0;
 

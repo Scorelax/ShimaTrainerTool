@@ -101,6 +101,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   squares across / down, Apply size. Squares come and go at the right and bottom; objects, marked squares, traps,
   terrain zones and creatures move along. It asks before dropping objects or squares that end up off the map, and it
   won't drop a creature: it names who to move first.
+- **Moving a zoomed-in map:** drag it with the right mouse button, or hold Space and drag, on the Map tab and in every
+  map editor (Map setup, Edit map, the adventure). In the map editors the **✋** button next to the zoom makes any drag
+  (one finger on a tablet) move the map; the tools wait until it's turned off. The wheel, the middle button and two
+  fingers still work too.
 - Weather and the enemies are the DM's: the DM console owns them, not the players.
 
 ### Post battle

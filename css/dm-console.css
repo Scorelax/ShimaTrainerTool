@@ -859,6 +859,7 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-battle-module { display: flex; flex-direction: column; }
 .dm-battle-module > .dm-view, .dm-battle-module > .dm-tabview, .dm-battle-module > .dm-battle { flex: 1; min-height: 0; height: auto; }
 .dm-battle-module > [hidden] { display: none; }
+.dm-battle-module[hidden] { display: none; } /* (its display: flex above would otherwise keep it on the page under the module shown) */
 .dm-tab-dot { display: inline-block; width: 8px; height: 8px; margin-left: 0.4rem; border-radius: 50%; background: #e67e22; vertical-align: middle; box-shadow: 0 0 6px #e67e22; }
 .dm-tab-dot[hidden] { display: none; }
 

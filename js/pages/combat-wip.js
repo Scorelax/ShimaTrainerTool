@@ -799,6 +799,22 @@ function _renderCurrentView() {
     const unplaced = Object.values(session.participants || {}).filter(p => p.owner === me && !p.placed).map(p => p.id);
     if (unplaced.length) { _placementQueue = unplaced; _joinStage = 'placement'; }
   }
+  // A battle started on the adventure's map: this player's creatures are already in it, where they stood
+  // (routes_combat.py's _carry_players_in) -- only their initiative is asked for.
+  if (session?.active && !_isAdventure() && !_dmName && !_joinStage && !_spectating) {
+    const me = _currentTrainerName();
+    const toRoll = Object.values(session.participants || {}).filter(p => p.owner === me && p.needsInitiative);
+    if (toRoll.length) {
+      _joinState = {
+        rollOnly: true,
+        combatants: toRoll.map(p => {
+          const score = Number.isFinite(p.initiativeScore) ? p.initiativeScore : (p.dexMod || 0);
+          return { id: p.id, name: p.name, image: p.image, level: p.level, initiativeScore: score, initiativeTotal: score };
+        }),
+      };
+      _joinStage = 'initiative';
+    }
+  }
   const inJoinFlow = _joinStage === 'setup' || _joinStage === 'initiative' || _joinStage === 'placement';
 
   if (!_dmName) {
@@ -926,6 +942,7 @@ function _combatantToParticipant(c) {
     type1: (c.types && c.types[0]) || '',
     type2: (c.types && c.types[1]) || '',
     initiative: c.initiativeTotal,
+    initiativeScore: c.initiativeScore, // the roll a battle from the adventure asks for (routes_combat.py's _carry_players_in)
     level: c.level,
     size: c.size || '', // map footprint -- see footprintForSize in battle-map-grid.js; trainers have no size at all, always 1x1
     speeds: c.speeds || [], // battle-map movement tracker -- see battle-map-popup.js
@@ -2540,7 +2557,7 @@ function attachPlacementListeners(state, currentId) {
       _rerenderFull();
       return;
     }
-    try { await CombatAPI.leaveSession(_currentTrainerName()); } catch (err) { showCombatAlert(err.message, { title: 'Error' }); }
+    try { await CombatAPI.leaveSession(_currentTrainerName(), session?.logFile); } catch (err) { showCombatAlert(err.message, { title: 'Error' }); }
     sessionStorage.removeItem(WIP_COMBAT_STATE_KEY);
     _joinStage = null; _joinState = null; _placementQueue = []; _hoverGhosts = {};
     window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'trainer-card' } }));
@@ -2751,7 +2768,13 @@ function _syncHeaderBar(state) {
         sessionStorage.removeItem(WIP_COMBAT_STATE_KEY);
         return;
       }
-      await CombatAPI.leaveSession(_currentTrainerName());
+      // (the battle on screen: if the DM has ended it meanwhile, the adventure it went back to is left alone)
+      const pressedIn = session?.logFile;
+      const res = await CombatAPI.leaveSession(_currentTrainerName(), pressedIn);
+      if (res?.data?.active && res.data.logFile !== pressedIn) { // already over: show what's on now (the adventure)
+        if (combatUpdateHandler) combatUpdateHandler({ detail: res.data });
+        return;
+      }
       sessionStorage.removeItem(WIP_COMBAT_STATE_KEY);
       window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'trainer-card' } }));
     });
@@ -3699,6 +3722,14 @@ export function attachCombatWipListeners() {
     return;
   }
 
+  if (_joinStage === 'initiative' && _joinState?.rollOnly) {
+    attachInitiativeListeners(_joinState, {
+      onBack: () => window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'trainer-card' } })),
+      onComplete: combatants => _sendInitiatives(combatants),
+    });
+    return;
+  }
+
   if (_joinStage === 'initiative') {
     attachInitiativeListeners(_joinState, {
       onBack: () => {
@@ -3717,6 +3748,21 @@ export function attachCombatWipListeners() {
   }
 
   attachBodyListeners();
+}
+
+/** The rolls of this player's creatures carried in from the adventure (renderInitiativePhase's Begin Battle), then on
+ * to the battle. One that fails is asked again (still `needsInitiative`). */
+async function _sendInitiatives(combatants) {
+  const failed = [];
+  for (const c of combatants) {
+    try { await CombatAPI.setInitiative(c.id, c.initiativeTotal); } catch (err) { failed.push(`${c.name} (${err.message})`); }
+  }
+  if (failed.length) showCombatAlert(`Couldn't send the initiative of ${failed.join(', ')} -- try again.`, { title: 'Initiative' });
+  const result = await CombatAPI.getState();
+  if (result.status === 'success') session = result.data;
+  _joinStage = null;
+  _joinState = null;
+  _rerenderFull();
 }
 
 /** Puts this trainer's chosen combatants into the session (the end of the join flow: after initiative in a battle, right

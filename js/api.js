@@ -799,8 +799,14 @@ export class CombatAPI {
   /** Removes just this trainer's own participants -- see routes_combat.py's
    * _leave_session docstring for why this exists instead of endSession()
    * (which resets the shared session for every player at once). */
-  static async leaveSession(owner) {
-    return API.request('combat', 'leave-session', { owner }, { useCache: false });
+  static async leaveSession(owner, logFile = '') {
+    // logFile: the battle this was pressed in -- ignored once that one has ended (routes_combat.py's _leave_session)
+    return API.request('combat', 'leave-session', { owner, ...(logFile ? { logFile } : {}) }, { useCache: false });
+  }
+
+  /** A player's creature carried into the battle from the adventure map: its initiative (routes_combat.py's _set_initiative). */
+  static async setInitiative(id, initiative) {
+    return API.request('combat', 'set-initiative', { id, initiative }, { useCache: false });
   }
 
   static async addParticipant(participant) {

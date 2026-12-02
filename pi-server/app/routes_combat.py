@@ -325,7 +325,13 @@ def _handle(conn, action, params):
         return _mutate(conn, _set)
 
     if action == 'leave-session':
-        return _leave_session(conn, params.get('owner', ''))
+        return _leave_session(conn, params.get('owner', ''), params.get('logFile') or '')
+
+    if action == 'set-initiative':
+        # A player's creature carried into the battle from the adventure map (start_prepared_session): its roll.
+        if not params.get('id'):
+            raise ValueError('Missing participant id')
+        return _mutate(conn, lambda s: _set_initiative(s, params['id'], params.get('initiative')))
 
     if action == 'log-event':
         # Fire-and-forget entry for a mechanic that only ever happens
@@ -863,7 +869,9 @@ def start_prepared_session(conn, setup):
             # they stood on (startSpots), and the adventure carries on from how the battle ends (_battle_onto_adventure).
             state['fromAdventureMap'] = True
             spots = (_player_spots(current) if state['adventurePaused'] else []) or _clean_spots(setup.get('players'))
-            state['startSpots'] = [sp for sp in spots if 0 <= sp['col'] < cols and 0 <= sp['row'] < rows]
+            carried = _carry_players_in(state, current) if state['adventurePaused'] else set()
+            state['startSpots'] = [sp for sp in spots if 0 <= sp['col'] < cols and 0 <= sp['row'] < rows
+                                   and (sp['owner'], sp['kind'], sp['name']) not in carried]
 
         for creature in setup.get('creatures') or []:
             data = dict(creature.get('participant') or {})
@@ -884,6 +892,47 @@ def start_prepared_session(conn, setup):
                 board['tokens'][pid] = {'col': col, 'row': row, 'facing': (js_parse_int(pos.get('facing')) or 0) % 360, 'z': 0}
                 state['participants'][pid]['placed'] = True
         return _save_and_publish(conn, state)
+
+
+def _carry_players_in(state, adv):
+    """A battle on the adventure's own map (the user's call, 2026-12-02): every player's trainer and Pokemon standing on
+    the adventure map is in the battle from the start, on its own square, with its own id, HP, VP and statuses -- the
+    player only rolls initiative (`needsInitiative`, combat-wip.js -> set-initiative). Returns the (owner, kind, name)
+    of each, so they get no start spot to place on."""
+    board = state['board']
+    cols, rows = board['grid']['cols'], board['grid']['rows']
+    tokens = (adv.get('board') or {}).get('tokens') or {}
+    carried = set()
+    for pid, p in (adv.get('participants') or {}).items():
+        owner, token = p.get('owner') or '', tokens.get(pid)
+        if not owner or owner == DM_OWNER or not token or p.get('placed') is False:
+            continue
+        col, row = js_parse_int(token.get('col')), js_parse_int(token.get('row'))
+        if col is None or row is None or not (0 <= col < cols and 0 <= row < rows):
+            continue
+        _add_participant(state, {**copy.deepcopy(p), 'id': pid, 'initiative': None, 'status': 'participating'})
+        joined = state['participants'][pid]
+        joined['statuses'] = copy.deepcopy(p.get('statuses') or [])
+        joined['placed'] = True
+        joined['needsInitiative'] = True
+        board['tokens'][pid] = {'col': col, 'row': row, 'facing': (js_parse_int(token.get('facing')) or 0) % 360,
+                                'z': js_parse_int(token.get('z')) or 0}
+        carried.add((owner, p.get('combatantType') or '', p.get('name') or ''))
+    return carried
+
+
+def _set_initiative(state, pid, value):
+    """A carried-in player creature's initiative roll (_carry_players_in): into the turn order where it belongs."""
+    p = state['participants'].get(pid)
+    if not p:
+        raise ValueError('Unknown participant: ' + pid)
+    total = js_parse_int(value)
+    if total is None:
+        raise ValueError('Initiative must be a number')
+    p['initiative'] = total
+    p.pop('needsInitiative', None)
+    _rebuild_turn_order(state)
+    _log_event(state, 'initiative', text=f"{p['name']} rolled {total} for initiative", actorId=pid, actorName=p['name'])
 
 
 def _in_grid(cell, cols, rows):
@@ -1562,6 +1611,8 @@ def _add_participant(state, data):
         # those after everyone who has rolled, same as a DM-added enemy with
         # no initiative today.
         'initiative': data.get('initiative'),
+        # Its initiative score (the d20 is added to it) -- the roll asked for by _carry_players_in
+        'initiativeScore': data.get('initiativeScore'),
         # Shown on the external display screen alongside name/HP/VP (see
         # display.js) -- purely informational, no gameplay effect server-side.
         'level': data.get('level'),
@@ -1743,7 +1794,7 @@ def _remove_participant(state, pid):
     _rebuild_turn_order(state)
 
 
-def _leave_session(conn, owner):
+def _leave_session(conn, owner, log_file=''):
     """combat-wip.js's End Battle button: removes only the calling trainer's
     own participants instead of end-session's blunt reset-for-everyone, so
     one player leaving doesn't throw everyone else out of a fight still in
@@ -1753,6 +1804,10 @@ def _leave_session(conn, owner):
     either, and actually ends the same way end-session does."""
     state = load_state(conn)
     if not state.get('active'):
+        return {'status': 'success', 'data': state}
+    if log_file and state.get('logFile') != log_file:
+        # Pressed for a battle that has already ended -- the session is the adventure again (playtest 2026-12-02: every
+        # player's End Battle, a moment after the DM's, took their creatures off the adventure map it had put them on)
         return {'status': 'success', 'data': state}
     if owner:
         leaving = {pid for pid, p in state['participants'].items() if p.get('owner') == owner}

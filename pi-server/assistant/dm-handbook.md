@@ -186,7 +186,11 @@ adventure if it isn't running. During a battle both buttons are greyed out (the 
   The DM builds the map (same editor as Map setup) with Pokémon and NPCs, hidden or not. **Allow player placement**
   opens it to the players (they join from the map button on their trainer card). Switches on the running adventure's
   bar decide when they may place themselves and move. **⚔️ Start encounter** turns the map as it stands into a new
-  encounter put in play at once; after that battle the adventure carries on from how the battle ended. The capture
+  encounter put in play at once. The players' trainers and Pokémon standing on the adventure map are in the battle
+  straight away, on the same squares (HP and statuses kept): the players only roll initiative on their phones, and
+  until they do they sit at the end of the turn order. Anyone not on the map joins the usual way. After that battle
+  the adventure carries on from how the battle ended -- everyone where they stood. A player pressing End Battle after
+  the DM already ended it no longer takes them off the adventure map. The capture
   guide shows how hard each Pokémon is to catch.
   **More of the same Pokémon:** Creatures tool → click a wild Pokémon on the map → **⧉ Duplicate**; every square
   clicked after that gets another of that species at the same level (hidden if it is, named "B", "C"...), until

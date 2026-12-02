@@ -76,6 +76,7 @@ export const PATCH_NOTES = [
         "📐 You can resize a map that's already running now: the adventure map, or a battle's Edit map. Everything on it moves along, and it won't let a Pokémon fall off the edge.",
         "✋ Zoomed in? Drag the map with the right mouse button, or hold Space and drag. The map editors also have a ✋ button: turn it on and any drag (or one finger) moves the map.",
         "🧭 Fixed the adventure map going blank when you moved an object (it happened if Map setup was left open in the Battle module). Battle maps had the same problem the other way round.",
+        "📜 Long lists show everything now: all of the Pokédex entries, moves and items in Admin, and every Pokémon when you add them to a map. No more stopping at 250 or 300.",
         "🐛 Fixed multiple move bugs.",
       ],
     },

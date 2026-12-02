@@ -32,7 +32,6 @@ const NEW_ABILITY = '__new';
 // The Pokemon's four pictures side by side (the user's call, 2026-10-20): still, still shiny, animated, animated shiny.
 const PICTURE_SLOTS = [['still', false, 'Still', 'still'], ['still', true, 'Still shiny', 'stillShiny'],
   ['animated', false, 'Animated', 'animated'], ['animated', true, 'Animated shiny', 'animatedShiny']];
-const LIST_MAX = 250; // rows drawn in a list at once -- the search narrows it down
 
 let _root = null;
 let _tab = 'events';
@@ -168,13 +167,12 @@ async function drawItems(body) {
   const list = () => {
     const q = val('admItemSearch').trim().toLowerCase(), cat = val('admItemCat');
     const hits = _items.filter(i => (!cat || i.category === cat) && (!q || i.name.toLowerCase().includes(q)));
-    document.getElementById('admItemList').innerHTML = hits.slice(0, LIST_MAX).map(i => `
+    document.getElementById('admItemList').innerHTML = hits.map(i => `
       <button class="dm-pdx-row${_item && !_item.isNew && _item.name === i.name ? ' selected' : ''}" data-item="${escapeHtml(i.name)}">
         <span class="dm-pdx-thumb dm-adm-thumb">${i.image ? `<img src="${escapeHtml(i.image)}" alt="" loading="lazy">` : '🎒'}</span>
         <span class="dm-pdx-main"><strong>${escapeHtml(i.name)}</strong><small>${escapeHtml(i.category || '')}${i.price != null && i.price !== '' ? ` · ${escapeHtml(i.price)}${typeof i.price === 'number' ? ' ₽' : ''}` : ''}</small></span>
         <span>${i.edited ? '<span class="dm-pill todo" title="Added or changed here">✎</span>' : ''}</span>
       </button>`).join('')
-      + (hits.length > LIST_MAX ? `<div class="dm-hint" style="padding:0.4rem">…and ${hits.length - LIST_MAX} more -- search to narrow it down.</div>` : '')
       + (hits.length ? '' : '<div class="dm-hint" style="padding:0.4rem">No item matches.</div>');
   };
   list();
@@ -297,7 +295,7 @@ async function drawSpecies(body) {
     const hits = species.filter(s => !q || s.name.toLowerCase().includes(q) || String(s.dex) === q.replace('#', '')
       || String(s.type1).toLowerCase() === q || String(s.type2).toLowerCase() === q);
     const box = document.getElementById('admSpList');
-    box.innerHTML = hits.slice(0, LIST_MAX).map(s => `
+    box.innerHTML = hits.map(s => `
       <button class="dm-pdx-row${_speciesName === s.name ? ' selected' : ''}" data-sp="${escapeHtml(s.name)}">
         <span class="dm-pdx-thumb" data-img="${escapeHtml(s.image || s.picture || '')}"></span>
         <span class="dm-pdx-main"><strong>#${escapeHtml(s.dex ?? '?')} ${escapeHtml(s.name)}</strong><small>${typeBadges(s.type1, s.type2)}</small></span><span></span>

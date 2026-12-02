@@ -17,7 +17,6 @@ import { escapeHtml, toast, typeBadges } from './dm-common.js';
 import { loadMoves } from './move-picker.js';
 import { transferButtonsHtml, wireTransfer } from './admin-transfer.js';
 
-const LIST_MAX = 250; // rows drawn at once -- the search narrows it down
 const FILTER_KEY = 'dmAdminMoveFilter';
 // What a mark says changed (admin.py _REVIEWED)
 const WHY = { new: 'New move', description: 'Description', scaling: 'Higher levels text', action: 'Action', range: 'Range',
@@ -117,12 +116,11 @@ export async function drawMoves(body) {
       && (!f || (f === 'review' ? m.review : f === 'edited' ? m.edited || m.added : m.type === f.slice(5))));
     // the ones waiting for a look first
     if (!f) hits.sort((a, b) => (b.review ? 1 : 0) - (a.review ? 1 : 0));
-    document.getElementById('admMoveList').innerHTML = hits.slice(0, LIST_MAX).map(m => `
+    document.getElementById('admMoveList').innerHTML = hits.map(m => `
       <button class="dm-pdx-row dm-mv-row${_move && !_move.isNew && _move.name === m.name ? ' selected' : ''}" data-move="${escapeHtml(m.name)}">
         <span class="dm-pdx-main"><strong>${escapeHtml(m.name)}</strong><small>${typeBadges(m.type)} ${escapeHtml(m.action || '')}${m.vpCost !== '' ? ` · ${escapeHtml(m.vpCost)} VP` : ''}</small></span>
         <span class="dm-mv-marks">${m.review ? `<span class="dm-pill todo" title="Needs a look: ${escapeHtml(m.review.why.map(w => WHY[w] || w).join(', '))}">🔍</span>` : ''}${m.added ? '<span class="dm-pill ok" title="Added here">New</span>' : m.edited ? '<span class="dm-pill ok" title="Changed here">✎</span>' : ''}</span>
       </button>`).join('')
-      + (hits.length > LIST_MAX ? `<div class="dm-hint" style="padding:0.4rem">…and ${hits.length - LIST_MAX} more -- search to narrow it down.</div>` : '')
       + (hits.length ? '' : `<div class="dm-hint" style="padding:0.4rem">${f === 'review' ? 'No move is waiting for a look.' : 'No move matches.'}</div>`);
   };
   list();

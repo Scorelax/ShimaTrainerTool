@@ -35,7 +35,6 @@ import { spriteSrc } from '../utils/sprite-media.js';
 const SOURCES = { pokemon: '🐾 Pokémon', npcs: '👤 NPCs', trainers: '👥 Trainers', backgrounds: '🖼️ Backgrounds', scenes: '📅 Scenes' };
 const KIND_LABEL = { pokemon: 'Pokémon', npc: 'NPC', trainer: 'Trainer', image: 'Picture' };
 const IS_VIDEO = /\.mp4(\?|$)/i;
-const MAX_RESULTS = 150;
 const TV_WIDTH = 1920; // the preview frame is laid out at the TV's own size, then scaled down
 const MAX_UPLOAD_SIDE = 2560; // bigger pictures are scaled down before uploading (the TV is 1920 wide)
 
@@ -888,17 +887,17 @@ function drawGrid() {
     return;
   }
   const shown = list.filter(e => !q || e.search.includes(q));
-  grid.innerHTML = shown.length ? shown.slice(0, MAX_RESULTS).map(e => `
+  grid.innerHTML = shown.length ? shown.map(e => `
     <button class="dm-disp-card" data-add="${escapeHtml(e.key)}" ${e.still || e.animated ? '' : 'disabled title="No picture"'}>
       ${thumbHtml(e.animated || e.still, '', { lazyVideo: true })}
       <span class="dm-disp-card-name">${escapeHtml(e.label)}</span>
       ${e.sub ? `<small>${escapeHtml(e.sub)}</small>` : ''}
-    </button>`).join('') + (shown.length > MAX_RESULTS ? `<div class="dm-hint dm-disp-more">${shown.length - MAX_RESULTS} more -- search to narrow it down.</div>` : '')
+    </button>`).join('')
     : `<div class="dm-hint">${list.length ? 'Nothing matches that.' : { npcs: 'No NPCs in the NPC library yet.', trainers: 'No trainers yet.', pokemon: 'No species.' }[_source]}</div>`;
   playVisibleVideos(grid);
 }
 
-// The animated sprites in the workspace only play while they're scrolled into view (up to 150 of them are listed).
+// The animated sprites in the workspace only play while they're scrolled into view (the whole list is drawn).
 let _videoObserver = null;
 function playVisibleVideos(grid) {
   _videoObserver?.disconnect();

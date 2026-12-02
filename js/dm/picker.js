@@ -4,8 +4,6 @@
 import { patchPortraitMedia } from '../utils/sprite-media.js';
 import { escapeHtml, openDmModal } from './dm-common.js';
 
-const SHOWN_MAX = 300; // cards drawn at once -- the search narrows it down
-
 /**
  * openPicker({ title, items: [{ key, label, sub, image, search }], multi, hiddenOption, confirmLabel, hint, emptyText,
  *   imageFallback, compact })
@@ -67,14 +65,13 @@ export function openPicker({ title, items, multi = false, hiddenOption = false, 
         const q = search.value.trim().toLowerCase();
         const group = groupBox?.value || '';
         const hits = items.filter(it => (!group || it.group === group) && (!q || `${it.label} ${it.sub || ''} ${it.search || ''}`.toLowerCase().includes(q)));
-        grid.innerHTML = hits.slice(0, SHOWN_MAX).map(it => `
+        grid.innerHTML = hits.map(it => `
           <button type="button" class="dm-picker-card${picked.has(it.key) ? ' picked' : ''}" data-pk="${escapeHtml(it.key)}" title="${escapeHtml(it.label)}">
             ${compact ? '' : `<span class="dm-picker-img" data-img="${escapeHtml(it.image || '')}"></span>`}
             <span class="dm-picker-name">${escapeHtml(it.label)}</span>
             ${it.sub ? `<small>${it.subHtml ? it.sub : escapeHtml(it.sub)}</small>` : ''}
             ${multi ? '<span class="dm-picker-tick">✓</span>' : ''}
           </button>`).join('')
-          + (hits.length > SHOWN_MAX ? `<div class="dm-hint dm-picker-more">…and ${hits.length - SHOWN_MAX} more -- search to narrow it down.</div>` : '')
           + (hits.length ? '' : `<div class="dm-hint dm-picker-more">${items.length ? `Nothing matches that${group ? ` in ${escapeHtml(group)}` : ''}.` : escapeHtml(emptyText)}</div>`);
         grid.querySelectorAll('[data-img]').forEach(el => seen.observe(el));
       };

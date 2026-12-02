@@ -368,7 +368,7 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
             <button class="dm-btn small" id="mapClearMarks" title="Make every difficult / blocked square normal ground again">🧹 Clear terrain</button>
           </div>
 
-          ${_live ? '' : `<div class="dm-card">
+          <div class="dm-card">
             <div class="dm-card-title">Size</div>
             <div class="dm-row dm-map-sizes">
               <div class="dm-field"><label for="mapAcross">Squares across</label><input class="dm-input" id="mapAcross" type="number" min="1" max="60" value="${m.rows}"></div>
@@ -377,7 +377,7 @@ export async function renderMapEditor(root, { onDone, live = false, store = null
             <label class="dm-check"><input type="checkbox" id="mapLock" ${m.lockRatio ? 'checked' : ''}>
               <span>Keep the table TV's shape <small>Squares stay square on the TV. Untick to make any shape.</small></span></label>
             <button class="dm-btn wide" id="mapApplySize">Apply size</button>
-          </div>`}
+          </div>
 
           <div class="dm-card">
             <div class="dm-card-title">Background</div>
@@ -605,7 +605,7 @@ function wireStatic() {
     renderStage();
   });
   wireZoom(document.getElementById('mapWrap'));
-  if (!_live) {
+  {
     const across = document.getElementById('mapAcross');
     const down = document.getElementById('mapDown');
     const lock = document.getElementById('mapLock');
@@ -683,7 +683,9 @@ async function leave() {
 
 /** New size. Things keep their place as seen from the top-left corner -- growing the map adds squares at the right
  * and bottom (the board's rows run right-to-left on this screen, so everything shifts along with them). Anything
- * that no longer fits is dropped, after asking. */
+ * that no longer fits is dropped, after asking. The running map (live: the adventure's, or a battle's Edit map -- the
+ * user's call, 2026-12-02) is resized on the Pi the same way (DmAPI.resizeBoard); a creature on it is never dropped --
+ * it has to be moved first. */
 async function applySize(across, down) {
   if (!(across >= 1 && across <= 60 && down >= 1 && down <= 60)) {
     showCombatAlert('Use between 1 and 60 squares each way.', { title: 'Map size' });
@@ -697,6 +699,30 @@ async function applySize(across, down) {
   const fitsCell = (c, r) => c >= 0 && c < down && r + shift >= 0 && r + shift < across;
   const lostObjects = (m.objects || []).filter(o => !fitsObj(o)).length;
   const lostMarks = markKeys.filter(k => { const [c, r] = k.split(',').map(Number); return !fitsCell(c, r); }).length;
+  if (_live) {
+    // the whole footprint: a Large one's squares reach up and right of where it stands
+    const stuck = s.creatures.filter((c) => {
+      const n = footprintForSize(c.participant?.size);
+      const p = c.position;
+      return p && !(p.col >= 0 && p.col + n <= down && p.row - n + 1 + shift >= 0 && p.row + shift < across);
+    });
+    if (stuck.length) {
+      showCombatAlert(`${stuck.map(c => c.name).join(', ')} would be off the smaller map -- move ${stuck.length > 1 ? 'them' : 'it'} first.`, { title: 'Map size' });
+      return;
+    }
+    const lostTraps = (m.traps || []).filter(t => (t.cells || []).every((k) => { const [c, r] = k.split(',').map(Number); return !fitsCell(c, r); })).length;
+    if (lostObjects || lostMarks || lostTraps) {
+      const parts = [lostObjects && `${lostObjects} object(s)`, lostMarks && `${lostMarks} marked square(s)`, lostTraps && `${lostTraps} trap(s)`].filter(Boolean);
+      if (!await showCombatConfirm(`The smaller map loses ${parts.join(', ')}. Go ahead?`, { title: 'Map size', yesLabel: 'Resize', noLabel: 'Cancel' })) return;
+    }
+    try {
+      await flushSetup(); // (an edit still on its way goes up first, on the old size)
+      await DmAPI.resizeBoard(across, down);
+    } catch (err) {
+      showCombatAlert(err.message, { title: 'Map size' });
+    }
+    return;
+  }
   const lostCreatures = s.creatures.filter(c => c.position && !fitsCell(c.position.col, c.position.row)).length;
   if (lostObjects || lostMarks || lostCreatures) {
     const parts = [lostObjects && `${lostObjects} object(s)`, lostMarks && `${lostMarks} marked square(s)`, lostCreatures && `${lostCreatures} placed creature(s)`].filter(Boolean);

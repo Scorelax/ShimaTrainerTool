@@ -73,6 +73,7 @@ export const PATCH_NOTES = [
         "🌀 Thrash confuses once, not once per hit. Helping Hand shows its +1d6 in the log.",
         "🔔 Heal Bell and Aromatherapy only cure the bad stuff now, not concentrations or buffs.",
         "🔍 The table's battle map zooms with you: zoom in on the Map tab or in Edit map and the table zooms in on the same spot. Fit shows the whole map again. Nice for big grids.",
+        "📐 You can resize a map that's already running now: the adventure map, or a battle's Edit map. Everything on it moves along, and it won't let a Pokémon fall off the edge.",
         "🐛 Fixed multiple move bugs.",
       ],
     },

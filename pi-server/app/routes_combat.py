@@ -5013,6 +5013,68 @@ def dm_set_board_map(conn, objects, marks, traps=None):
         return _mutate(conn, apply)
 
 
+def dm_resize_board(conn, across, down):
+    """POST /api/dm/board-size: the running map made a new size from the DM console's map editor (the running adventure
+    or a battle's Edit map -- the user's ask, 2026-12-02: an adventure map can become a battle map, so it needs resizing
+    too). `across` x `down` squares as the DM sees the map shown the table's way (`across` = the board's rows, `down` = its
+    columns), 1..60 each. Works like Map setup's Apply size (map-editor.js's applySize): squares come and go at the right
+    and the bottom of that view, so everything's row moves by the change in rows (row 0 is the right edge). Objects,
+    difficult / blocked squares, traps, the DM's terrain labels and the terrain / weather zones move along; any of those
+    now off the map is dropped (the DM was asked first). A creature that would end up off it is never dropped: the resize
+    is refused, naming who to move first."""
+    try:
+        across, down = int(across), int(down)
+    except (TypeError, ValueError):
+        raise ValueError('Give the size in squares')
+    if not (1 <= across <= 60 and 1 <= down <= 60):
+        raise ValueError('Use between 1 and 60 squares each way.')
+    with _SESSION_LOCK:
+        def apply(state):
+            board = state['board']
+            grid = board.get('grid') or {}
+            shift = across - (grid.get('rows') or 0)
+
+            def moved(cell):
+                try:
+                    c, r = (int(v) for v in str(cell).split(','))
+                except ValueError:
+                    return None
+                return f'{c},{r + shift}' if 0 <= c < down and 0 <= r + shift < across else None
+
+            tokens = board.get('tokens') or {}
+            stuck = []
+            for pid, t in tokens.items():
+                p = state['participants'].get(pid) or {}
+                n = footprint_size(p.get('size'))
+                if not (t['col'] >= 0 and t['col'] + n <= down and t['row'] - n + 1 + shift >= 0 and t['row'] + shift < across):
+                    stuck.append(p.get('name') or 'a creature')
+            if stuck:
+                raise ValueError(f"{', '.join(stuck)} would be off the smaller map -- move {'them' if len(stuck) > 1 else 'it'} first.")
+            for t in tokens.values():
+                t['row'] += shift
+            board['grid'] = {'cols': down, 'rows': across}
+            board['objects'] = [{**o, 'row': o['row'] + shift} for o in board.get('objects') or []
+                                if o['col'] >= 0 and o['col'] + o.get('w', 1) <= down
+                                and o['row'] + shift >= 0 and o['row'] + shift + o.get('h', 1) <= across]
+            board['marks'] = {moved(k): v for k, v in (board.get('marks') or {}).items() if moved(k)}
+            board['cells'] = {moved(k): v for k, v in (board.get('cells') or {}).items() if moved(k)}
+            traps = []
+            for t in board.get('traps') or []:
+                cells = sorted(m for m in (moved(c) for c in t.get('cells') or []) if m)
+                if cells:
+                    traps.append({**t, 'cells': cells})
+            board['traps'] = traps
+            for key in ('terrainZones', 'weatherZones'):
+                zones = []
+                for z in state.get(key) or []:
+                    cells = sorted(m for m in (moved(c) for c in z.get('cells') or []) if m)
+                    if cells:
+                        zones.append({**z, 'cells': cells})
+                state[key] = zones
+            _log_event(state, 'placement', text=f'The DM made the map {across} x {down} squares', hidden=True)
+        return _mutate(conn, apply)
+
+
 # The DM console's Edit (the user's ask, 2026-10-16): anything about one of the DM's creatures, changed mid-battle. The
 # fields a participant record carries for its stat block, and what each is.
 _EDITABLE_TEXT = ('name', 'type1', 'type2', 'size', 'item')  # abilities / savingThrows / skills: lists (battle_lists.py)

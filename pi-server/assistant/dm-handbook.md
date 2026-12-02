@@ -97,6 +97,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
   board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
   shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.
+- **Resizing a running map:** Edit map (and the running adventure's map) has the same **Size** card as Map setup:
+  squares across / down, Apply size. Squares come and go at the right and bottom; objects, marked squares, traps,
+  terrain zones and creatures move along. It asks before dropping objects or squares that end up off the map, and it
+  won't drop a creature: it names who to move first.
 - Weather and the enemies are the DM's: the DM console owns them, not the players.
 
 ### Post battle

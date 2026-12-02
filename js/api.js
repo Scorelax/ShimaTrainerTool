@@ -1532,6 +1532,12 @@ export class DmAPI {
     return (await DmAPI._post('board-map', { objects, marks, traps }, 'Changing the map')).data;
   }
 
+  /** The running map (a battle's or the adventure's) made `across` x `down` squares, as the map editor shows it the
+   * table's way -- everything on it moves along (routes_combat.dm_resize_board). */
+  static async resizeBoard(across, down) {
+    return (await DmAPI._post('board-size', { across, down }, 'Resizing the map')).data;
+  }
+
   /** A battle-map picture from the DM's computer ({kind: 'object' | 'background', name, data: data URL}) -> {key, label,
    * url}, saved as object-<name>.png / battle-<name>.<ext> (routes_dm.py's save_battle_image). */
   static async uploadBattleImage(image) {

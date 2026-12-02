@@ -432,6 +432,19 @@ def dm_set_board_map(payload: dict):
     return JSONResponse({'status': 'success', 'data': result.get('data') if isinstance(result, dict) else None})
 
 
+@app.post('/api/dm/board-size')
+def dm_resize_board(payload: dict):
+    """The running map made a new size from the DM console's map editor (routes_combat.dm_resize_board)."""
+    conn = db.connect()
+    try:
+        result = routes_combat.dm_resize_board(conn, payload.get('across'), payload.get('down'))
+    except ValueError as e:
+        return JSONResponse({'status': 'error', 'error': str(e)})
+    finally:
+        conn.close()
+    return JSONResponse({'status': 'success', 'data': result.get('data') if isinstance(result, dict) else None})
+
+
 @app.post('/api/dm/battle-background')
 def dm_save_battle_background(payload: dict):
     """A battle-map background uploaded from the DM console's Map setup (routes_dm.save_battle_background)."""

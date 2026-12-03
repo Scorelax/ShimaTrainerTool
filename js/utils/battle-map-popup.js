@@ -131,13 +131,14 @@ let _dmOverride = false; // the DM console's Map tab: any token can be picked (s
 // A clicked-but-not-yet-confirmed destination for _selectedTokenId.
 let _stagedDestination = null;
 // The cone tool (cone-area.js): a cone from the selected token, aimed at any angle by dragging on the map, like the line.
-// Its length is one of the token's own cone moves (cycled by tapping the length), or 15ft when it knows none.
+// Its length is picked from the toolbar's list: one of the token's own cone moves, or any distance (the user's call,
+// 2026-12-03 -- it used to cycle through its cone moves only, or stay at 15ft).
 let _coneOn = false;
-let _coneChoice = 0;
+let _coneChoice = null; // { label, ft } picked from the list (null: its first cone move, else 15ft)
 // The line tool (line-area.js): a 5ft-wide strip from the selected token, aimed at any angle by dragging on the map.
-// Its length is one of the token's own line moves (cycled by tapping the length), or 30ft when it knows none.
+// Its length the same way: one of its own line moves, or any distance (null: its first line move, else 30ft).
 let _lineOn = false;
-let _lineChoice = 0;
+let _lineChoice = null;
 // The range tool (the user's call, 2026-12-02): the squares within N ft of the selected token -- of the square it's about
 // to move to, once one is picked -- tinted, to see how far a move reaches. N is one of its own moves' ranges or a plain
 // distance (the toolbar's list). Moving still works while it's on.
@@ -351,7 +352,7 @@ function _render() {
       hint.textContent = 'Confirm the move, or click a different cell.';
     } else if (_selectedTokenId && (_lineOn || _coneOn)) {
       const tool = _lineOn ? 'line' : 'cone';
-      hint.textContent = `Drag on the map to aim the ${tool} (any angle) · tap the length to switch ${tool} move · turn ${_lineOn ? 'Line' : 'Cone'} off to move again.`;
+      hint.textContent = `Drag on the map to aim the ${tool} (any angle) · pick its length in the list (one of its ${tool} moves, or any distance) · turn ${_lineOn ? 'Line' : 'Cone'} off to move again.`;
     } else if (_selectedTokenId) {
       hint.textContent = 'Click a cell to move there · ⟲ ⟳ (or Q / E) to turn · Cone / Line to aim one and see who it would catch.';
     } else if (_adventure()) {
@@ -691,12 +692,28 @@ function _lineOptions(p) {
     const ft = lineFtFromRange(rows.find(r => r.name === name)?.range);
     return ft ? { label: name, ft } : null;
   }).filter(Boolean);
-  return opts.length ? opts : [{ label: '', ft: 30 }];
+  return _withDistances(opts, 30);
+}
+
+/** A cone's / line's length list: the token's own moves of that shape first, then every plain distance (RANGE_STEPS).
+ * With none of its own, `fallback` comes first -- the length it starts at. -> [{ label, ft }] (label '' = a plain one) */
+function _withDistances(own, fallback) {
+  const plain = [...new Set([...(own.length ? [] : [fallback]), ...RANGE_STEPS])].map(ft => ({ label: '', ft }));
+  return [...own, ...plain];
+}
+
+/** The picked one of `opts` (same move and length), or the first. */
+function _picked(opts, choice) {
+  return (choice && opts.find(o => o.label === choice.label && o.ft === choice.ft)) || opts[0];
+}
+
+/** The length list as a toolbar <select> -- the moves as "Hyper Beam · 80ft", then the plain distances. */
+function _lengthSelectHtml(attr, opts, current, title) {
+  return `<select ${attr} title="${title}">${opts.map((o, i) => `<option value="${i}" ${o.label === current.label && o.ft === current.ft ? 'selected' : ''}>${o.label ? `${o.label} · ` : ''}${o.ft}ft</option>`).join('')}</select>`;
 }
 
 function _lineOption(p) {
-  const opts = _lineOptions(p);
-  return opts[_lineChoice % opts.length];
+  return _picked(_lineOptions(p), _lineChoice);
 }
 
 /** The selected token's cone moves as { label, ft } ("Self (15ft. cone)", "40ft. cone"), or a plain 15ft cone. */
@@ -707,7 +724,7 @@ function _coneOptions(p) {
     const m = /(\d+)\s*ft\.?\s*cone/i.exec(String(rows.find(r => r.name === name)?.range || ''));
     return m ? { label: name, ft: Number(m[1]) } : null;
   }).filter(Boolean);
-  return opts.length ? opts : [{ label: '', ft: 15 }];
+  return _withDistances(opts, 15);
 }
 
 /** The range tool's list: the selected token's moves with a distance ("Smog · 30ft", sorted by distance), then the
@@ -733,8 +750,7 @@ function _inRange(sel, col, row) {
 }
 
 function _coneOption(p) {
-  const opts = _coneOptions(p);
-  return opts[_coneChoice % opts.length];
+  return _picked(_coneOptions(p), _coneChoice);
 }
 
 /** Draws the cone from the selected token -- its outline, the squares it hits (shaded) or only edges (dashed) -- and
@@ -859,8 +875,8 @@ function _renderToolbar() {
     <button type="button" data-act="line" class="${_lineOn ? 'on' : ''}" title="Show a 5ft-wide line you can aim at any angle">━ Line</button>
     <button type="button" data-act="range" class="${_rangeOn ? 'on' : ''}" title="Mark the squares within a range -- from where it stands, or from the square you picked to move to">◎ Range</button>
     ${_rangeOn ? `<select data-range title="How far -- one of its moves, or a distance">${_rangeOptions(sel.p).map(o => `<option value="${o.ft}" ${o.ft === _rangeFt ? 'selected' : ''}>${o.label}</option>`).join('')}</select>` : ''}
-    ${_lineOn ? (() => { const o = _lineOption(sel.p); return `<button type="button" data-act="line-len" title="Switch line move">${o.ft}ft${o.label ? ` · ${o.label}` : ''}</button>`; })() : ''}
-    ${_coneOn ? (() => { const o = _coneOption(sel.p); return `<button type="button" data-act="cone-len" title="Switch cone move">${o.ft}ft${o.label ? ` · ${o.label}` : ''}</button>`; })() : ''}
+    ${_lineOn ? _lengthSelectHtml('data-line-len', _lineOptions(sel.p), _lineOption(sel.p), 'How long -- one of its line moves, or a distance') : ''}
+    ${_coneOn ? _lengthSelectHtml('data-cone-len', _coneOptions(sel.p), _coneOption(sel.p), 'How long -- one of its cone moves, or a distance') : ''}
     <button type="button" data-act="close" title="Deselect (Esc)">✕</button>`;
   bar.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -878,10 +894,10 @@ function _renderToolbar() {
       _render();
     }
     else if (act === 'range') { _rangeOn = !_rangeOn; _render(); }
-    else if (act === 'line-len') { _lineChoice++; _render(); }
-    else if (act === 'cone-len') { _coneChoice++; _render(); }
     else if (act === 'close') { _selectedTokenId = null; _stagedDestination = null; _stagedAlt = null; _render(); }
   });
   bar.querySelector('[data-range]')?.addEventListener('change', (e) => { _rangeFt = Number(e.target.value) || 30; _render(); });
+  bar.querySelector('[data-line-len]')?.addEventListener('change', (e) => { _lineChoice = _lineOptions(sel.p)[Number(e.target.value)] || null; _render(); });
+  bar.querySelector('[data-cone-len]')?.addEventListener('change', (e) => { _coneChoice = _coneOptions(sel.p)[Number(e.target.value)] || null; _render(); });
   slot.appendChild(bar);
 }

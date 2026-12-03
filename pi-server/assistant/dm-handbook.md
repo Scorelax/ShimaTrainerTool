@@ -118,6 +118,8 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **◎ Range** (the toolbar of a picked token, beside Cone / Line, players' phones too): tints every square within a
   distance of the token -- from the square picked to move to, once one is picked. The list beside it has the token's
   own moves ("Smog · 30ft") and plain distances. Moving still works while it's on.
+- **◔ Cone / ━ Line** on the same toolbar: drag on the map to aim. The list beside them sets the length -- the token's
+  own cone / line moves ("Hyper Beam · 80ft") or any distance from 5ft to 120ft -- and whoever it would catch is ringed.
 - Moves dropped "at a point within range" (Smog, Poison Gas, Spikes, Fortune Ring, Magma Storm, Hail, Sandstorm...):
   the area picker lights the squares the centre may go on and refuses the rest; tiles painted by hand reach range +
   radius at most, and there's no "All map" for them.

@@ -4135,6 +4135,8 @@ function _saveRollNote(outcome) {
 /** The ability of the first save-based effect on `moveName` ("WIS", ...), so the
  * save popup can add the target's modifier for it. null when the move has none. */
 function _saveAbilityFor(moveName) {
+  // Spike Protein: the damage hangs on a DEX save, its infection on a CON one (_offerMoveEffects asks that one after)
+  if (moveFlagsFor(moveName).saveAbility) return moveFlagsFor(moveName).saveAbility;
   const fromData = moveEffectsFor(moveName).find(e => e.when?.type === 'save_fail')?.when.ability;
   if (fromData) return fromData;
   // 65 save moves have no effects recorded (Fiery Dance, Surf...): their text names the save -- "must make a DEX save",
@@ -4827,8 +4829,15 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const dc = computedData?.moveDC ?? 0;
   const mine = effects.filter(e => (e.target === 'self' ? includeSelf : !!target));
 
+  // An effect that hangs on a save of another ability than the one made (Spike Protein's CON infection after its DEX
+  // save for the damage -- ctx.save.ability, set by the area saves): that save is asked of its own (ctx.otherSaves).
+  const saveFor = (effect, c) => {
+    const ab = effect.when?.type === 'save_fail' ? effect.when.ability : null;
+    if (!ab || !c.save?.ability || ab === c.save.ability) return c.save;
+    return c.otherSaves?.[ab] || null;
+  };
   const verdictsFor = (c) => mine.map(effect => {
-    let verdict = evaluateEffect(effect, c);
+    let verdict = evaluateEffect(effect, { ...c, save: saveFor(effect, c) });
     // A self-inflicted effect that rides on a save (the user's own DC 20 CON save
     // after Devastating Tremors) isn't rolled anywhere in this flow -- a human's call.
     if (effect.target === 'self' && verdict === 'needs_save') verdict = 'manual';
@@ -4836,13 +4845,16 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   });
 
   let verdicts = verdictsFor(ctx);
-  const waiting = target && !ctx.save ? verdicts.find(v => v.verdict === 'needs_save') : null;
+  const waiting = target ? verdicts.find(v => v.verdict === 'needs_save') : null;
   if (waiting) {
     const outcome = await confirmSecondarySave(target, target.name, {
       dc, ability: waiting.effect.when.ability || null, title: 'Saving Throw', moveUser: attacker,
     });
     // Closing without declaring counts as no save result: nothing that hinges on one is offered.
-    ctx = { ...ctx, save: outcome ? { passed: outcome.passed, failBy: outcome.failBy ?? null } : { passed: true, failBy: null } };
+    const made = outcome ? { passed: outcome.passed, failBy: outcome.failBy ?? null } : { passed: true, failBy: null };
+    ctx = ctx.save
+      ? { ...ctx, otherSaves: { ...(ctx.otherSaves || {}), [waiting.effect.when.ability]: made } }
+      : { ...ctx, save: made };
     if (outcome) {
       const attackerName = attacker?.name || '?';
       CombatAPI.logEvent({
@@ -6637,7 +6649,7 @@ async function _handleMultiHitAoe(args) {
 
 /** A save move whose text gives "half as much on a success" (Hydro Pump, Earthquake, Self-Destruct...): a passed save
  * still takes half the rolled damage. */
-const HALF_ON_SAVE_RE = /\bhalf (?:as much|(?:the )?damage)\b[^.]*?\b(?:on ?(?:a |the )?(?:succ|save|pass)|without)|\bsuccess(?:ful+(?:ly)?)?(?: save)?,? (?:they|it|the target|creatures)? ?(?:take|takes) half\b|\bhalf (?:damage )?on (?:a )?success/i;
+const HALF_ON_SAVE_RE = /\bhalf of (?:that|it) on (?:a |the )?(?:succ|save|pass)|\bhalf (?:as much|(?:the )?damage)\b[^.]*?\b(?:on ?(?:a |the )?(?:succ|save|pass)|without)|\bsuccess(?:ful+(?:ly)?)?(?: save)?,? (?:they|it|the target|creatures)? ?(?:take|takes) half\b|\bhalf (?:damage )?on (?:a )?success/i;
 function _halvesOnSave(moveName) {
   return HALF_ON_SAVE_RE.test(String((findMoveRow(moveName) || {}).description || ''));
 }
@@ -6677,7 +6689,8 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
     ? `partly behind cover from ${attackerName}'s ${moveName} (${coverEdge[id]})` : `on the edge of ${attackerName}'s ${moveName}`;
   const edgeNote = (id) => coverEdge[id]
     ? `${coverEdge[id]} from ${attackerName}'s ${moveName}` : `On the edge of ${attackerName}'s ${moveName}`;
-  const halvesOnSave = _halvesOnSave(moveName);
+  // Purgatory: a passed save still loses all of it (only the stat wipe is saved against) -- the move's damageOnSave flag
+  const halvesOnSave = moveFlagsFor(moveName).damageOnSave === 'full' ? 'full' : _halvesOnSave(moveName);
 
   // Reactions (the user's call, 2026-11-13 -- as with a single attack): a save move opens one window for every creature
   // in the area, held open while the saves come in and the damage is rolled (_openAreaReactions / _resolveAreaSaves). A
@@ -6706,6 +6719,7 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
   // `else` branch, which defers to _resolveOneHit) has a fractionOfDamage
   // self-heal, so that path's damage isn't summed here.
   let totalDamageDealt = 0;
+  let areaRoll = null; // the damage dice rolled once for the whole area (Harmony Breath's allies heal off it)
 
   // A save move: every creature's save at once, each dealt with as it comes in (_resolveAreaSaves)
   if (isSaveTriggered) {
@@ -6716,6 +6730,7 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
     });
     if (res.cancelled) return false; // a reaction made it fail -- nothing more of it
     totalDamageDealt = res.total;
+    areaRoll = res.rolled ?? null;
   }
   let carriedMultiplier = 1; // Wide Guard, used on one creature's attack: the rest of the move is halved too
   for (const targetId of (isSaveTriggered ? [] : targetIds)) {
@@ -6767,8 +6782,9 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
     if (allyIds && allyIds.length) {
       for (const allyId of allyIds) {
         await _offerMoveEffects({
+          // "half the amount rolled + MOVE": the one roll, not every enemy's damage added up (the AoE audit, 2026-12-03)
           attackerId: combatantId, targetId: allyId, moveName, computedData,
-          ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: null, damageDealt: totalDamageDealt },
+          ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: null, damageDealt: areaRoll ?? 0 },
           includeSelf: false,
         });
       }
@@ -6902,10 +6918,13 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     }
     // Its share: all of it on a failure; half on the edge of a line or cone, or on a pass against a "half as much on a
     // success" move (unless Magic Guard...); none on any other pass.
-    const share = !hasDamage ? 0 : e.edge ? 0.5 : !passed ? 1 : (halvesOnSave && !noDamageOnPassedSave(target)) ? 0.5 : 0;
+    const share = !hasDamage ? 0 : e.edge ? 0.5 : !passed ? 1 : halvesOnSave === 'full' ? 1
+      : (halvesOnSave && !noDamageOnPassedSave(target)) ? 0.5 : 0;
     let dealt = null;
     if (share > 0 && damageRoll === null) {
-      damageRoll = await promptAreaDamageRoll({ moveName, damageModifier, damageDice: computedData.damageDice, abilityDice: computedData.abilityDice });
+      // A flat amount ("20 flat damage" -- Sonic Boom) is nothing to roll
+      damageRoll = /^\d+$/.test(String(computedData.damageDice || '')) ? Number(computedData.damageDice)
+        : await promptAreaDamageRoll({ moveName, damageModifier, damageDice: computedData.damageDice, abilityDice: computedData.abilityDice });
       if (damageRoll === null) { // closed without a roll: this one's left out (asked again for the next)
         e.state = 'skipped';
         e.note = `${passed ? 'passed' : 'failed'}${rollNote} -- no damage roll entered, nothing applied`;
@@ -6925,7 +6944,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
         const dmgResult = await _applyPrimaryDamage(combatantId, e.id, finalDamage, moveType, speciesName, moveName, false,
           vpHalf ? 'vp' : null);
         if (Number.isFinite(dmgResult?.damageApplied)) { dealt = dmgResult.damageApplied; total += dealt; }
-        if (passed) log(e, `${target.name} succeeded the saving throw against ${attackerName}'s ${moveName}${rollNote}, but still takes reduced damage`);
+        if (passed) log(e, `${target.name} succeeded the saving throw against ${attackerName}'s ${moveName}${rollNote}, but still takes ${share < 1 ? 'reduced ' : ''}damage`);
       } catch (err) {
         showCombatAlert(err.message, { title: 'Error' });
       }
@@ -6939,7 +6958,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     // This creature's own (non-self) effects -- the move's self effects come once, after everyone (_runMultiHitAoe)
     await _offerMoveEffects({
       attackerId: combatantId, targetId: e.id, moveName, computedData,
-      ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed, failBy: outcome.failBy ?? null } },
+      ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed, failBy: outcome.failBy ?? null, ability } },
       includeSelf: false,
     });
     e.state = 'done';
@@ -6986,7 +7005,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     CombatAPI.logEvent({ type: 'note', actorId: combatantId, actorName: attackerName,
       text: `${attackerName}'s ${moveName} was cancelled after a reaction${total ? ` (${total} damage had already landed)` : ''}` }).catch(() => {});
   }
-  return { total, cancelled };
+  return { total, cancelled, rolled: damageRoll };
 }
 
 /** An area save move's reactions (the user's call, 2026-11-13 -- as with a single attack): one window for every creature
@@ -7477,14 +7496,20 @@ function _aoeAreaFor(moveName) {
   // No shape in the range ("30ft.", "Melee"): the description may give one -- Smokescreen's wall from a point, Blizzard's
   // 20 foot radius centered on a point, Dark Void's "all creatures within 30 feet of you" (areaFromDescription).
   // Only for a move tagged as an area move -- "choose one creature within 60 feet" (Temporal Shift) isn't a 60ft circle.
-  if (!/radius|circle|cylinder/i.test(range)) {
+  // ("Self (100ft. sphere)" -- Supernova, "Self (30ft. wide)" -- Tailwind's "30 foot circle, centered on you": circles too)
+  if (!/radius|circle|cylinder|sphere|\bwide\b/i.test(range)) {
     return moveCategoriesFor(moveName).includes('multi_hit_aoe') ? areaFromDescription(range, String(row.description || '')) : null;
   }
-  const radiusFt = radiusFtFromRange(range);
+  // (the size next to its shape -- "60ft. (20ft. sphere)" is 20ft -- else the range's first distance)
+  const shaped = /(\d+)\s*(?:ft|feet|foot)\.?\s*(?:sphere|wide)/i.exec(range);
+  const radiusFt = shaped && !/radius|circle/i.test(range) ? Number(shaped[1]) : radiusFtFromRange(range);
   if (!radiusFt) return null;
   const high = /(\d+)\s*(?:ft|feet|foot)\.?\s*high/i.exec(String(row.description || ''));
-  // "50ft., 10ft. radius": the centre has to be dropped within 50ft of the caster.
-  return { radiusFt, heightFt: high ? Number(high[1]) : null, centeredOnCaster: /\bself\b/i.test(range), maxCenterFt: areaPlacementFt(range) };
+  // "50ft., 10ft. radius": the centre has to be dropped within 50ft of the caster. A radius with no distance to drop it
+  // at ("20ft. radius" -- Bug Buzz's "all creatures within 20 feet of you", "Melee (5ft. radius)" -- Brutal Swing,
+  // Earthquake, Boomburst...) is around the caster; it used to be droppable anywhere on the map (the AoE audit, 2026-12-03).
+  const maxCenterFt = areaPlacementFt(range);
+  return { radiusFt, heightFt: high ? Number(high[1]) : null, centeredOnCaster: /\bself\b/i.test(range) || maxCenterFt == null, maxCenterFt };
 }
 
 const _hazardsPrompted = new Set();

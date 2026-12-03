@@ -4763,6 +4763,13 @@ def _list_move_categories():
                 marks[k] = True
         if m.get('targetRequiresStatus'):
             marks['targetRequiresStatus'] = m['targetRequiresStatus']  # Dream Eater & co: only a sleeping target
+        # The AoE audit (2026-12-03, migrate_effects_v104.py): the save the move's damage hangs on when an effect names
+        # another (Spike Protein: DEX for the damage, CON for the infection), a passed save that still takes all of it
+        # (Purgatory), and a save DC set by the move's text instead of the user's Move DC (Release Spores' DC 10).
+        # noDamageBonus: Sonic Boom's "20 flat damage" -- no MOVE, STAB or anything else added to it.
+        for k in ('saveAbility', 'damageOnSave', 'fixedDC', 'noDamageBonus'):
+            if m.get(k):
+                marks[k] = m[k]
         if marks:
             flags[m['name']] = marks
     # Ability effects for the client's half of the engine (js/utils/ability-mods.js): name -> effects, unknown-tagged ones left out.

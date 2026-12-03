@@ -1656,7 +1656,8 @@
       "reaction": false,
       "categories": [
         "damage",
-        "potential_status_condition_blink"
+        "potential_status_condition_blink",
+        "multi_hit_aoe"
       ],
       "effects": [
         {
@@ -2369,7 +2370,8 @@
       "categories": [
         "damage",
         "recharge_locked",
-        "multi_hit_aoe"
+        "multi_hit_aoe",
+        "trigger_saving_throw"
       ],
       "description": "You unleash a roar that has the power to distort time. All creatures within range must make a WIS save against your Move DC, taking 10d12 + MOVE cosmic damage on a failure, or half as much on a success. For any creature that failed the save by 5 or more, you may immediately take another action against them. Roar of Time may not be used as one of the additional actions. This move may be used once per long rest.",
       "moveStat": "STR/WIS",
@@ -2394,7 +2396,8 @@
         "stat_buff_self",
         "recharge_locked",
         "potential_status_condition_blink",
-        "multi_hit_aoe"
+        "multi_hit_aoe",
+        "trigger_saving_throw"
       ],
       "effects": [
         {
@@ -2796,7 +2799,8 @@
         "recharge_locked",
         "potential_status_condition_prone",
         "multi_type_damage",
-        "multi_hit_aoe"
+        "multi_hit_aoe",
+        "trigger_saving_throw"
       ],
       "effects": [
         {
@@ -3161,7 +3165,8 @@
       "reaction": false,
       "categories": [
         "potential_status_condition_asleep",
-        "multi_hit_aoe"
+        "multi_hit_aoe",
+        "trigger_saving_throw"
       ],
       "effects": [
         {
@@ -4064,7 +4069,8 @@
         }
       ],
       "soundBased": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "1d10"
     },
     {
       "name": "Snatch",
@@ -5227,7 +5233,8 @@
       "moveStat": "DEX",
       "vpCost": "15",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d8"
     },
     {
       "name": "Eerie Impulse",
@@ -5476,7 +5483,8 @@
           "note": "Same AoE-drain-back shape as Parabolic Charge/Tera Drain, just VP instead of HP."
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d8"
     },
     {
       "name": "Ether Bolt",
@@ -5749,7 +5757,8 @@
         "positioning",
         "trigger_saving_throw",
         "situational_use",
-        "potential_status_condition_forced_movement"
+        "potential_status_condition_forced_movement",
+        "multi_hit_aoe"
       ],
       "description": "The user emits a pulse of magnetic energy. Each creature that is steel type, wearing metal armor or holding a metal weapon within 30 feet must succeed on a Strength saving throw or either be pulled 15 feet toward the user, or pushed 15 feet away.",
       "moveStat": "STR",
@@ -5806,7 +5815,8 @@
       "moveStat": "DEX",
       "vpCost": "1",
       "scaling": "The damage dice for this move changes to 1d8 at level 5, 1d10 at level 10, and 2d6 at level 17.",
-      "attackRoll": true
+      "attackRoll": true,
+      "baseDamageDice": "1d6"
     },
     {
       "name": "Parabolic Charge",
@@ -5873,7 +5883,8 @@
       "moveStat": "DEX",
       "vpCost": "7",
       "scaling": "The damage dice roll for this move changes to 1d6 at level 5, 1d8 at level 10, and 1d10 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "1d4"
     },
     {
       "name": "Spark",
@@ -11880,7 +11891,9 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "damageOnSave": "full",
+      "baseDamageDice": "4d12"
     },
     {
       "name": "Sacred Fire",
@@ -13988,7 +14001,8 @@
       ],
       "reactionTrigger": "damaged",
       "reactionRange": 50,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "3d10"
     },
     {
       "name": "Hex",
@@ -14624,7 +14638,8 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "3d10"
     },
     {
       "name": "Spectral Chains",
@@ -16217,7 +16232,8 @@
       "moveStat": "None",
       "vpCost": "5",
       "scaling": "",
-      "attackRoll": false
+      "attackRoll": false,
+      "fixedDC": 10
     },
     {
       "name": "Seed Bomb",
@@ -20722,7 +20738,8 @@
       "vpCost": "6",
       "scaling": "3d6 at level 5, 4d6 at level 10, 5d6 at level 17",
       "soundBased": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d6"
     },
     {
       "name": "Egg Bomb",
@@ -22218,7 +22235,8 @@
       "vpCost": "10",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
       "soundBased": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d8"
     },
     {
       "name": "Imperial Guard",
@@ -23730,7 +23748,8 @@
       "vpCost": "2",
       "scaling": "The damage dice roll for this move changes to 2d10 at level 5, 3d10 at level 10, and 4d10 at level 17.",
       "soundBased": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "1d10"
     },
     {
       "name": "Safeguard",
@@ -24073,7 +24092,8 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "4d12"
     },
     {
       "name": "Sharpen",
@@ -24567,7 +24587,8 @@
           "message": "Snore can only be used while you are asleep"
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "1d8"
     },
     {
       "name": "Soft-Boiled",
@@ -24670,7 +24691,9 @@
       "vpCost": "20",
       "scaling": "",
       "soundBased": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "20",
+      "noDamageBonus": true
     },
     {
       "name": "Spike Cannon",
@@ -26328,7 +26351,8 @@
       "moveStat": "CON",
       "vpCost": "7",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d8"
     },
     {
       "name": "Clear Smog",
@@ -26486,7 +26510,8 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "3d10"
     },
     {
       "name": "Cross Poison",
@@ -27242,7 +27267,6 @@
       "reaction": false,
       "categories": [
         "damage",
-        "damage_vp",
         "trigger_saving_throw",
         "multi_hit_aoe",
         "potential_status_condition_infected"
@@ -27284,7 +27308,8 @@
       "moveStat": "STR/DEX",
       "vpCost": "50",
       "scaling": "The damage dice for this move changes to 12d12 at level 5, 15d12 at level 10, and 20d12 at level 17.\n\nThe status condition VP damage for this move changes to 6d12 at level 5, 8d12 at level 10, and 10d12 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "saveAbility": "DEX"
     },
     {
       "name": "Toxic",
@@ -27549,7 +27574,8 @@
       "moveStat": "STR/CON",
       "vpCost": "7",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "baseDamageDice": "2d8"
     },
     {
       "name": "Venoshock",

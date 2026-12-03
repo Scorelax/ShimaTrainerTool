@@ -63,7 +63,7 @@ export function areaFromDescription(rangeText, description) {
   // "Each creature within 30 feet", "All creatures within 30 feet of you" -- not "within 10ft of the target" / "you pass within".
   const nearYou = /(?:creatures?|enemies)\b[^.]*?\bwithin (\d+)\s*(?:feet|foot|ft)\.?(?:\s+of you)?(?!\s+of\b)/i.exec(d);
   if (nearYou && !/\bpass within\b/i.test(d)) return { radiusFt: Number(nearYou[1]), centeredOnCaster: true, heightFt: null };
-  if (rangeFt && /(?:all|each)\s+(?:creatures?|enemies)\s+(?:in|within)\s+(?:range|must)\b/i.test(d)) {
+  if (rangeFt && /(?:all|each|any)\s+(?:creatures?|enemies|opponents?)\s+(?:in|within)\s+(?:range|must)\b/i.test(d)) { // (Disarming Voice: "any opponent in range")
     return { radiusFt: rangeFt, centeredOnCaster: true, heightFt: null };
   }
   return null;

@@ -121,6 +121,11 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - Moves dropped "at a point within range" (Smog, Poison Gas, Spikes, Fortune Ring, Magma Storm, Hail, Sandstorm...):
   the area picker lights the squares the centre may go on and refuses the rest; tiles painted by hand reach range +
   radius at most, and there's no "All map" for them.
+- Area moves whose range is just a size ("20ft. radius" -- Bug Buzz, Earthquake, Boomburst, Bulldoze, Diamond Storm...)
+  are around the user, pre-filled on its square; only a range with a distance first ("50ft., 10ft. radius") is dropped
+  at a point. Purgatory takes its full VP even on a passed save; Spike Protein asks a DEX save for the damage, then a
+  CON save for the infection; Release Spores' save is DC 10; Sonic Boom is a flat 20 with nothing added. Cyclone Charge
+  and Magnitude roll their damage table by hand (no damage step in the app).
 - **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
   board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
   shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.

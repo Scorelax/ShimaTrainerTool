@@ -24,6 +24,7 @@ export const PATCH_NOTES = [
         "🧭 When a battle starts on the adventure map, you and your Pokémon are already in it, right where you stood. Just roll initiative and go.",
         "🗺️ When the battle ends, you stay where you were on the adventure map. Pressing End Battle after the DM already ended it doesn't kick you off the map anymore.",
         "⏳ Attacking as a reaction doesn't get stuck waiting anymore.",
+        "🐛 Fixed multiple move bugs.",
       ],
     },
     dm: {
@@ -44,6 +45,7 @@ export const PATCH_NOTES = [
         "🧭 Start encounter on the adventure map: the players' trainers and Pokémon go straight into the battle on their squares, they only roll initiative. When it ends, everyone stays where they were on the adventure map.",
         "⏳ Fixed attacks made as a reaction getting stuck (Karl's Flame Burst never closed its reaction window, and Signe paid for Close Combat twice).",
         "⧉ Adventure: click a wild Pokémon with Creatures, hit Duplicate, then click squares to drop more of the same one. Done or Esc when you've got enough.",
+        "🐛 Fixed multiple move bugs.",
       ],
     },
   },

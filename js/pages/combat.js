@@ -3392,6 +3392,10 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     }
     if (_abilityMods.dcBonus && computedData.moveDC != null) computedData.moveDC += _abilityMods.dcBonus;
   }
+  // A save DC the move's own text sets ("a DC 10 Constitution saving throw" -- Release Spores), not the user's Move DC
+  if (moveFlagsFor(moveName).fixedDC) computedData.moveDC = Number(moveFlagsFor(moveName).fixedDC);
+  // "20 flat damage" (Sonic Boom): nothing added to it -- no MOVE, no STAB
+  if (moveFlagsFor(moveName).noDamageBonus) { computedData.damageBonus = 0; computedData.damageBreakdown = ''; }
 
   // noCastDamage moves: the dice in their text aren't a damage roll made when the move is cast -- they belong to what it does LATER
   // (Spikes/Uproar's zone hazard, Mirror Coat's reduction and return hit, Etheric Discharge's VP multiplier) -- so casting must not open

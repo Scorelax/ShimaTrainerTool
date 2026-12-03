@@ -24519,7 +24519,7 @@
       "name": "Smokescreen",
       "type": "Normal",
       "action": "1 action",
-      "range": "30ft.",
+      "range": "Self (60ft. line)",
       "duration": {
         "raw": "1 minute, concentration",
         "rounds": 10,

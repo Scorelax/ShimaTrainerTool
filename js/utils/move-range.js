@@ -40,7 +40,8 @@ export function pointPlacementFt(rangeText) {
 /**
  * The area of a move whose range text has no shape ("30ft.", "Melee") but whose description does -- null when it has
  * none (it picks its targets: Fire Blast's "up to two creatures"). Returns one of
- *   {wallFt, maxStartFt}                      a wall of smoke from a point within range (Smokescreen)
+ *   {lineFt, wall: true}                      a wall of smoke (Smokescreen): aimed from the user like a line move (the
+ *                                             user's rule, 2026-12-03), and its squares stay on the map as a zone
  *   {radiusFt, centeredOnCaster: false, maxCenterFt, heightFt}   a blast dropped within range (Blizzard, Toxic...)
  *   {radiusFt, centeredOnCaster: true}        everyone within N ft of the user (Dark Void, Echoing Screech...)
  */
@@ -52,7 +53,7 @@ export function areaFromDescription(rangeText, description) {
   const high = /(\d+)\s*(?:ft|feet|foot)\.?\s*high/i.exec(d);
   const heightFt = high ? Number(high[1]) : null;
   const wall = /\bline\b[^.]*?(\d+)\s*(?:feet|foot|ft)\.?\s*long[^.]*?\bfrom a point\b/i.exec(d);
-  if (wall) return { wallFt: Number(wall[1]), maxStartFt: rangeFt };
+  if (wall) return { lineFt: Number(wall[1]), wall: true };
   const radius = /(\d+)\s*[- ]?(?:foot|feet|ft)\.?[\s-]*radius/i.exec(d);
   if (radius && /\bpoint\b|\bcentered\b|within range/i.test(d)) {
     return { radiusFt: Number(radius[1]), centeredOnCaster: false, maxCenterFt: rangeFt, heightFt };

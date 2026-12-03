@@ -6735,7 +6735,7 @@ function _halvesOnSave(moveName) {
   return HALF_ON_SAVE_RE.test(String((findMoveRow(moveName) || {}).description || ''));
 }
 
-/** The wall pickWallArea placed, as a zone on the map (routes_combat.py's set-terrain with cells): it lasts the move's
+/** Smokescreen's wall (a line from the caster -- multi-target-picker.js), as a zone on the map (routes_combat.py's set-terrain with cells): it lasts the move's
  * duration ("1 minute" -> 10 rounds) and, for a concentration move, ends with that concentration. */
 async function _placeWallZone(casterId, moveName, wall) {
   if (!wall?.cells?.length) return;
@@ -7605,7 +7605,8 @@ function _aoeAreaFor(moveName) {
   const range = String(row.range || '');
   // A line move ("Self (80ft. line)") is aimed as a 5ft-wide strip instead (line-area-picker.js).
   const lineFt = lineFtFromRange(range);
-  if (lineFt) return { lineFt };
+  // (Smokescreen's "line of smoke ... 60 feet long": a line from the user whose squares stay on the map as a zone -- `wall`)
+  if (lineFt) return { lineFt, ...(areaFromDescription(range, String(row.description || ''))?.wall ? { wall: true } : {}) };
   // A cone move ("Self (15ft. cone)", "40ft. cone") is aimed from the caster in one of the 8 grid directions.
   const coneFt = coneFtFromRange(range);
   if (coneFt) return { coneFt };

@@ -78,7 +78,7 @@ export function lineGeometry(casterPos, casterSize, angleDeg, lengthFt, pitchDeg
   });
   const outLen = Number.isFinite(out) ? out : 0;
   if (start?.point) {
-    // A wall conjured at a point (Smokescreen -- line-area-picker.js's pickWallArea): it runs from the back edge of that
+    // A wall conjured at a point (Smokescreen -- no longer used: Smokescreen is a line from the caster since 2026-12-03): it runs from the back edge of that
     // square, the square itself included, `lengthFt` in all.
     const from = { x: o.x - d.x * outLen, y: o.y - d.y * outLen, z: o.z - d.z * outLen };
     const wallLen = (lengthFt / 5) * stretch;

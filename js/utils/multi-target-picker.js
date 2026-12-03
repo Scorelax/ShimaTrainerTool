@@ -12,7 +12,7 @@ import { spriteMediaHtml } from './sprite-media.js';
 import { visibleToViewer } from './combat-visibility.js';
 import { filterTargetable, markOutOfRange } from './targetability.js';
 import { pickTerrainArea } from './terrain-area-picker.js';
-import { pickLineArea, pickConeArea, pickWallArea } from './line-area-picker.js';
+import { pickLineArea, pickConeArea } from './line-area-picker.js';
 import { footprintCells, footprintForSize } from './battle-map-grid.js';
 import { coverBetween, coverFromCell, coverText } from './cover.js';
 import { pickTargetOnMap, canPickOnMap, mapPickOptions } from './map-target-picker.js';
@@ -54,7 +54,7 @@ let _resolve = null;
 let _selected = new Set();
 let _edge = new Set(); // a line's or cone's targets only on the edge of it (line-area.js): they save for nothing / half on a fail
 let _coverEdge = new Map(); // the edge targets that are there because of partial cover: id -> "Partial cover (Rock)"
-let _wall = null; // a wall placed on the map (pickWallArea): {cells, origin, angle} -- it goes on the map as a zone
+let _wall = null; // a wall of smoke (Smokescreen -- a line from the caster): {cells, angle} -- it goes on the map as a zone
 let _center = null; // where a blast was dropped on the map ({col, row}; null: around the caster or painted by hand)
 
 function _ensureDom() {
@@ -176,23 +176,6 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       grid.querySelectorAll('[data-target-id]').forEach(card => toggle(card, ids.includes(card.dataset.targetId)));
       return;
     }
-    if (area.wallFt) {
-      // A wall from a point (Smokescreen): placed on the map, then whoever it covers is ticked. Nobody in it -- it still
-      // goes on the map, so the move is done right away.
-      const wall = await pickWallArea({ session, casterId, title: moveName || 'Wall', lengthFt: area.wallFt, rangeFt: area.maxStartFt ?? null, targetableIds: aimableIds });
-      if (!wall) return;
-      _wall = { cells: wall.cells, origin: wall.origin, angle: wall.angle };
-      _edge = new Set(wall.edgeIds || []);
-      _coverEdge = new Map();
-      if (!wall.ids.length) { _close(Object.assign([], { edgeIds: [], coverEdge: {}, wall: _wall })); return; }
-      participants.forEach(p => {
-        const card = grid.querySelector(`[data-target-id="${p.id}"]`);
-        if (!card) return;
-        areaTick(card, wall.ids.includes(p.id));
-        _markEdge(card, _edge.has(p.id));
-      });
-      return;
-    }
     if (area.coneFt) {
       const cone = await pickConeArea({ session, casterId, title: moveName || 'Cone', lengthFt: area.coneFt, targetableIds: aimableIds, blockedNotes, partialCover, partialAs: partialCoverAs });
       if (!cone) return;
@@ -207,8 +190,15 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       return;
     }
     if (area.lineFt) {
-      const line = await pickLineArea({ session, casterId, title: moveName || 'Line', lengthFt: area.lineFt, targetableIds: aimableIds, blockedNotes, partialCover, partialAs: partialCoverAs });
+      const line = await pickLineArea({ session, casterId, title: moveName || 'Line', lengthFt: area.lineFt, targetableIds: aimableIds, blockedNotes, partialCover, partialAs: partialCoverAs,
+        ...(area.wall ? { confirmLabel: 'Place it' } : {}) });
       if (!line) return;
+      // A wall of smoke (Smokescreen): aimed from the caster like any line (the user's rule, 2026-12-03), and its squares
+      // stay on the map as a zone. Nobody in it -- it still goes on the map, so the move is done right away.
+      if (area.wall) {
+        _wall = { cells: line.cells || [], angle: line.angle };
+        if (!line.ids.length) { _close(Object.assign([], { edgeIds: [], coverEdge: {}, wall: _wall })); return; }
+      }
       _edge = new Set(line.edgeIds || []);
       _coverEdge = new Map([..._edge].filter(id => partialCover?.has(id)).map(id => [id, partialCover.get(id)]));
       participants.forEach(p => {

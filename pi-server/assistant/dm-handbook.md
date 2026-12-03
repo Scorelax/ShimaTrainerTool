@@ -127,8 +127,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   CON save for the infection; Release Spores' save is DC 10; Sonic Boom is a flat 20 with nothing added. Cyclone Charge
   and Magnitude roll their damage table by hand (no damage step in the app).
 - An area around the user can't be moved: no Stamp or All map in its picker, only its own squares can be taken out (or
-  put back) by hand -- the rest is greyed. Terrain and weather moves keep both. Smokescreen's wall starts within 30ft
-  of the user (greyed squares beyond); tapping a farther one only turns the wall toward it.
+  put back) by hand -- the rest is greyed. Terrain and weather moves keep both.
+- **Smokescreen** is a line move: a 60ft line aimed from the user like any other line (range "Self (60ft. line)"), and
+  the squares it covers stay on the map as smoke while the user concentrates.
 - How a circle is measured: every square within the radius counts, diagonals as 5ft, so it's a square on the grid --
   10ft is 5x5 squares, 20ft 9x9. Around the user it's counted from the edge of its footprint (a Large creature's 20ft
   is 10x10); dropped at a point, from the square tapped, which has to be within range (the lit squares).

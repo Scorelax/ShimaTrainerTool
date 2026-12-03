@@ -55,6 +55,7 @@ let _selected = new Set();
 let _edge = new Set(); // a line's or cone's targets only on the edge of it (line-area.js): they save for nothing / half on a fail
 let _coverEdge = new Map(); // the edge targets that are there because of partial cover: id -> "Partial cover (Rock)"
 let _wall = null; // a wall placed on the map (pickWallArea): {cells, origin, angle} -- it goes on the map as a zone
+let _center = null; // where a blast was dropped on the map ({col, row}; null: around the caster or painted by hand)
 
 function _ensureDom() {
   if (_overlay) return;
@@ -83,7 +84,7 @@ function _ensureDom() {
   // A plain array of ids, carrying `edgeIds` (the ticked ones on a line's edge) for the caller.
   document.getElementById('mtpConfirm').addEventListener('click', () => {
     const ids = [..._selected];
-    _close(Object.assign(ids, { edgeIds: ids.filter(id => _edge.has(id)), wall: _wall,
+    _close(Object.assign(ids, { edgeIds: ids.filter(id => _edge.has(id)), wall: _wall, center: _center,
       coverEdge: Object.fromEntries(ids.filter(id => _edge.has(id) && _coverEdge.has(id)).map(id => [id, _coverEdge.get(id)])) }));
   });
 }
@@ -134,6 +135,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   _edge = new Set();
   _coverEdge = new Map();
   _wall = null;
+  _center = null;
   const grid = document.getElementById('mtpGrid');
   grid.innerHTML = participants.map(p => _cardHtml(p)).join('');
   markOutOfRange(grid, participants); // beyond the move's reach or behind full cover: greyed out, not pickable
@@ -218,11 +220,14 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
       return;
     }
     const res = await pickTerrainArea({
-      session, casterId, title: moveName || 'Blast area', kind: 'other', radiusFt: area.radiusFt,
+      session, casterId, title: area.title || moveName || 'Blast area', kind: 'other', radiusFt: area.radiusFt,
       centeredOnCaster: area.centeredOnCaster, heightFt: area.heightFt, allowCancel: true, confirmLabel: 'Select targets inside',
       maxCenterFt: area.maxCenterFt ?? null,
+      // "all creatures within 20 feet of you": it stays around the caster (the user's report, 2026-12-03)
+      fixedAroundCaster: !!area.centeredOnCaster, otherCenters: area.otherCenters || [],
     });
     if (!res) return;
+    _center = res.center || null;
     const inArea = new Set(res.cells || []);
     // How high it reaches: a cylinder's own height ("40ft high"), otherwise its radius up and down from where it sits --
     // the caster's height for one around them, the ground for one placed at a point (a flyer far above a blast isn't in it).

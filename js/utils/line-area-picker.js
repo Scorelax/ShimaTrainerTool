@@ -28,6 +28,7 @@ function _injectStyles() {
     .lap-cone-shape, .lap-line-shape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
     .lap-stage .bmap-token.untargetable { opacity: 0.35; filter: grayscale(1); }
     .lap-stage .bmap-cell.line-reach { background: rgba(255,140,60,0.1); box-shadow: inset 0 0 0 1px rgba(255,160,80,0.25); }
+    .lap-stage .bmap-cell.line-far { background: rgba(0,0,0,0.5); }
     .lap-stage .bmap-token.line-aim .bmap-token-portrait { outline: 2px dashed #fff3; outline-offset: 3px; }
     .lap-aim { font-size: 0.82rem; color: #c8cff5; }
     .lap-hits { font-size: 0.85rem; margin-top: 0.2rem; min-height: 1.2em; color: #ffcf9e; }
@@ -376,13 +377,15 @@ export function pickWallArea({ session, casterId, title, lengthFt, rangeFt = nul
     grid.innerHTML = gridCellsHtml(board, 'bmap-cell');
     grid.querySelectorAll('[data-cell]').forEach((el) => {
       const [c, r] = el.dataset.cell.split(',').map(Number);
-      if (inRange(c, r)) el.classList.add('line-reach');
+      // Out of reach for the start: greyed (the wall itself may still run over them)
+      el.classList.add(inRange(c, r) ? 'line-reach' : 'line-far');
     });
     const targetable = targetableIds ? new Set(targetableIds) : null;
     const tokenEls = _buildTokens(session, board, casterId, tokenLayer, targetable, null);
     const nameOf = id => (visibleToViewer(session.participants[id], 'name') ? session.participants[id].name : '???');
 
     let hits = [], edges = [], cells = [];
+    let farNote = ''; // a tap past the reach: said once, under the aim line
     const refresh = () => {
       const g = lineGeometry(pos(), 1, angle, lengthFt, 0, START);
       lineShapeEl.innerHTML = lineOutlineSvg(board, g, angle);
@@ -397,7 +400,8 @@ export function pickWallArea({ session, casterId, title, lengthFt, rangeFt = nul
         el.classList.toggle('line-hit', hits.includes(id));
         el.classList.toggle('line-edge', edges.includes(id));
       });
-      aimEl.textContent = `Starts at the outlined square, turned ${Math.round(angle) % 360}°. Tap another shaded square to move the start; drag to turn it.`;
+      aimEl.textContent = `Starts at the outlined square, turned ${Math.round(angle) % 360}°. Tap another shaded square to move the start; drag to turn it.${farNote}`;
+      farNote = '';
       const full = hits.filter(id => !edges.includes(id));
       hitsEl.textContent = hits.length
         ? [full.length ? `In it: ${full.map(nameOf).join(', ')}` : '', edges.length ? `On the edge: ${edges.map(nameOf).join(', ')}` : ''].filter(Boolean).join(' · ')
@@ -424,6 +428,10 @@ export function pickWallArea({ session, casterId, title, lengthFt, rangeFt = nul
       const sq = squareAt(e);
       // A shaded square other than the start: the wall starts there now. Then (or anywhere else) dragging turns it.
       if (inRange(sq.col, sq.row) && (sq.col !== origin.col || sq.row !== origin.row)) { origin = sq; refresh(); }
+      else if (!inRange(sq.col, sq.row) && rangeFt != null) {
+        farNote = ` That square is too far to start it on -- it has to start within ${rangeFt}ft of ${caster?.name || 'the caster'}; it turned toward it instead.`;
+        aim(e);
+      }
       aiming = true; stage.setPointerCapture?.(e.pointerId);
     });
     stage.addEventListener('pointermove', (e) => { if (aiming) aim(e); });

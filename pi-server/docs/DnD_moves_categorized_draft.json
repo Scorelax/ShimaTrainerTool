@@ -4569,7 +4569,8 @@
           ]
         }
       ],
-      "attackRoll": true
+      "attackRoll": true,
+      "impactPoints": 3
     },
     {
       "name": "Dragon Breath",
@@ -12207,7 +12208,12 @@
       "moveStat": "STR",
       "vpCost": "75",
       "scaling": "The damage dice for this move changes to 12d12 at level 5, 15d12 at level 10, and 20d12 at level 17.",
-      "attackRoll": false
+      "attackRoll": false,
+      "chargeRadii": [
+        30,
+        60,
+        100
+      ]
     },
     {
       "name": "V-create",

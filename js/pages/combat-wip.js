@@ -1186,6 +1186,7 @@ function _moveFlow(handler) {
       abandonMove(args?.combatantId);
       _flowNoConcentration = null;
       _flowBonusRelease = null;
+      _flowAreaRadius = null;
     }
   };
 }
@@ -1210,6 +1211,7 @@ function _moveFlow(handler) {
 let _flowNoConcentration = null; // { combatantId, moveName }: this use starts no new concentration (a release, a skipped charge)
 let _flowBonusRelease = null; // { combatantId, moveName }: this use is a bonus action (Swords Dance's release, Bind's follow-up)
 let _flowPaid = null; // the move last paid for, { combatantId, moveName }
+let _flowAreaRadius = null; // { combatantId, moveName, radiusFt }: this use goes off at that size (Supernova's charge)
 
 /** Whether using `moveName` means concentrating on it: a charge move that needs concentration, or a move whose duration
  * says so ("1 minute, concentration"). */
@@ -1278,6 +1280,9 @@ function _releasableMoves(p) {
     const rampage = ts?.stage === 'rampage' ? _rampageOf(p, name) : null;
     if (rampage && rampage.round > 1) {
       out[name] = `Rampage, round ${rampage.round} of ${rampage.rounds} (no VP)${rampage.round >= rampage.rounds ? ' -- the last one: it ends after this hit' : ''}`;
+    } else if (_chargeRadii(name) && _chargeOf(p, name)) {
+      const { radiusFt, last, sameTurn, turn } = _chargeOf(p, name);
+      out[name] = sameTurn ? `Charging -- ${_chargeRadii(name)[turn] ?? radiusFt}ft on its next turn` : last ? `Fully charged -- it goes off now at ${radiusFt}ft (no VP)` : `Charging -- using it now releases it at ${radiusFt}ft, or keeps charging (no VP)`;
     } else if (ts?.stage === 'charge' && (p.statuses || []).some((s) => isConcentrationHolder(s) && s.moveName === name)) {
       out[name] = `Charged -- using it now releases it${ts.release === 'bonus' ? ' as a bonus action' : ''} (no VP)`;
     } else if (ts?.stage === 'hold') {
@@ -1306,6 +1311,8 @@ async function _twoStageFlow(args, handler) {
   if (!holder) return null;
   const ts = moveFlagsFor(moveName).twoStage;
   const same = { combatantId, moveName };
+
+  if (_chargeRadii(moveName)) return _chargeRadiusFlow(args, handler, holder);
 
   if (ts?.stage === 'charge') {
     const held = (holder.statuses || []).find((s) => isConcentrationHolder(s) && s.moveName === moveName);
@@ -1393,6 +1400,80 @@ async function _twoStageFlow(args, handler) {
   }
 
   return null;
+}
+
+// A blast that grows while it's charged (`chargeRadii` -- Supernova: "Activation (Turn 1): 30ft radius, Turn 2: 60ft
+// radius, Turn 3: 100ft radius (auto-release)"; the user's call, 2026-12-03). The first use asks: release now at the
+// first size, or keep charging -- paid then, and the creature is `charging` it. On each later turn, using it again (free)
+// releases it at that turn's size or keeps charging; on the last size it simply goes off.
+
+/** The sizes a charged blast goes off at, by turn ([30, 60, 100]), or null for any other move. */
+function _chargeRadii(moveName) {
+  const r = moveFlagsFor(moveName).chargeRadii;
+  return Array.isArray(r) && r.length > 1 ? r.map(Number) : null;
+}
+
+/** `p`'s charge of `moveName`: {status, turn, radiusFt, last, sameTurn} -- turn 1 is the one it started on -- or null. */
+function _chargeOf(p, moveName) {
+  const radii = _chargeRadii(moveName);
+  const status = (p?.statuses || []).find((s) => s.kind === 'condition' && s.apply === 'charging' && s.moveName === moveName);
+  if (!radii || !status) return null;
+  const [r0, t0] = String(status.value || '').split(':').map((x) => parseInt(x, 10));
+  const sameTurn = r0 === session?.round && t0 === session?.turnIndex;
+  const turn = Number.isFinite(r0) && session?.round ? Math.max(1, session.round - r0 + 1) : 1;
+  const i = Math.min(turn, radii.length) - 1;
+  return { status, turn, radiusFt: radii[i], last: i === radii.length - 1, sameTurn };
+}
+
+async function _chargeRadiusFlow(args, handler, holder) {
+  const { combatantId, moveName, speciesName } = args;
+  const radii = _chargeRadii(moveName);
+  const same = { combatantId, moveName };
+  const charge = _chargeOf(holder, moveName);
+  const release = async (radiusFt) => {
+    _flowAreaRadius = { ...same, radiusFt };
+    _flowNoConcentration = same;
+    _flowPaid = null;
+    await handler(args);
+    const went = _flowPaid?.combatantId === combatantId && _flowPaid.moveName === moveName;
+    if (went) {
+      CombatAPI.logEvent({ type: 'status-apply', actorId: combatantId, actorName: holder.name,
+        text: `${holder.name} released ${moveName} at ${radiusFt}ft` }).catch(() => {});
+    }
+    if (charge && went) {
+      await CombatAPI.removeStatus(combatantId, charge.status.id, `${moveName} released`).catch((err) => showCombatAlert(err.message, { title: 'Error' }));
+    }
+    return 'handled';
+  };
+  if (!charge) {
+    // (closing the question = release now: the area picker that follows can still be backed out of, nothing spent)
+    const keep = await showCombatConfirm(`Release ${moveName} now at ${radii[0]}ft -- or keep charging it (${radii.slice(1).join('ft, then ')}ft on the next turns; on the last one it goes off on its own)?`,
+      { title: moveName, yesLabel: 'Keep charging', noLabel: `Release now (${radii[0]}ft)` });
+    if (!keep) return release(radii[0]);
+    commitMove(); // paid now; the release later is free
+    await CombatAPI.applyStatus(combatantId, {
+      kind: 'condition', apply: 'charging', moveName, value: `${session?.round}:${session?.turnIndex}`,
+      sourceId: combatantId, sourceName: holder.name,
+      // until the end of its turn on the last size -- it goes off then at the latest
+      ends: [{ type: 'until_turn', whose: 'holder', point: 'end', count: radii.length - 1 }],
+    }).catch((err) => showCombatAlert(err.message, { title: moveName }));
+    CombatAPI.logEvent({ type: 'status-apply', actorId: combatantId, actorName: holder.name,
+      text: `${holder.name} charges up ${moveName} (${radii[1]}ft next turn) -- using it again releases it` }).catch(() => {});
+    playBattleAnimationFloating(speciesName);
+    return 'handled';
+  }
+  if (charge.sameTurn) {
+    showCombatAlert(`${holder.name} already charged ${moveName} this turn -- it can be released or charged further on its next turn.`, { title: moveName });
+    return 'handled';
+  }
+  if (charge.last) return release(charge.radiusFt);
+  const keep = await showCombatConfirm(`${moveName} is at ${charge.radiusFt}ft. Release it now -- or keep charging (${radii[charge.turn]}ft next turn)? Keeping it up takes this turn's action.`,
+    { title: moveName, yesLabel: 'Keep charging', noLabel: `Release now (${charge.radiusFt}ft)` });
+  if (!keep) return release(charge.radiusFt);
+  CombatAPI.logEvent({ type: 'status-apply', actorId: combatantId, actorName: holder.name,
+    text: `${holder.name} keeps charging ${moveName} (${radii[charge.turn]}ft next turn)` }).catch(() => {});
+  playBattleAnimationFloating(speciesName);
+  return 'handled';
 }
 
 let _statsSyncInFlight = {}; // participantId -> true while a request is in flight
@@ -6672,11 +6753,45 @@ async function _placeWallZone(casterId, moveName, wall) {
   }
 }
 
-async function _runMultiHitAoe({ combatantId, moveName, move, computedData, speciesName }) {
+/** An area move with several impact points (`impactPoints` -- Draco Meteor: "Choose 3 points within range ... If a
+ * creature is in multiple impact zones, it makes a saving throw for each zone"): each impact is placed in turn (the ones
+ * already down outlined, never the same square) and resolved on its own -- its own saves, its own damage roll. The
+ * move's self effects (Draco Meteor's disadvantage on the next attack) come once, after the last. */
+async function _runMultiHitAoe(args) {
+  const { combatantId, moveName, computedData } = args;
+  const impacts = Number(moveFlagsFor(moveName).impactPoints) || 1;
+  if (impacts <= 1) return _runAreaOnce(args);
+  const base = _aoeAreaFor(moveName);
+  const centers = [];
+  let total = 0, landed = false;
+  for (let i = 1; i <= impacts; i++) {
+    const res = await _runAreaOnce({ ...args, impact: {
+      area: base && { ...base, title: `${moveName} -- impact ${i} of ${impacts}`, otherCenters: [...centers] },
+      onCenter: (c) => { if (c) centers.push(c); },
+    } });
+    if (res?.cancelled) return false; // a reaction made it fail -- nothing more of it
+    if (res?.landed) { landed = true; total += res.total || 0; continue; }
+    if (i < impacts && !(await showCombatConfirm(`Impact ${i} of ${impacts} of ${moveName} caught nobody. Place the next one, or stop here?`,
+      { title: moveName, yesLabel: 'Next impact', noLabel: 'Stop' }))) break;
+  }
+  if (landed && moveEffectsFor(moveName).some(e => e.target === 'self')) {
+    await _offerMoveEffects({
+      attackerId: combatantId, moveName, computedData,
+      ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: null, damageDealt: total },
+    });
+  }
+  return landed ? true : false;
+}
+
+/** One area of an area move: who's in it, then the saves (all at once) or an attack roll each. `impact` -- one of a
+ * Draco Meteor's points (_runMultiHitAoe): its own area to place, and its self effects left to the caller. Returns false
+ * when nobody was in it (or a reaction cancelled it: {cancelled}), else {landed: true, total}. */
+async function _runAreaOnce({ combatantId, moveName, move, computedData, speciesName, impact = null }) {
   // Partial cover: one step down for a save move or a sure hit; one that rolls to hit keeps disadvantage on the roll
   // (the attack popup's cover resolver), so the picker leaves its hits as they are.
   const rollsToHit = !moveCategoriesFor(moveName).includes('trigger_saving_throw') && !moveCategoriesFor(moveName).includes('guaranteed_hit');
-  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge' });
+  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: impact ? impact.area : _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge' });
+  impact?.onCenter?.(targetIds?.center || null);
   // A wall (Smokescreen) stays on the map as a zone for the move's duration -- held up by its concentration if it has one.
   if (targetIds?.wall) await _placeWallZone(combatantId, moveName, targetIds.wall);
   if (!targetIds || !targetIds.length) return !!targetIds?.wall; // closed / nobody picked -- move's own cost still applied
@@ -6728,7 +6843,7 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
       combatantId, moveName, computedData, targetIds, edgeIds, edgeWhere, edgeNote, halvesOnSave, react,
       speciesName, moveType, attackerName, dc, hasDamage, damageModifier,
     });
-    if (res.cancelled) return false; // a reaction made it fail -- nothing more of it
+    if (res.cancelled) return impact ? { cancelled: true } : false; // a reaction made it fail -- nothing more of it
     totalDamageDealt = res.total;
     areaRoll = res.rolled ?? null;
   }
@@ -6763,6 +6878,7 @@ async function _runMultiHitAoe({ combatantId, moveName, move, computedData, spec
     if (picked?.reactionMultiplier && picked.reactionPool !== 'vp') carriedMultiplier = picked.reactionMultiplier;
   }
 
+  if (impact) return { landed: true, total: totalDamageDealt }; // (its self effects: once, after the last impact)
   if (isSaveTriggered && moveEffectsFor(moveName).some(e => e.target === 'self')) {
     await _offerMoveEffects({
       attackerId: combatantId, moveName, computedData,
@@ -7509,7 +7625,9 @@ function _aoeAreaFor(moveName) {
   // at ("20ft. radius" -- Bug Buzz's "all creatures within 20 feet of you", "Melee (5ft. radius)" -- Brutal Swing,
   // Earthquake, Boomburst...) is around the caster; it used to be droppable anywhere on the map (the AoE audit, 2026-12-03).
   const maxCenterFt = areaPlacementFt(range);
-  return { radiusFt, heightFt: high ? Number(high[1]) : null, centeredOnCaster: /\bself\b/i.test(range) || maxCenterFt == null, maxCenterFt };
+  // Supernova: as big as it was charged (30 / 60 / 100ft -- _chargeRadiusFlow), not its range's 100ft
+  const released = _flowAreaRadius?.moveName === moveName ? _flowAreaRadius.radiusFt : null;
+  return { radiusFt: released || radiusFt, heightFt: high ? Number(high[1]) : null, centeredOnCaster: /\bself\b/i.test(range) || maxCenterFt == null, maxCenterFt };
 }
 
 const _hazardsPrompted = new Set();

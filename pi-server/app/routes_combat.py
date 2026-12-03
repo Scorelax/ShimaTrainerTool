@@ -4767,7 +4767,8 @@ def _list_move_categories():
         # another (Spike Protein: DEX for the damage, CON for the infection), a passed save that still takes all of it
         # (Purgatory), and a save DC set by the move's text instead of the user's Move DC (Release Spores' DC 10).
         # noDamageBonus: Sonic Boom's "20 flat damage" -- no MOVE, STAB or anything else added to it.
-        for k in ('saveAbility', 'damageOnSave', 'fixedDC', 'noDamageBonus'):
+        # Draco Meteor's 3 impact points and Supernova's charged sizes (migrate_effects_v105.py)
+        for k in ('saveAbility', 'damageOnSave', 'fixedDC', 'noDamageBonus', 'impactPoints', 'chargeRadii'):
             if m.get(k):
                 marks[k] = m[k]
         if marks:

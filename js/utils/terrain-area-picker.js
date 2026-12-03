@@ -46,6 +46,7 @@ function _injectStyles() {
     .tap-actions button.on { background: rgba(var(--zc), 0.55); color: #0b0d1a; }
     .tap-stage .bmap-cell.tap-far:not(.painting) { background: rgba(0,0,0,0.55); cursor: not-allowed; }
     .tap-stage .bmap-cell.tap-near:not(.painting) { background: rgba(var(--zc), 0.1); box-shadow: inset 0 0 0 0.5px rgba(var(--zc), 0.4); }
+    .tap-stage .bmap-cell.tap-impact { box-shadow: inset 0 0 0 3px #ffd34d; }
   `;
   document.head.appendChild(style);
 }
@@ -62,9 +63,14 @@ function _injectStyles() {
  * @param {boolean} allowCancel  adds a Cancel button (resolves null). Off for a move whose VP is already spent; on for
  *                               "select targets from the map", where backing out costs nothing
  * @param {string} confirmLabel  the confirm button's text
+ * @param {boolean} fixedAroundCaster  an area move "within N feet of you" (Bug Buzz, Earthquake...): it stays around the
+ *                               caster -- no stamp to move it, no whole map; tiles can only be taken out of it (or put
+ *                               back) within its radius. (A terrain move keeps both: the caster may give it to a platform.)
+ * @param {{col,row}[]} otherCenters  impact points already placed for this use (Draco Meteor's 3): outlined, and a new
+ *                               stamp can't go on one of them ("The points can't be the same")
  * @returns {Promise<{cells: string[], center: {col, row} | null} | {all: true} | null>}  center: where the stamp was dropped
  */
-export function pickTerrainArea({ session, casterId, title, kind, radiusFt, centeredOnCaster = true, heightFt = null, allowCancel = false, confirmLabel = 'Confirm area', maxCenterFt = null }) {
+export function pickTerrainArea({ session, casterId, title, kind, radiusFt, centeredOnCaster = true, heightFt = null, allowCancel = false, confirmLabel = 'Confirm area', maxCenterFt = null, fixedAroundCaster = false, otherCenters = [] }) {
   _injectStyles();
   return new Promise((resolve) => {
     const board = session.board;
@@ -86,19 +92,26 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
     rebuild();
     let stamp = !centeredOnCaster && !!radiusFt; // click = drop the move's area centred on that tile
     // A move placed "at a point within range": the centre keeps to the range, and no tile goes past range + radius.
+    // One around the caster (fixed): no tile past its radius (the user's report, 2026-12-03: it could go anywhere).
     const awayFt = (col, row) => cellDistanceFt(board, caster, col, row);
-    const limited = maxCenterFt != null && !!casterPos && awayFt(casterPos.col, casterPos.row) != null;
-    const reachFt = limited ? maxCenterFt + (radiusFt || 0) : Infinity;
+    const fixed = fixedAroundCaster && centeredOnCaster && !!radiusFt && !!casterPos && awayFt(casterPos.col, casterPos.row) != null;
+    if (fixed) stamp = false;
+    const limited = fixed || (maxCenterFt != null && !!casterPos && awayFt(casterPos.col, casterPos.row) != null);
+    const reachFt = fixed ? radiusFt : limited ? maxCenterFt + (radiusFt || 0) : Infinity;
+    const shadeFt = fixed ? radiusFt : maxCenterFt; // the lit squares: where the centre may go / what the area can cover
+    const impactKeys = new Set((otherCenters || []).map(c => `${c.col},${c.row}`));
 
     const overlay = document.createElement('div');
     overlay.className = 'tap-overlay';
     overlay.innerHTML = `
       <div class="tap-card" style="--zc:${rgb}">
         <h3 class="tap-title">${title}</h3>
-        <div class="tap-sub">Mark where it takes effect${heightFt ? ` (${heightFt}ft high)` : ''}${limited ? ` — its centre within ${maxCenterFt}ft of ${caster?.name || 'the caster'} (the lit squares)` : ''}${radiusFt && centeredOnCaster ? ` — pre-filled with the ${radiusFt}ft area around ${caster?.name || 'the caster'}` : ''}. ${radiusFt ? `With the stamp on, a click drops the ${radiusFt}ft area centred on that tile (a new click moves it); turn the stamp off to ` : ''}${radiusFt ? 'click' : 'Click'} or drag to paint tiles by hand; start a drag on a marked tile to erase. Only creatures standing on these tiles are affected.</div>
+        <div class="tap-sub">${fixed
+          ? `The ${radiusFt}ft around ${caster?.name || 'the caster'}${heightFt ? ` (${heightFt}ft high)` : ''} -- it goes off around them, so it can't be moved. Click or drag to take tiles out of it (or put them back); start a drag on a marked tile to erase. Only creatures standing on these tiles are affected.`
+          : `Mark where it takes effect${heightFt ? ` (${heightFt}ft high)` : ''}${limited ? ` — its centre within ${maxCenterFt}ft of ${caster?.name || 'the caster'} (the lit squares)` : ''}${impactKeys.size ? ' — the outlined squares are the impact points already placed; this one has to go on another square' : ''}${radiusFt && centeredOnCaster ? ` — pre-filled with the ${radiusFt}ft area around ${caster?.name || 'the caster'}` : ''}. ${radiusFt ? `With the stamp on, a click drops the ${radiusFt}ft area centred on that tile (a new click moves it); turn the stamp off to ` : ''}${radiusFt ? 'click' : 'Click'} or drag to paint tiles by hand; start a drag on a marked tile to erase. Only creatures standing on these tiles are affected.`}</div>
         <div class="tap-actions">
           ${zoomControlsHtml()}
-          ${radiusFt ? `<button type="button" data-act="stamp" class="${stamp ? 'on' : ''}">Stamp ${radiusFt}ft</button>` : ''}
+          ${radiusFt && !fixed ? `<button type="button" data-act="stamp" class="${stamp ? 'on' : ''}">Stamp ${radiusFt}ft</button>` : ''}
           ${radiusFt && casterPos ? `<button type="button" data-act="circle">Around ${caster?.name || 'caster'}</button>` : ''}
           ${limited ? '' : '<button type="button" data-act="all">🗺️ All map</button>'}
           <button type="button" data-act="clear">Clear</button>
@@ -130,7 +143,9 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
       stage.style.backgroundImage = `url(${board.backgroundImage})`;
     }
     grid.setAttribute('style', gridTemplateStyle(board));
-    grid.innerHTML = gridCellsHtml(board, 'bmap-cell', limited ? (col, row) => (awayFt(col, row) > maxCenterFt ? 'tap-far' : 'tap-near') : undefined);
+    grid.innerHTML = gridCellsHtml(board, 'bmap-cell', (limited || impactKeys.size) ? (col, row) => [
+      limited ? (awayFt(col, row) > shadeFt ? 'tap-far' : 'tap-near') : '', impactKeys.has(`${col},${row}`) ? 'tap-impact' : '',
+    ].filter(Boolean).join(' ') : undefined);
 
     // Tokens for context only -- the caster ringed in gold.
     Object.entries(board.tokens).forEach(([id, pos]) => {
@@ -188,6 +203,7 @@ export function pickTerrainArea({ session, casterId, title, kind, radiusFt, cent
           countEl.textContent = `Too far -- that's ${away}ft away, the centre must be within ${maxCenterFt}ft`;
           return;
         }
+        if (impactKeys.has(key)) { countEl.textContent = 'An impact point is already there -- pick another square'; return; }
         stamped = squareCells(board, col, row, 1, radiusFt / 5); // replaces the previous stamp
         stampCenter = { col, row };
         rebuild();

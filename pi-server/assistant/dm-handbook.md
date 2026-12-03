@@ -126,6 +126,19 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   at a point. Purgatory takes its full VP even on a passed save; Spike Protein asks a DEX save for the damage, then a
   CON save for the infection; Release Spores' save is DC 10; Sonic Boom is a flat 20 with nothing added. Cyclone Charge
   and Magnitude roll their damage table by hand (no damage step in the app).
+- An area around the user can't be moved: no Stamp or All map in its picker, only its own squares can be taken out (or
+  put back) by hand -- the rest is greyed. Terrain and weather moves keep both. Smokescreen's wall starts within 30ft
+  of the user (greyed squares beyond); tapping a farther one only turns the wall toward it.
+- How a circle is measured: every square within the radius counts, diagonals as 5ft, so it's a square on the grid --
+  10ft is 5x5 squares, 20ft 9x9. Around the user it's counted from the edge of its footprint (a Large creature's 20ft
+  is 10x10); dropped at a point, from the square tapped, which has to be within range (the lit squares).
+- **Draco Meteor:** three impacts, placed one after another (the earlier ones outlined, never on the same square), each
+  with its own saves and damage roll -- a creature in two zones saves twice. The disadvantage on the next attack comes
+  once, at the end. An impact that catches nobody: Next impact, or Stop.
+- **Supernova:** first use asks Release now (30ft) or Keep charging (paid then). On the next turn using it again (no VP)
+  releases it at 60ft or keeps charging; on the third turn the card says Fully charged and it goes off at 100ft. If it
+  isn't used then, the charge runs out at the end of that turn -- use it then. The double movement to move away while
+  it charges, and the blast going off when the user drops to 0 HP, are by hand.
 - **The board screen zooms with the DM:** zooming in (−/+, Ctrl + wheel or a pinch) on the Map tab or Edit map makes the
   board screen zoom in just as far, around the middle of what the DM is looking at, and scrolling moves it along. **Fit**
   shows the whole map there again. Handy on a big grid, where the squares get small. The players' phones keep their own zoom.

@@ -1331,6 +1331,12 @@ span.dm-trap-pick { cursor: default; }
 .dm-mv-tier { display: flex; gap: 0.35rem; align-items: center; padding: 0.3rem 0.45rem; border: 1px solid var(--dm-line); border-radius: 8px; }
 .dm-mv-tier > span { font-size: 0.78rem; font-weight: 700; color: var(--dm-muted); white-space: nowrap; }
 .dm-mv-tier input[data-dice] { width: 4.6rem; text-align: center; font-weight: 700; }
+/* Damage by tier: tiers down, the move's levels across */
+.dm-mv-tiergrid { border-collapse: separate; border-spacing: 0.3rem; margin: -0.3rem; }
+.dm-mv-tiergrid th { font-size: 0.78rem; font-weight: 700; color: var(--dm-muted); white-space: nowrap; text-align: center; }
+.dm-mv-tiergrid tbody th { text-align: left; padding-right: 0.3rem; }
+.dm-mv-tiergrid input { width: 4.6rem; text-align: center; font-weight: 700; }
+.dm-mv-tiergrid input::placeholder { font-weight: 400; opacity: 0.45; }
 .dm-mv-lvl { width: 3.6rem; }
 .dm-mv-auto { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .dm-mv-cat { font-size: 0.72rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--dm-muted); }

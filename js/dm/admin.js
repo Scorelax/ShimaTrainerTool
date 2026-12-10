@@ -336,7 +336,7 @@ function blankSpecies(dex) {
   return {
     dexNumber: dex, name: '', classification: '', description: '', types: { primary: '', secondary: null },
     size: '', rarity: '', habitat: '', behavior: '', active: '', evolvesInto: [],
-    abilities: { primary: null, secondary: null, hidden: null }, encounter: { minimumLevel: 1, catchDifficulty: null },
+    abilities: { primary: null, secondary: null, hidden: null }, encounter: { minimumLevel: 1, catchDifficulty: null }, damageTier: null,
     combat: { ac: null, hitDie: null, baseHP: null, vitalityDie: null, baseVP: null },
     baseStats: Object.fromEntries(STATS.map(([k]) => [k, 10])), savingThrows: [], skills: [],
     moves: Object.fromEntries(MOVE_LEVELS.map(l => [l, []])),
@@ -404,6 +404,7 @@ function drawSpeciesForm(species, redrawList) {
           <div class="dm-row">${field('admSpHabitat', 'Habitat', sp.habitat, 'list="admSpHabitats"')}${field('admSpBehavior', 'Behaviour', sp.behavior, 'list="admSpBehaviors"')}</div>
           ${field('admSpActive', 'Active', sp.active, 'list="admSpActives"')}
           <div class="dm-row">${num('admSpMinLevel', 'Lowest level met', sp.encounter?.minimumLevel)}${num('admSpCatch', 'Catch difficulty', sp.encounter?.catchDifficulty)}</div>
+          <div class="dm-row">${field('admSpDamageTier', 'Damage tier (1–5)', sp.damageTier, 'type="number" inputmode="numeric" min="1" max="5" placeholder="Not set"')}<div class="dm-hint" style="align-self:end">Which of a move's damage tiers it does. Only you see it.</div></div>
         </div>
         <div class="dm-card">
           <div class="dm-card-title">Combat</div>
@@ -668,6 +669,7 @@ async function saveSpecies(btn, species, redrawList) {
     types: { primary: val('admSpType1'), secondary: val('admSpType2') || null },
     size: val('admSpSize'), rarity: val('admSpRarity'), habitat: val('admSpHabitat'), behavior: val('admSpBehavior'), active: val('admSpActive'),
     encounter: { minimumLevel: n('admSpMinLevel'), catchDifficulty: n('admSpCatch') },
+    damageTier: n('admSpDamageTier'),
     combat: { ac: n('admSpAC'), hitDie: n('admSpHD'), baseHP: n('admSpHP'), vitalityDie: n('admSpVD'), baseVP: n('admSpVP') },
     baseStats: Object.fromEntries(STATS.map(([k]) => [k, n(`admSpStat_${k}`)])),
     savingThrows: readMultiSelect('admSpSaves'), skills: readMultiSelect('admSpSkills'),

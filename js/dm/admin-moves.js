@@ -10,6 +10,10 @@
 // The dice aren't fields of their own on a move: the battle reads the first dice in the description as level 1's, and
 // "3d8 at level 5" in the higher levels' text for the levels after (utils/pokemon-types.js parseDamageDice). So the dice
 // boxes here write straight into those two texts, and read back from them.
+//
+// Damage by tier (the user's call, 2026-12-10): the dice a Pokemon of each damage tier (1-5, its Pokedex entry's) does
+// at each of the move's levels -- a field of its own (`tierDice`, admin.py _tier_dice), not in the text. An empty box
+// means the move's own dice for now; the battle doesn't read the tiers yet.
 import { DmAPI } from '../api.js';
 import { showCombatAlert } from '../utils/combat-alert.js';
 import { POKEMON_TYPES } from '../utils/pokemon-types.js';
@@ -26,6 +30,7 @@ const ACTIONS = ['1 action', '1 bonus action', '1 reaction', '1 action, recharge
 const STATS = ['None', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'STR/DEX', 'WIS/CHA', 'DEX/WIS', 'DEX/CHA', 'STR/WIS', 'WIS/INT'];
 const DURATIONS = ['Instantaneous', '1 round', '1 minute', '1 minute, concentration', '10 minutes', '1 hour', 'Varies'];
 
+const TIER_NUMBERS = [1, 2, 3, 4, 5];                       // the damage tiers (admin.py DAMAGE_TIERS)
 const DICE = /\d+d\d+/i;                                    // the first dice in a description: level 1's
 const TIER = /(\d+d\d+)\s+at\s+level\s+(\d+)/gi;            // "3d8 at level 5"
 const TIER_RUN = /\d+d\d+\s+at\s+level\s+\d+(?:\s*,?\s*(?:and\s+)?\d+d\d+\s+at\s+level\s+\d+)*/i;  // ...all of them in a row
@@ -183,6 +188,9 @@ function drawMoveForm(redrawList) {
           <div class="dm-field dm-mv-vp"><label for="admMoveVp">VP cost</label><input class="dm-input" id="admMoveVp" value="${escapeHtml(mv.vpCost ?? '')}" placeholder="5, or Varies" maxlength="20"></div>
         </div>
         <div class="dm-field"><label>Dice at each level</label><div id="admMoveDice"></div></div>
+        <div class="dm-field"><label>Damage by tier</label>
+          <div class="dm-hint">The dice a Pokémon of each damage tier (its Pokédex entry's) does at these levels. Empty: the dice above stand in. Not used in battle yet.</div>
+          <div id="admMoveTierDice"></div></div>
       </div>
       <div class="dm-card">
         <div class="dm-row">
@@ -203,8 +211,44 @@ function drawMoveForm(redrawList) {
 
   const desc = document.getElementById('admMoveDesc'), scaling = document.getElementById('admMoveScaling');
   const healing = () => /\bheal|recover/i.test(desc.value) && !/damage/i.test(desc.value);
+  // The damage tiers' dice as the boxes have them ({tier: {level: dice}}, only the ones filled in) -- saved with the move
+  const tierDice = JSON.parse(JSON.stringify(mv.tierDice || {}));
+  /** The damage-by-tier boxes: a row per tier, a column per level the move's dice change at (and any level its tier
+   * dice have already). Each empty box shows the dice that stand in for it. */
+  const drawTierDice = () => {
+    const el = document.getElementById('admMoveTierDice');
+    const base = desc.value.match(DICE)?.[0] || '';
+    const steps = base ? tiersOf(scaling.value) : [];
+    const levels = [...new Set([...(base ? [1] : []), ...steps.map(t => t.level),
+      ...Object.values(tierDice).flatMap(l => Object.keys(l).map(Number))])].filter(l => l >= 1 && l <= 20).sort((a, b) => a - b);
+    if (!levels.length) {
+      el.innerHTML = '<div class="dm-hint">Only for a move with dice -- once its description has them, the tier boxes show up here.</div>';
+      return;
+    }
+    const ownDice = lv => [...steps].reverse().find(t => t.level <= lv)?.dice || base;
+    el.innerHTML = `<table class="dm-mv-tiergrid"><thead><tr><th></th>${levels.map(l => `<th>Level ${l}</th>`).join('')}</tr></thead>
+      <tbody>${TIER_NUMBERS.map(t => `<tr><th>Tier ${t}</th>${levels.map(l => `<td><input class="dm-input" data-tier="${t}" data-lv="${l}"
+        value="${escapeHtml(tierDice[t]?.[l] || '')}" placeholder="${escapeHtml(ownDice(l))}" maxlength="8"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  };
+  document.getElementById('admMoveTierDice').addEventListener('change', (e) => {
+    const { tier, lv } = e.target.dataset;
+    if (!tier) return;
+    const v = e.target.value.trim().toLowerCase();
+    if (v && !isDice(v)) {
+      showCombatAlert('Write the dice like 3d8 (or leave it empty).', { title: 'Not dice' });
+      e.target.value = tierDice[tier]?.[lv] || '';
+      return;
+    }
+    if (v) (tierDice[tier] = tierDice[tier] || {})[lv] = v;
+    else if (tierDice[tier]) {
+      delete tierDice[tier][lv];
+      if (!Object.keys(tierDice[tier]).length) delete tierDice[tier];
+    }
+    e.target.value = v;
+  });
   /** The dice boxes, read from the two texts as they are now. */
   const drawDice = () => {
+    drawTierDice();
     const base = desc.value.match(DICE)?.[0] || '';
     const tiers = tiersOf(scaling.value);
     const el = document.getElementById('admMoveDice');
@@ -272,6 +316,7 @@ function drawMoveForm(redrawList) {
         name: val('admMoveName'), type: val('admMoveType'), vpCost: val('admMoveVp'), action: val('admMoveAction'),
         range: val('admMoveRange'), duration: val('admMoveDuration'), moveStat: val('admMoveStat'),
         attackRoll: document.getElementById('admMoveAttack').checked, description: desc.value, scaling: scaling.value,
+        tierDice,
       }, !!mv.isNew);
       afterSave(saved, redrawList);
       toast(saved.review && (!mv.review || saved.review.why.length > mv.review.why.length)

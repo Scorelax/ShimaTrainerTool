@@ -9,7 +9,8 @@ from . import gamedata, media, species as sp
 
 def _entry(s, image):
     """One species as the player app gets it (a copy -- the loaded species stay as they are)."""
-    return {**s, 'image': image, 'abilityList': sp.abilities(s)}
+    # (its damage tier is the DM's -- not the players', 2026-12-10)
+    return {**{k: v for k, v in s.items() if k != 'damageTier'}, 'image': image, 'abilityList': sp.abilities(s)}
 
 
 def _registered(conn):

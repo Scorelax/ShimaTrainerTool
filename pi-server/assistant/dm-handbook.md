@@ -279,7 +279,8 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   still shiny, animated, animated shiny), its ⚔️ battle animation (MP4, played when it uses a move) and a 🧬 evolution
   video (MP4) for each Pokémon it evolves into -- a newly added evolution gets its upload slot once the entry is saved.
   They're saved on the Pi under the right names on their own. Export / Import a whole file of entries at once (it shows
-  what would change before saving).
+  what would change before saving). **Damage tier (1–5)** on the Characteristics card: which of a move's damage tiers
+  the Pokémon does (DM-only, players never see it; `damageTier` in the export, null = not set). Not used in battle yet.
 - **📜 Battle logs** — every battle (PvE, PvP, adventures), newest first, round by round; the DM can name each one.
   Lines hidden from the players are marked 🙈.
 - **🌲 Map pictures** — upload battle-map **objects** (PNG with a see-through background) and **backgrounds** (JPG,
@@ -287,6 +288,10 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   used.
 - **💥 Moves** — edit or add moves: dice at each level, VP cost, description, action, range… A move whose rules text
   changed is marked **🔍 Needs a look** until checked (its automation may no longer match). Export / Import too.
+  **Damage by tier**: a grid of dice for tiers 1–5 at each of the move's levels (1, 5, 10, 17 for most); an empty box
+  shows (greyed) the move's own dice, which stand in until it's filled. Changing them doesn't mark 🔍. In the export
+  it's `tierDice`: {tier: {level: "3d8"}}, every box there as "" to fill in, then import the file back. Battles don't
+  use the tiers yet (coming next).
 - **🎒 Items** — add or edit items and their pictures.
 - **🌀 Status conditions** — the rulebook's, and the DM's own (a name, a description, a battle trigger, and an
   optional automatic effect).

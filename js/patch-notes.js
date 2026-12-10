@@ -55,6 +55,7 @@ export const PATCH_NOTES = [
         "📐 Cone and Line on the map toolbar: pick the length from the list (the token's own moves, or 5–120ft) to see what it covers.",
         "☄️ Draco Meteor: place 3 impacts one after another. A creature caught in two of them saves twice.",
         "🌟 Supernova charges: 30ft right away, 60ft next turn, 100ft on the third turn.",
+        "🎚️ Damage tiers are on the way: Admin › Moves has a Damage by tier grid (dice for tiers 1–5 at each level), and Pokédex entries have a Damage tier (only you see it). Both are in Export / Import, so you can fill a whole file in and import it. Battles still use the normal dice for now.",
         "🐛 Fixed multiple move bugs.",
       ],
     },

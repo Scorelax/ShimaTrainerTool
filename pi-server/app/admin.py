@@ -128,6 +128,7 @@ def save_item_image(name, data_url):
 def _species_view(sp):
     """A species as the form (and the export) has it: the whole object, without what's worked out."""
     out = {k: v for k, v in sp.items() if k != 'evolvesFrom'}  # evolvesFrom is worked out, never kept
+    out.setdefault('damageTier', None)  # (there to fill in -- the file's entries have none)
     # every evolution with its criteria -- read from the text for one written before they existed
     out['evolvesInto'] = [{**e, 'criteria': species_data.evolution_criteria(e)} for e in sp.get('evolvesInto') or []]
     return out
@@ -264,9 +265,21 @@ def _species_record_of(sp, existing):
         'baseStats': group('baseStats', species_data.STATS, _num),
         'savingThrows': _names(sp.get('savingThrows')), 'skills': _names(sp.get('skills')),
         'moves': {str(lvl): _names((sp.get('moves') or {}).get(str(lvl))) for lvl in species_data.MOVE_LEVELS},
+        'damageTier': _damage_tier(sp.get('damageTier')),
         'movement': group('movement', species_data.MOVEMENT, lambda v: _num(v) or 0),
         'senses': group('senses', species_data.SENSES, lambda v: _text(v) or None),
     }
+
+
+def _damage_tier(v):
+    """A species' damage tier (the user's call, 2026-12-10: which of a move's tier dice it does -- see _tier_dice):
+    1 to 5, or None while the DM hasn't given it one. The DM's only -- the players' species lists leave it out."""
+    tier = _num(v)
+    if tier is None:
+        return None
+    if tier not in DAMAGE_TIERS:
+        raise ValueError(f'The damage tier is 1 to {DAMAGE_TIERS[-1]}')
+    return tier
 
 
 def save_pokemon_picture(name, kind, data_url, shiny=False, to=None):
@@ -463,11 +476,63 @@ def battle_log(filename):
 # What the DM can change on a move -- what the overlay keeps (gamedata.MOVES_OVERLAY_FILE); its effects and categories
 # stay the file's
 _MOVE_FIELDS = ('name', 'type', 'action', 'range', 'duration', 'reaction', 'moveStat', 'vpCost', 'description', 'scaling',
-                'attackRoll')
+                'attackRoll', 'tierDice')
 # What the battle's automation reads from a move's text: changed (other than its dice), the move wants a new look --
-# its effects may no longer say what it does. The dice, the VP cost, the type and the move stat are read as they are.
+# its effects may no longer say what it does. The dice, the VP cost, the type and the move stat are read as they are
+# (and the damage tiers' dice -- dice too).
 _REVIEWED = ('description', 'scaling', 'action', 'range', 'duration', 'attackRoll')
 _TIER = re.compile(r'\d+d\d+\s+at\s+level\s+\d+', re.I)
+
+# Damage tiers (the user's call, 2026-12-10): every Pokemon gets a tier (its Pokedex entry's `damageTier`, the DM's), and a
+# move does the dice of the user's tier at its level. On a move as `tierDice`: {tier: {level: dice}} -- tiers "1"-"5", the
+# levels its own (level 1, then the ones its higher levels' text names: 5, 10 and 17 for most). Kept sparse: a level with
+# no dice yet isn't there, and the move's own dice (its text's) stand in for it. Not used by the battle yet.
+DAMAGE_TIERS = (1, 2, 3, 4, 5)
+_TIER_KEY = re.compile(r'^(?:tier\s*)?(\d+)$', re.I)
+_LEVEL_KEY = re.compile(r'^(?:level\s*|lvl\s*)?(\d+)$', re.I)
+
+
+def _tier_dice(v):
+    """A move's tier dice, checked and tidied: {tier: {level: dice}} with only the dice given, in order ({} for none).
+    Takes the export's shape -- empty "" for a level not set -- and "tier 3" / "level 5" as keys too."""
+    if v in (None, ''):
+        return {}
+    if not isinstance(v, dict):
+        raise ValueError('The damage tiers ("tierDice") are {tier: {level: dice}}')
+    out = {}
+    for tier_key, levels in v.items():
+        m = _TIER_KEY.match(_text(tier_key))
+        tier = int(m.group(1)) if m else None
+        if tier not in DAMAGE_TIERS:
+            raise ValueError(f'"{tier_key}" isn\'t a damage tier -- they are 1 to {DAMAGE_TIERS[-1]}')
+        if levels in (None, ''):
+            continue
+        if not isinstance(levels, dict):
+            raise ValueError(f'Tier {tier}\'s dice are {{level: dice}}')
+        for level_key, dice in levels.items():
+            m = _LEVEL_KEY.match(_text(level_key))
+            level = int(m.group(1)) if m else None
+            if level is None or not 1 <= level <= 20:
+                raise ValueError(f'Tier {tier}: "{level_key}" isn\'t a level from 1 to 20')
+            dice = re.sub(r'\s+', '', _text(dice)).lower()
+            if not dice:
+                continue
+            if not re.fullmatch(r'\d+d\d+', dice):
+                raise ValueError(f'Tier {tier}, level {level}: "{dice}" isn\'t dice like 3d8')
+            out.setdefault(tier, {})[level] = dice
+    return {str(t): {str(lv): out[t][lv] for lv in sorted(out[t])} for t in sorted(out)}
+
+
+def _tier_levels(m):
+    """The levels a move's tier dice go by: level 1 and its higher levels' (when its description has dice), and any
+    level its tier dice already have."""
+    levels = set()
+    if re.search(r'\d+d\d+', _text(m.get('description'))):
+        levels.add(1)
+        levels.update(int(x) for x in re.findall(r'\d+d\d+\s+at\s+level\s+(\d+)', _text(m.get('scaling')), re.I))
+    for dice in (m.get('tierDice') or {}).values():
+        levels.update(int(lv) for lv in dice)
+    return sorted(lv for lv in levels if 1 <= lv <= 20)
 
 
 def _same_but_dice(a, b, field):
@@ -509,6 +574,8 @@ def _move_entry(m, overlay):
     return {
         **{k: m.get(k) for k in _MOVE_FIELDS},
         'duration': (m.get('duration') or {}).get('raw', '') if isinstance(m.get('duration'), dict) else _text(m.get('duration')),
+        'tierDice': m.get('tierDice') or {},
+        'tierLevels': _tier_levels(m),
         'categories': m.get('categories') or [],
         'effects': len(m.get('effects') or []),
         'added': bool(patch.get('added')),
@@ -566,6 +633,8 @@ def _move_wanted(move, current):
         'description': _text(move.get('description')),
         'scaling': _text(move.get('scaling')),
         'attackRoll': bool(move.get('attackRoll')),
+        # (left out: as they are)
+        'tierDice': _tier_dice(move['tierDice']) if 'tierDice' in move else before.get('tierDice') or {},
     }
     raw_duration = _text(move.get('duration')) or 'Instantaneous'
     old_duration = before.get('duration') if isinstance(before.get('duration'), dict) else {}
@@ -601,7 +670,9 @@ def _lay_move(overlay, wanted, current, base):
     key = wanted['name'].lower()
     old_patch = overlay.get(key) or {}
     # only what differs from the file's move (an added one: all of it)
-    patch = {k: v for k, v in wanted.items() if base is None or k == 'name' or base.get(k) != v}
+    # (the file's moves have no tier dice: none is the same as theirs)
+    file_value = lambda k: (base.get(k) or {}) if k == 'tierDice' else base.get(k)
+    patch = {k: v for k, v in wanted.items() if base is None or k == 'name' or file_value(k) != v}
     if base is None:
         patch['added'] = True
     review = old_patch.get('review')
@@ -647,9 +718,19 @@ def export_moves():
         'kind': 'moves', 'exported': _now(),
         'about': 'Every move, as the DM console\'s Admin > Moves tab has it. Change what you like and import the file '
                  'there: only the moves that differ are saved, one with a new name is added. A move left out, or a field '
-                 'left out of one, stays as it is. Changing a move\'s text (not its dice) marks it "Needs a look".',
-        'moves': [{k: e[k] for k in _MOVE_EXPORT} for e in move_list()],
+                 'left out of one, stays as it is. Changing a move\'s text (not its dice) marks it "Needs a look". '
+                 '"tierDice" is its damage by damage tier: {tier 1-5: {level: dice like "3d8"}}, at its own levels; '
+                 'empty "" = not set yet (its own dice are used meanwhile). A level from 1 to 20 can be added.',
+        'moves': [{**{k: e[k] for k in _MOVE_EXPORT}, 'tierDice': _tier_skeleton(e)} for e in move_list()],
     }
+
+
+def _tier_skeleton(entry):
+    """A move's tier dice with every tier and every one of its levels there -- "" where none are set (the export's, so
+    the DM can fill them in). {} for a move with no dice and none set."""
+    levels = entry['tierLevels']
+    given = entry['tierDice']
+    return {str(t): {str(lv): (given.get(str(t)) or {}).get(str(lv), '') for lv in levels} for t in DAMAGE_TIERS} if levels else {}
 
 
 def export_species():
@@ -660,7 +741,8 @@ def export_species():
         'about': 'Every Pokedex entry, as the DM console\'s Admin > Pokedex entries tab has it, and the abilities they '
                  'name. Change what you like and import the file there: only the entries that differ are saved, one with '
                  'a new name is added. An entry left out, or a field left out of one, stays as it is. An evolution goes '
-                 'by its "criteria" (its "requirement" text is made from them).',
+                 'by its "criteria" (its "requirement" text is made from them). "damageTier" (1-5, or null while not '
+                 'set) is which of the damage tiers of a move it does -- for the DM only, the players do not see it.',
         'species': species,
         'abilities': {n: species_data.ability_description(n) for n in named},
     }

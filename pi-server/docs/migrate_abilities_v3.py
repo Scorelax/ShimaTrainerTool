@@ -360,7 +360,7 @@ EFFECTS.update({
         eff('ignore_immunity', filter={'slashing': True}),
         eff('manual', note='Can hit creatures in the Ethereal Plane.'),
     ],
-    'Royal Decree': [eff('condition', when=activated('1 action'), target='all', radiusFt=30, save={'ability': 'WIS', 'dc': None},
+    'Royal Decree': [eff('condition', when=activated('free'), target='all', radiusFt=30, save={'ability': 'WIS', 'dc': None},
                          apply='commanded', limit={'uses': 1, 'per': 'long_rest'})],
     'Vector': [eff('condition', when={'type': 'hits'}, target='target', save={'ability': 'CON', 'dc': None},
                    options=['poisoned', 'paralyzed', 'slowed'], ends=[{'type': 'long_rest'}],

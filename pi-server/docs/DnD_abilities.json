@@ -5794,7 +5794,6 @@
      },
      "kind": "roll",
      "target": "attacker",
-     "reaction": true,
      "optional": true,
      "roll": "disadvantage",
      "on": "attack_rolls",
@@ -5803,7 +5802,7 @@
        "type": "instant"
       }
      ],
-     "note": "No use limit in the text -- read as costing its reaction."
+     "note": "No use limit in the text, and no reaction cost (an ability costs an action / reaction only when its text says so -- the user's rule, 2026-12-15)."
     }
    ],
    "review": {
@@ -6436,7 +6435,7 @@
     {
      "when": {
       "type": "activated",
-      "action": "1 action"
+      "action": "free"
      },
      "kind": "condition",
      "target": "all",

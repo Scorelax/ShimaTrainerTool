@@ -5,7 +5,7 @@
 // answers questions, so it can be exercised in isolation.
 
 import { CONDITION_RULES } from './condition-rules.js';
-import { abilityStatuses } from './ability-mods.js';
+import { abilityStatuses, abilitySpeedStatuses, saveConditionHints } from './ability-mods.js';
 import { footprintForSize } from './battle-map-grid.js';
 import { abilityEntry, abilityList, nameList } from './battle-lists.js';
 
@@ -701,6 +701,7 @@ export function saveRollContext(saver, moveUser, ability) {
   for (const s of _withAbilities(moveUser)) {
     if (s.kind === 'roll' && s.on === 'saves_against_its_moves' && _abilityMatches(s, ability)) take(s, moveUser, s.roll === 'advantage' ? adv : dis);
   }
+  ctx.notes.push(...saveConditionHints(saver)); // Early Bird, Wonder Skin, Comforting Presence -- only against some conditions
   return _finish(ctx, adv, dis);
 }
 
@@ -917,7 +918,8 @@ export function maxSpeed(p) {
  * the worst slowing condition (Grappled 0, Paralyzed / Confused / Slowed half, Exhaustion 2+ half, 5+ none) scales the
  * lot. { speeds: [{type, ft, remaining}], fastest, remaining } (ft already effective); null with no speeds at all. */
 export function movementBudget(p) {
-  const statuses = p?.statuses || [];
+  // Its own speed abilities count like those statuses (Chlorophyll, Swift Swim, Quick Feet, Slow Start).
+  const statuses = [...(p?.statuses || []), ...abilitySpeedStatuses(p)];
   const override = statuses.find(s => s.kind === 'condition' && s.apply === 'speed_override' && Number.isFinite(s.value));
   const base = override ? [{ type: 'overridden', ft: override.value }]
     : [...(p?.speeds || []), ...statuses.filter(s => s.kind === 'condition' && s.apply === 'granted_flight_speed' && Number.isFinite(s.value) && s.value)

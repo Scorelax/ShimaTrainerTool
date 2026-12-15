@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave } from '../utils/ability-mods.js';
+import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -7768,41 +7768,182 @@ async function _abilityEventTriggers(holderId, trigger, otherId) {
   }
 }
 
-/** The card's Ability button: an ability used on its own turn (Healing Rain, Forest Blessing, Between Worlds,
- * Transformer...). Shows its text, asks for a form when it has several (Transformer), a dice heal's roll; the server
- * spends the action / bonus action it costs (once) and applies what it can -- anything else is logged for the table. */
+// --- Abilities used on purpose (the card's Ability button) -------------------------------------------------------------
+// Only abilities whose own text has the creature use them ("as an action", "as a bonus action", "can issue a command")
+// come here, and only those cost an action / bonus action / reaction; every other ability fires by itself on its
+// trigger and costs nothing (the user's rule, 2026-12-15).
+
+const _ONE_TARGET = new Set(['chosen', 'touched', 'self_or_touched', 'ally', 'target']);
+const _hostileTo = (a, b) => (a?.side || '') !== (b?.side || '') || (session?.battleType === 'pvp' && (a?.owner || '') !== (b?.owner || ''));
+
+/** One activated effect in a few words -- the pick list when an ability has uses at different costs (Imperial Authority). */
+function _activatedLabel(e) {
+  const who = { enemies: 'enemies', all: 'every creature in range', allies: 'allies in range', formation: 'the formation' }[e.target] || 'a creature';
+  switch (e.kind) {
+    case 'condition': return `Make ${who} ${e.apply}`;
+    case 'suppress_ability': return "Override another creature's ability";
+    case 'heal': return 'Heal';
+    case 'cure_condition': return `Cure ${(e.conditions || ['a condition']).join(' / ')}`;
+    default: return e.note || String(e.kind || '').replace(/_/g, ' ');
+  }
+}
+
+/** Formation Leader: the leader and its allies (Large or smaller), each within 5ft of the next on the map, up to 5 + half
+ * its level creatures. */
+function _formationOf(p) {
+  const max = 5 + Math.floor((Number(p.level) || 0) / 2);
+  const allies = Object.values(session?.participants || {})
+    .filter(o => o.id !== p.id && o.status === 'participating' && !_hostileTo(o, p) && footprintForSize(o.size) <= 2);
+  const chain = [p];
+  for (let i = 0; i < chain.length && chain.length < max; i++) {
+    for (const o of allies) {
+      if (chain.length >= max) break;
+      if (chain.includes(o)) continue;
+      const ft = creatureDistanceFt(session.board, chain[i], o);
+      if (ft != null && ft <= 5) chain.push(o);
+    }
+  }
+  return chain;
+}
+
+/** Who an activated effect can reach from `p` (its `target`): the candidates to pick one from (chosen, touched, ally),
+ * or everyone it covers (enemies, all, allies -- within `radiusFt` -- and the formation). A creature not on the map
+ * counts as in range. */
+function _activatedCandidates(p, e) {
+  const live = Object.values(session?.participants || {}).filter(o => o.status === 'participating');
+  const near = (o, max) => {
+    if (max == null || o.id === p.id) return true;
+    const ft = creatureDistanceFt(session.board, p, o);
+    return ft == null || ft <= max;
+  };
+  const types = (e.targetFilter?.types || []).map(t => String(t).toLowerCase());
+  const typed = (o) => !types.length || [o.type1, o.type2].some(t => types.includes(String(t || '').toLowerCase()));
+  const list = (() => {
+    switch (e.target) {
+      case 'self_or_touched': return live.filter(o => near(o, 5));
+      case 'touched': return live.filter(o => o.id !== p.id && near(o, 5));
+      case 'ally': case 'allies': return live.filter(o => o.id !== p.id && !_hostileTo(o, p) && near(o, e.radiusFt));
+      case 'enemies': return live.filter(o => _hostileTo(o, p) && near(o, e.radiusFt));
+      case 'all': return live.filter(o => o.id !== p.id && near(o, e.radiusFt));
+      case 'formation': return _formationOf(p);
+      default: return live.filter(o => (o.id !== p.id || e.kind === 'heal') && near(o, e.radiusFt)); // chosen / target
+    }
+  })();
+  return list.filter(typed);
+}
+
+/** A pick list of creatures (pickOneMoveName's popup); two of the same name are told apart by their trainer. */
+async function _pickParticipant(list, title, message) {
+  const label = (o) => `${o.name}${list.filter(x => x.name === o.name).length > 1 ? ` (${o.owner || o.side || o.id})` : ''}`;
+  const pick = await pickOneMoveName(list.map(label), { title, message });
+  return pick ? list.find(o => label(o) === pick) || null : null;
+}
+
+/** The card's Ability button: an ability used on its own turn (Healing Rain, Forest Blessing, Healer, Between Worlds,
+ * Transformer...). Shows its text, asks which use when it has several (Transformer's forms, Imperial Authority's action /
+ * bonus action), who it's used on, and any roll; everything is asked BEFORE anything is sent, so backing out costs
+ * nothing. The server spends the action / bonus action it costs (once, with one use of its limit) and applies each
+ * effect to its creature -- anything it can't play out is logged for the table. */
 async function _useActivatedAbility(participantId) {
   const p = session?.participants?.[participantId];
   if (!p) return;
   let effects = activatedAbilityEffects(p);
   if (!effects.length) return;
   const ability = effects[0].ability;
+  effects = effects.filter(t => t.ability === ability);
   const desc = effectiveAbilities(p).find(a => a.name === ability)?.description || '';
-  const options = [...new Set(effects.map(t => t.effect.choice?.option).filter(Boolean))];
-  if (options.length) {
-    const pick = await pickOneMoveName(options, { title: ability, message: desc });
+  const forms = [...new Set(effects.map(t => t.effect.choice?.option).filter(Boolean))];
+  const costs = [...new Set(effects.map(t => t.effect.when?.action || ''))];
+  if (forms.length) {
+    const pick = await pickOneMoveName(forms, { title: ability, message: desc });
     if (!pick) return;
     effects = effects.filter(t => !t.effect.choice || t.effect.choice.option === pick);
+  } else if (costs.length > 1) {
+    const uses = new Map(costs.map(cost => [
+      `${effects.filter(t => (t.effect.when?.action || '') === cost).map(t => _activatedLabel(t.effect)).join(' + ')} (${cost})`, cost]));
+    const pick = await pickOneMoveName([...uses.keys()], { title: ability, message: desc });
+    if (!pick) return;
+    effects = effects.filter(t => (t.effect.when?.action || '') === uses.get(pick));
   } else if (!(await showCombatConfirm(desc || `Use ${ability}?`, { title: ability, yesLabel: `Use ${ability}`, noLabel: 'Cancel' }))) {
     return;
   }
-  let spend = true;
+  // A skill check the ability needs first (Filter System's Medicine check).
+  const check = effects.find(t => t.effect.check)?.effect.check;
+  if (check && !(await showCombatConfirm(`Did ${p.name}'s ${check.skill || 'skill'} check succeed?`,
+    { title: ability, yesLabel: 'It succeeded', noLabel: 'It failed' }))) return;
+
+  // Plan: who each effect reaches, and its roll / choice.
+  const plan = [];
+  const picked = new Map(); // one-target kind -> the creature picked (Filter System's cure and heal share it)
   for (const { index, effect: e } of effects) {
-    let amount = null;
-    if (e.kind === 'heal' && e.amount?.dice) {
-      // "2d4 + WIS", scaling with level ({ "5": "2d6", ... })
-      let dice = e.amount.dice;
-      for (const [lvl, d] of Object.entries(e.scaling || {})) if (typeof d === 'string' && (Number(p.level) || 0) >= Number(lvl)) dice = d;
-      const plus = e.amount.plus ? Number(p[`${String(e.amount.plus).toLowerCase()}Mod`]) || 0 : 0;
-      amount = await promptHealRoll({ dice, moveModBonus: plus, targetName: p.name, moveName: ability, bonusSource: e.amount.plus || 'MOVE' });
-      if (amount == null) return;
+    const kind = e.target || 'self';
+    if (e.save && e.save.dc == null) { plan.push({ index, e, reminder: true }); continue; } // no DC yet (Royal Decree) -- the table's
+    let targets = [p];
+    if (_ONE_TARGET.has(kind)) {
+      if (!picked.has(kind)) {
+        const list = _activatedCandidates(p, e);
+        if (!list.length) { showCombatAlert(`There's no one ${kind.includes('touch') ? `${p.name} can touch` : 'it can be used on'} right now.`, { title: ability }); return; }
+        const one = await _pickParticipant(list, ability, `Who does ${p.name} use ${ability} on?`);
+        if (!one) return;
+        picked.set(kind, one);
+      }
+      targets = [picked.get(kind)];
+    } else if (kind !== 'self') {
+      targets = _activatedCandidates(p, e);
+      if (kind === 'formation' && targets.length < 5) {
+        showCombatAlert(`A formation needs at least 5 creatures, each within 5ft of the next -- ${p.name} has ${targets.length} lined up.`, { title: ability });
+        return;
+      }
     }
+    for (const t of targets) {
+      let amount = null, value = null;
+      if (e.kind === 'heal' && e.amount?.dice) {
+        // "2d4 + WIS", scaling with level ({ "5": "2d6", ... })
+        let dice = e.amount.dice;
+        for (const [lvl, d] of Object.entries(e.scaling || {})) if (typeof d === 'string' && (Number(p.level) || 0) >= Number(lvl)) dice = d;
+        const plus = e.amount.plus ? Number(p[`${String(e.amount.plus).toLowerCase()}Mod`]) || 0 : 0;
+        amount = await promptHealRoll({ dice, moveModBonus: plus, targetName: t.name, moveName: ability, bonusSource: e.amount.plus || 'MOVE' });
+        if (amount == null) return;
+      }
+      if (e.kind === 'cure_condition' && e.pickOne) {
+        // Healer / Filter System cure ONE condition: which, when the creature has several.
+        const has = [...new Set((t.statuses || []).filter(s => s.kind === 'condition'
+          && ((e.conditions || []).includes(s.apply) || (e.negativeConditions && NEGATIVE_CONDITION_NAMES.has(s.apply)))).map(s => s.apply))];
+        if (!has.length) { showCombatAlert(`${t.name} has nothing ${ability} can cure.`, { title: ability }); return; }
+        value = has.length === 1 ? has[0] : await pickOneMoveName(has, { title: ability, message: `Which condition does ${ability} cure on ${t.name}?` });
+        if (!value) return;
+      }
+      if (e.save) {
+        const outcome = await confirmSecondarySave(t, t.name, { dc: Number(e.save.dc) || 0, ability: e.save.ability,
+          title: `${p.name}'s ${ability} -- ${e.save.ability} save`, moveUser: p });
+        if (!outcome) return;
+        if (outcome.passed) continue;
+      }
+      plan.push({ index, e, target: t, amount, value });
+    }
+  }
+
+  if (!plan.length) {
+    showCombatAlert(`No one is in range of ${p.name}'s ${ability} right now.`, { title: ability });
+    return;
+  }
+  // Send: the first call spends the action / bonus action and the use.
+  let spend = true;
+  for (const step of plan) {
     try {
-      await CombatAPI.abilityTrigger(participantId, ability, index, participantId, amount, null, spend);
+      if (step.reminder) {
+        await CombatAPI.abilityReminder(participantId, ability, step.index);
+        continue;
+      }
+      await CombatAPI.abilityTrigger(participantId, ability, step.index, step.target.id, step.amount, step.value, spend);
       spend = false;
+      // Healer's "roll a d4: on 1-2 the condition moves to itself" and the like -- the note, for the table.
+      if (step.e.kind === 'cure_condition' && step.e.pickOne && step.e.note) {
+        await CombatAPI.abilityReminder(participantId, ability, step.index, step.target.id).catch(() => {});
+      }
     } catch (err) {
       showCombatAlert(err.message, { title: ability });
-      return;
+      if (spend) return; // nothing spent -- not its turn, the action's gone, no uses left
     }
   }
 }

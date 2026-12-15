@@ -39,6 +39,7 @@ import { moveCostFt, altitudeLimits, blockedCellOnPath, isLevitating, movementBu
 import { injectBattleMapStyles, zoneKindsByCell, legendHtml, spriteTransform, unwrapAngle, activeTerrainSummary } from './battle-map-view.js';
 import { coneSquares, coneHits, coneOutlineSvg, injectConeStyles } from './cone-area.js';
 import { moveReachFt, areaPlacementFt } from './move-range.js';
+import { abilityReachFt } from './ability-mods.js';
 import { attachMapZoom, zoomControlsHtml, injectMapZoomStyles, visibleFraction } from './map-zoom.js';
 import { lineFtFromRange, lineGeometry, lineAimOrigin, lineCells, lineCellsHtml, lineHits, lineGuideStyle, lineOutlineSvg, angleToPointer, injectLineStyles } from './line-area.js';
 
@@ -734,7 +735,7 @@ function _rangeOptions(p) {
   try { rows = JSON.parse(sessionStorage.getItem('moves') || '[]'); } catch { /* no move list -- the plain distances */ }
   const own = (p?.moves || []).map((name) => {
     const range = rows.find(r => r.name === name)?.range;
-    const ft = moveReachFt(range, p?.size) ?? areaPlacementFt(range) ?? Number(/^(\d+)\s*ft/i.exec(String(range || '').trim())?.[1] || 0);
+    const ft = moveReachFt(range, p?.size, abilityReachFt(p)) ?? areaPlacementFt(range) ?? Number(/^(\d+)\s*ft/i.exec(String(range || '').trim())?.[1] || 0);
     return ft > 0 ? { ft, label: `${name} · ${ft}ft` } : null;
   }).filter(Boolean).sort((a, b) => a.ft - b.ft);
   return [...own, ...[...new Set([...RANGE_STEPS, _rangeFt])].sort((a, b) => a - b).filter(ft => !own.some(o => o.ft === ft)).map(ft => ({ ft, label: `${ft}ft` }))];

@@ -1542,6 +1542,8 @@ def _type_multiplier(conn, attack_type, defend_type1, defend_type2, target=None,
             return 0
         if s.get('apply') == 'resistance_upgrade':
             v = s.get('value')
+            if str(attack_type).upper() in {str(x).upper() for x in s.get('exceptTypes') or ()}:
+                continue  # Between Worlds: "resistance to all damage except psychic and fairy"
             if v == 'all' or (v and str(v).upper() == str(attack_type).upper()):
                 result = _bump_one_step_better(result)
     return result
@@ -3332,7 +3334,8 @@ _END_TYPES = ('rounds', 'until_turn', 'save', 'concentration', 'encounter', 'lon
 # target's) with this field saying who actually receives it. Every other
 # repeat heal (Aqua Ring, Ingrain) is self-only, so holder and recipient
 # were always the same participant before this.
-_STATUS_FIELDS = ('kind', 'apply', 'value', 'value2', 'stat', 'amount', 'set', 'roll', 'on', 'note', 'repeat', 'ability', 'healTargetId', 'against', 'appliesTo', 'noSwitch', 'tick', 'custom')
+_STATUS_FIELDS = ('kind', 'apply', 'value', 'value2', 'stat', 'amount', 'set', 'roll', 'on', 'note', 'repeat', 'ability', 'healTargetId', 'against', 'appliesTo', 'noSwitch', 'tick', 'custom',
+                  'exceptTypes')
 
 
 def _statuses_of(participant):
@@ -3445,8 +3448,10 @@ def _apply_status(state, target_id, spec):
         raise ValueError(f"{target['name']} is immune to that ({terrain_block})")
     # Abilities (abilities.py): Limber, Insomnia, Own Tempo... on the target itself, an ally's aura in range (Sweet
     # Veil, Flower Veil), or a stat lock against someone else lowering a stat (Clear Body, Big Pecks...).
-    ability_block = (abilities.condition_block(state, target_id, spec, _grid_distance_ft, _hostile)
-                     or abilities.stat_lock_block(state, target_id, spec))
+    # Synchronize hands its condition back "even if otherwise immune" (`ignoreImmunity`) -- abilities don't stop it.
+    ability_block = None if spec.get('ignoreImmunity') else (
+        abilities.condition_block(state, target_id, spec, _grid_distance_ft, _hostile)
+        or abilities.stat_lock_block(state, target_id, spec))
     if ability_block:
         raise ValueError(f"{target['name']} is immune to that ({ability_block})")
     raw_ends = spec.get('ends') or []
@@ -4167,12 +4172,15 @@ def _ability_use_ok(state, holder, ability, index, effect):
     return True
 
 
-def _ability_heal(state, holder, amount, ability, pool='HP'):
+def _ability_heal(state, holder, amount, ability, pool='HP', source=None):
+    """Heals `holder`; `source` is the ability's owner when it heals another creature (Forest Blessing)."""
     field, max_field = ('currentVP', 'maxVP') if pool == 'VP' else ('currentHP', 'maxHP')
     gained = max(0, min((holder.get(max_field) or 0) - (holder.get(field) or 0), amount))
     if gained:
         holder[field] = (holder.get(field) or 0) + gained
-        _log_event(state, 'heal', text=f"{holder['name']}'s {ability}: +{gained} {pool}", actorId=holder['id'], actorName=holder['name'],
+        owner = source or holder
+        who = f"{holder['name']} " if owner is not holder else ''
+        _log_event(state, 'heal', text=f"{owner['name']}'s {ability}: {who}+{gained} {pool}", actorId=owner['id'], actorName=owner['name'],
                    targetId=holder['id'], targetName=holder['name'], amount=gained)
 
 
@@ -4294,8 +4302,8 @@ def _ability_turn_auras(state, pid, point):
         if hid == pid or holder.get('status') != 'participating':
             continue
         for ab, i, e in abilities.triggered(state, hid, f'creature_{point}_of_turn_within'):
-            enemy = (creature.get('owner') or '') != (holder.get('owner') or '') or (creature.get('side') or '') != (holder.get('side') or '')
-            if e.get('target') == 'enemies' and not enemy:
+            # Another player's creature on the same side is an ally, not an enemy (PvE with several trainers).
+            if e.get('target') == 'enemies' and not _hostile(state, creature, holder):
                 continue
             radius = e.get('radiusFt')
             if radius is not None:
@@ -4345,17 +4353,28 @@ def _ability_condition_gained(state, target_id, new, source_id):
     if new.get('kind') != 'condition' or not source_id or source_id == target_id:
         return
     holder = state['participants'].get(target_id)
+    source = state['participants'].get(source_id)
+    if not holder or not source:
+        return
+    from_move = bool(_move_record(new.get('moveName')))  # not an ability (Static), the DM's own badge or the like
     for ab, _, e in abilities.triggered(state, target_id, 'condition_gained'):
-        wanted = (e.get('when') or {}).get('conditions')
+        when = e.get('when') or {}
+        wanted = when.get('conditions')
         if wanted and new.get('apply') not in wanted:
             continue
-        if (e.get('when') or {}).get('negative') and new.get('apply') not in abilities.NEGATIVE_CONDITIONS:
+        if when.get('negative') and new.get('apply') not in abilities.NEGATIVE_CONDITIONS:
             continue
+        if when.get('fromMove') and not from_move:
+            continue  # Defiant, Shield Dust: "a move that gives it a status condition"
+        if when.get('byEnemy') and not _hostile(state, source, holder):
+            continue  # Shield Dust: "from an enemy move"
         kind = e.get('kind')
         if kind == 'condition' and e.get('valueFrom') == 'gained_condition':
             try:
                 _apply_status(state, source_id, {'kind': 'condition', 'apply': new.get('apply'), 'sourceId': target_id,
-                                                  'moveName': ab, 'ends': new.get('ends') or [], 'fromSynchronize': True})
+                                                  'moveName': ab, 'ends': new.get('ends') or [], 'fromSynchronize': True,
+                                                  'ignoreImmunity': bool(e.get('ignoreImmunity')),
+                                                  **({'value': new['value']} if new.get('value') is not None else {})})
             except ValueError as err:
                 _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: {err}", actorId=target_id, actorName=holder['name'])
         elif kind == 'roll':
@@ -4380,14 +4399,21 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
     if not entry:
         raise ValueError(f"{holder['name']} doesn't have that ability effect")
     ab, i, e = entry
-    if not _ability_use_ok(state, holder, ab, i, e):
+    when = (e.get('when') or {})
+    activated = when.get('type') == 'activated'
+    # An activated ability used once may reach several creatures (Royal Decree, Spotless, Transformer's form effects):
+    # one use, counted on the call that spends its action.
+    if (spend or not activated) and not _ability_use_ok(state, holder, ab, i, e):
         raise ValueError(f"{holder['name']}'s {ab} has no uses left this battle")
     kind = e.get('kind')
     fixed = abilities.resolve_amount(holder, e.get('amount'))
     value = fixed if fixed is not None else amount
     spec_base = {'sourceId': holder_id, 'moveName': ab, 'ends': e.get('ends') or []}
-    when = (e.get('when') or {})
-    if when.get('type') == 'activated' and spend:
+    if activated and spend and e.get('choice'):
+        # A new form (Transformer, Void Manifest) replaces the one before -- its bonuses don't pile up.
+        for s in [s for s in _statuses_of(holder) if s.get('moveName') == ab and s.get('sourceId') == holder_id]:
+            _remove_status(state, holder_id, s['id'], f'{ab}: form changed')
+    if activated and spend:
         # An ability used on its own turn: it costs the action / bonus action its `when.action` names.
         if not _holds_floor(state, holder_id):
             raise ValueError(f"{holder['name']} can only use {ab} on its own turn")
@@ -4428,7 +4454,21 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
     if kind == 'cure_condition':
         for s in [s for s in _statuses_of(target) if s.get('kind') == 'condition' and (
                 s.get('apply') in (e.get('conditions') or []) or (e.get('negativeConditions') and s.get('apply') in abilities.NEGATIVE_CONDITIONS))]:
+            if value_text and s.get('apply') != value_text:
+                continue  # Healer / Filter System cure ONE condition -- the one the app asked about
             _remove_status(state, target_id, s['id'], f'cured by {ab}')
+        return
+    if kind == 'resistance' and activated:
+        # Between Worlds: resistance to all damage (but psychic and fairy) until the start of its next turn -- the type
+        # chart's own one-step-better status.
+        types = e.get('damageTypes')
+        for v in (['all'] if types == 'all' else list(types or [])):
+            _apply_status(state, target_id, {**spec_base, 'kind': 'condition', 'apply': 'resistance_upgrade', 'value': v,
+                                             'exceptTypes': list(e.get('exceptTypes') or [])})
+        return
+    if kind == 'suppress_ability':
+        # Imperial Authority's override: the other creature's ability stops working.
+        _apply_status(state, target_id, {**spec_base, 'kind': 'condition', 'apply': 'abilities_suppressed'})
         return
     if kind in ('retaliate', 'deal_damage'):
         if not value or value <= 0:
@@ -4443,19 +4483,23 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
     elif kind == 'stat':
         _ability_stat(state, holder_id, target_id, ab, e)
     elif kind == 'roll':
-        _apply_status(state, target_id, {**spec_base, 'kind': 'roll', 'roll': e.get('roll'), 'on': e.get('on')})
+        # `ability`: only saves of that ability (Formation Leader's Strength saves)
+        _apply_status(state, target_id, {**spec_base, 'kind': 'roll', 'roll': e.get('roll'), 'on': e.get('on'),
+                                         **({'ability': e['ability']} if e.get('ability') else {})})
     elif kind == 'attack_bonus':
         # Transformer's Attack form: +N to its attack rolls, as the usual attack-roll stat status.
         _apply_status(state, target_id, {**spec_base, 'kind': 'stat', 'stat': 'attack_rolls',
                                          'amount': abilities.resolve_amount(holder, e.get('amount')) or 0})
     elif kind == 'heal':
         if value and value > 0:
-            _ability_heal(state, target if e.get('target') in ('chosen', 'allies', 'ally') else holder, value, ab,
-                          e.get('pool') if e.get('pool') in ('HP', 'VP') else 'HP')
-    elif when.get('type') == 'activated':
+            _ability_heal(state, target if e.get('target') in ('chosen', 'allies', 'ally', 'touched', 'self_or_touched') else holder, value, ab,
+                          e.get('pool') if e.get('pool') in ('HP', 'VP') else 'HP', source=holder)
+    elif activated:
         # Anything else an activated ability does is the table's to play out -- the use (and its cost) is logged above.
-        if e.get('note'):
-            _log_event(state, 'ability', text=f"{ab}: {e['note']}", actorId=holder_id, actorName=holder['name'])
+        about = f" ({target['name']})" if target_id != holder_id else ''
+        if e.get('note') or about:
+            _log_event(state, 'ability', text=f"{ab}{about}: {e.get('note') or abilities.description(ab)}",
+                       actorId=holder_id, actorName=holder['name'], targetId=target_id, targetName=target['name'])
     else:
         raise ValueError(f"{ab}'s {kind} effect isn't triggered this way")
 
@@ -5405,7 +5449,7 @@ def _fmt_ft(n):
     return int(n) if n == int(n) else n
 
 
-def _movement_budget(participant):
+def _movement_budget(participant, state=None):
     """(fastest_effective_ft, best_remaining_ft) for `participant`'s own
     movement this turn -- shared by _move_token (checks a travel distance
     against best_remaining) and _stand_up (costs half of fastest_effective_ft
@@ -5429,7 +5473,15 @@ def _movement_budget(participant):
     (additive first, then multiplicative, then the existing debuff-only
     `multiplier` below) -- both can scope to one movement type via
     `appliesTo` (Surface Glide's own "on/in water" only ever touches
-    `swimming`) or apply to every entry (`'all'`, the default)."""
+    `swimming`) or apply to every entry (`'all'`, the default).
+
+    With `state`, the creature's own speed abilities count too (Chlorophyll,
+    Swift Swim, Quick Feet, Slow Start -- abilities.speed_statuses), the same
+    way as those statuses."""
+    if state is not None and participant.get('id'):
+        extra = abilities.speed_statuses(state, participant['id'], participant)
+        if extra:
+            participant = {**participant, 'statuses': list(participant.get('statuses') or []) + extra}
     override = speed_override(participant)
     if override is not None:
         speeds = [{'type': 'overridden', 'ft': override}]
@@ -5470,7 +5522,7 @@ def _stand_up(state, pid):
     if incap:
         raise ValueError(f"{participant['name']} is {incap['apply']} and can't stand up")
 
-    fastest, best_remaining = _movement_budget(participant)
+    fastest, best_remaining = _movement_budget(participant, state)
     if fastest:
         cost = fastest / 2
         if cost > best_remaining:
@@ -5552,7 +5604,7 @@ def _move_token(state, pid, col, row, z=None):
             raise ValueError(f"{participant['name']} can't move through ({wall[0]}, {wall[1]}) -- that square is blocked")
     if participant.get('speeds'):
         distance_ft = _move_cost_ft(state, participant, current['col'], current['row'], col, row, z0, z1) if current else 0
-        _, best_remaining = _movement_budget(participant)
+        _, best_remaining = _movement_budget(participant, state)
         best_remaining = _fmt_ft(best_remaining)
         if distance_ft > best_remaining:
             raise ValueError(f"Not enough movement left ({best_remaining}ft remaining, this move needs {distance_ft}ft)")

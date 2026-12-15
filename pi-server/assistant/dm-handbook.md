@@ -72,6 +72,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   this?" (on Use Move, or on the action button); Yes goes ahead, Cancel leaves everything as it was. End Turn stays on
   the creature whose turn it is, and Hold Action stays an own-turn thing. Players' creatures still only act on their
   own turn.
+- **Abilities** fire by themselves when their trigger happens (being hit, the start of a turn, rain...) and cost
+  nothing. Only an ability whose text says the creature uses it ("as an action", "as a bonus action", "as a reaction")
+  costs that, and those get a 🌀 button in the card's Actions row. The button asks which use (Imperial Authority's action
+  or bonus action, Transformer's form) and who it's for: one creature picked from a list (Forest Blessing, Healer), or
+  everyone it covers (enemies, allies in range, Formation Leader's formation). An effect the app can't play out (Royal
+  Decree, which has no save DC yet) goes into the log as a reminder.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
   button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
   work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.

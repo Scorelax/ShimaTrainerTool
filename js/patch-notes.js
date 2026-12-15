@@ -30,10 +30,18 @@ export const PATCH_NOTES = [
         "📐 Cone and Line on the battle map have a length list now: pick one of your moves or any distance from 5ft to 120ft and see what it would cover.",
         "🌟 Supernova can be charged: let it go right away at 30ft, or keep charging for 60ft next turn and 100ft the turn after.",
         "🐛 Fixed multiple move bugs.",
+        "⚡ Speed abilities count on the map now: Chlorophyll, Swift Swim, Sand Rush, Slush Rush, Quick Feet and Slow Start change how far you can move.",
+        "🦒 Long Reach gives your melee moves 5ft extra reach.",
+        "🌟 Abilities that help your allies work now: Victory Star (+1 to hit), Battery, Flower Gift and Flower Veil.",
+        "🌀 Abilities you use yourself ask who they're for: Forest Blessing heals the Pokémon you pick, Healer cures the one you touch, Imperial Authority frightens your enemies (it used to frighten itself...).",
+        "💡 The save window reminds you of abilities that give advantage against one condition (Early Bird, Wonder Skin, Comforting Presence).",
+        "🐛 Fixed a bunch of abilities: Synchronize, Plus and Minus with a friend's Pokémon, Bad Dreams no longer hurts sleeping allies, Defiant, Transformer's forms, Between Worlds and Curiosity.",
       ],
     },
     dm: {
       items: [
+        "🌀 Abilities only cost an action, bonus action or reaction when their text says so; the rest fire by themselves. Proper Form no longer costs a reaction, and Royal Decree no longer costs an action (it's a reminder for now, since its save DC isn't set).",
+        "🐛 Ability fixes: speed abilities on the map, Long Reach, ally auras (Victory Star, Battery, Flower Gift, Flower Veil), Imperial Authority, Forest Blessing, Healer, Spotless and Formation Leader hit the right creatures, Synchronize ignores immunity, Bad Dreams and Frigid Aura spare other players' Pokémon, Transformer's forms replace each other.",
         "🔗 New Table zoom button next to your zoom buttons: turn it off to zoom on your own screen only, while the table keeps showing the whole map.",
         "⇄ Players can switch Pokémon on the adventure map now: they tap their trainer, then Switch Pokémon.",
         "✋ Zoomed in? Drag the map with the right mouse button, or hold Space and drag. The map editors also have a ✋ button: turn it on and any drag (or one finger) moves the map.",

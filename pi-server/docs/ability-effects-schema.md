@@ -65,9 +65,33 @@ Status 2026-10-09: all 348 abilities done -- 305 with effects, 43 `unknown`, 18 
     valueFrom used_move_type and fixed heals applied, the rest reminded) and others' `creature_used_move`
     (nameMatch -- Dancer). The attack step lists `attack_roll_against`, an ally side's `enemy_attack_roll` and
     `ally_targeted` redirects in range, and the attacker's `before_attack_roll` (`attackRollReminders`).
+- Audit fixes (2026-12-15, a per-ability check against the texts):
+  - **Costs rule (the user's):** an ability costs an action / bonus action / reaction only when its text says so --
+    everything else fires on its trigger for free. `when.action` and `reaction: true` only on abilities whose text
+    names them (Proper Form lost its reaction, Royal Decree's action is `free`).
+  - Activated (combat-wip.js `_useActivatedAbility`): picks the use when effects have different `when.action`
+    (Imperial Authority) or a `choice.option`; resolves `target` -- one creature picked (chosen / touched (5ft) /
+    self_or_touched / ally / target, `targetFilter.types`) or everyone covered (enemies / all / allies within
+    `radiusFt`; `formation` = a chain of allies each within 5ft, Large or smaller, 5 + half its level, at least 5);
+    `pickOne` cures ask which condition (sent as `value`); `check` asks if the skill check succeeded; a save with
+    `dc: null` becomes a reminder. Everything is asked before anything is sent; the first call has `spend=1`, and
+    only that call counts the `limit` use. A new `choice` form removes the old form's statuses. Server applies
+    `resistance` (Between Worlds -> `resistance_upgrade` with `exceptTypes`), `suppress_ability`
+    (`abilities_suppressed`), heals on touched / chosen targets, and a roll's `ability` (Formation Leader: STR saves).
+  - Speed: passive `stat` speed / swim_speed / flying_speed effects count in both movement budgets
+    (abilities.py `speed_statuses`, ability-mods.js `abilitySpeedStatuses`); `combat_round_at_most` is judged on the
+    server too (Slow Start). `stat: reach` adds to melee reach (move-range.js `moveReachFt`'s `extraMeleeFt`).
+  - Ally auras (`target: allies`, passive, within `radiusFt`, `targetFilter.types`): attack_bonus / roll as virtual
+    statuses (Victory Star, Flower Veil), damage_mod in moveAbilityMods (Battery, Flower Gift). `vsConditions` saves
+    (Early Bird, Wonder Skin, Comforting Presence) are 💡 hints in the save popup (`saveConditionHints`) -- it doesn't
+    know what a save is against. `firstUseInEncounter` reads the battle log's move-used lines (Curiosity).
+  - `condition_gained` honours `fromMove` (the condition's moveName is a move, not an ability) and `byEnemy`;
+    Synchronize's `ignoreImmunity` skips ability immunities. Allies vs enemies everywhere use routes_combat's
+    `_hostile` (same side, and the same trainer in PvP) -- `ally_has_ability` (Plus / Minus) also needs the ally in
+    the battle.
 - Not modelled at all yet: item-driven triggers (berry_eaten, enemy_used_consumable_item), ally_drain_heal,
-  save_failed (Steadfast), firstUseInEncounter, ally auras that change dice or flat damage (Battery, Flower Gift,
-  Victory Star).
+  save_failed (Steadfast); environment gates other than `outside` (water, desert, arctic... -- only the weather half
+  of those `any_of` gates works); `dm_confirms` gates (always off).
 
 `DnD_abilities.json` -- one entry per ability (built from the Pi's cached dex by
 `build_abilities_list.py`; the rebuild only refreshes `description` and `pokemon`, so

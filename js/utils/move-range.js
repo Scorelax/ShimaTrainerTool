@@ -1,6 +1,7 @@
 // How far a move reaches, and how far apart two creatures on the battle map are.
 //  - moveReachFt(rangeText, size): the farthest a TARGET may be for a move aimed at creatures -- "Melee"/"Touch" 5ft,
-//    "30ft." 30ft, "10ft. melee" 10ft; Huge (and bigger) creatures add 5ft to melee/touch reach. null = no per-target
+//    "30ft." 30ft, "10ft. melee" 10ft; Huge (and bigger) creatures add 5ft to melee/touch reach, and so does an ability
+//    like Long Reach (`extraMeleeFt` -- ability-mods.js's abilityReachFt). null = no per-target
 //    limit: "Self", areas (radius/cone/line/... -- the area tools decide who's in), "Varies", "Any", miles.
 //  - areaPlacementFt(rangeText): for an area dropped "at a point in range" ("50ft., 10ft. radius"), how far from the
 //    caster its centre may go.
@@ -10,13 +11,13 @@ import { footprintForSize } from './battle-map-grid.js';
 
 const AREA_WORDS = /radius|cone|line|circle|sphere|cylinder|dome|wide/i;
 
-export function moveReachFt(rangeText, size = '') {
+export function moveReachFt(rangeText, size = '', extraMeleeFt = 0) {
   const t = String(rangeText || '').trim().toLowerCase();
   if (!t || /varies|\bany\b|mile/.test(t) || AREA_WORDS.test(t)) return null;
   const bigReach = footprintForSize(size) >= 3 ? 5 : 0; // Huge and up: +5ft on melee moves
   const melee = /melee|touch/.test(t);
   const ft = /(\d+)\s*ft/.exec(t);
-  if (melee) return (ft ? Number(ft[1]) : 5) + bigReach;
+  if (melee) return (ft ? Number(ft[1]) : 5) + bigReach + (Number(extraMeleeFt) || 0);
   return ft ? Number(ft[1]) : null; // "Self" alone -> null
 }
 

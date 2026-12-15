@@ -9,6 +9,7 @@
 // don't know about move data, so combat-wip.js injects the rules.
 import { showCombatAlert } from './combat-alert.js';
 import { moveReachFt, creatureDistanceFt } from './move-range.js';
+import { abilityReachFt } from './ability-mods.js';
 import { coverBetween, coverText } from './cover.js';
 
 // "Self (15ft. cone)", "50ft. line": aimed from the caster, so cover from the caster counts for them too.
@@ -58,7 +59,7 @@ export function filterTargetable(participants, moveName, session = null, casterI
   list.partialCover = new Map();
   const caster = session?.participants?.[casterId];
   const rangeText = _rangeResolver(moveName);
-  const reach = caster ? moveReachFt(rangeText, caster.size) : null;
+  const reach = caster ? moveReachFt(rangeText, caster.size, abilityReachFt(caster)) : null; // Long Reach
   if (reach == null && !(caster && LINE_OR_CONE.test(rangeText))) {
     if (list.length && casterId) _noTargetHandler?.(casterId, moveName, true);
     return list;
@@ -94,7 +95,7 @@ export function filterTargetable(participants, moveName, session = null, casterI
 export function moveCover(session, attackerId, targetId, moveName) {
   const attacker = session?.participants?.[attackerId];
   const rangeText = _rangeResolver(moveName);
-  if (!attacker || !targetId || (moveReachFt(rangeText, attacker.size) == null && !LINE_OR_CONE.test(rangeText))) return null;
+  if (!attacker || !targetId || (moveReachFt(rangeText, attacker.size, abilityReachFt(attacker)) == null && !LINE_OR_CONE.test(rangeText))) return null;
   const cover = coverBetween(session, attackerId, targetId);
   return cover.level === 'none' ? null : cover;
 }

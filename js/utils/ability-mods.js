@@ -28,10 +28,11 @@ export function setAbilityData(map, texts = {}) {
 
 export function setAbilitySession(session) { _session = session; }
 
-const NEGATIVE = new Set(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'paralyzed', 'petrified',
+export const NEGATIVE_CONDITION_NAMES = new Set(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'paralyzed', 'petrified',
   'poisoned', 'prone', 'restrained', 'stunned', 'unconscious', 'exhaustion', 'burned', 'frozen', 'asleep', 'confused', 'flinched',
   'slowed', 'taunted', 'drowsy', 'cursed', 'infested', 'seeded', 'bleeding', 'infected', 'disoriented', 'switch_locked', 'trapped',
   'move_disabled']);
+const NEGATIVE = NEGATIVE_CONDITION_NAMES;
 
 /** The creature's ability names (one, normally): ability swaps applied, none while suppressed. */
 export function abilityNamesOf(p) {
@@ -90,6 +91,9 @@ export function abilityTriggers(p, trigger, event = {}, target = null) {
 }
 
 const _sameSide = (a, b) => (a?.owner || '') === (b?.owner || '') && (a?.side || '') === (b?.side || '');
+// Allies: the same side -- and, in PvP where everyone is a 'player', the same trainer (routes_combat.py's _hostile).
+const _allied = (a, b) => (a?.side || '') === (b?.side || '') && (_session?.battleType !== 'pvp' || (a?.owner || '') === (b?.owner || ''));
+const _live = (p) => ({ ...(_session?.participants?.[p?.id] || {}), ...(p || {}) });
 // Nearest squares of the two footprints (a Large creature reaches from any of its squares) -- move-range.js.
 const _feetBetween = (a, b) => creatureDistanceFt(_session?.board, a, b);
 
@@ -188,8 +192,9 @@ export function gateHolds(p, gate, target = null) {
     case 'self_no_held_item': return !String(p?.item || '').trim();
     case 'self_level_at_least': return (Number(p?.level) || 0) >= gate.n;
     case 'combat_round_at_most': return _session ? (Number(_session.round) || 1) <= gate.n : null;
+    // Plus / Minus: another creature on its side (any trainer's, in PvE) that's in the battle right now.
     case 'ally_has_ability': return _session ? Object.values(_session.participants || {}).some(o => o.id !== p.id
-      && (o.owner || '') === (p.owner || '') && abilityNamesOf(o).some(n => (gate.any || []).includes(n))) : null;
+      && o.status === 'participating' && _allied(o, p) && abilityNamesOf(o).some(n => (gate.any || []).includes(n))) : null;
     default: break;
   }
   if (!target) return null;
@@ -210,6 +215,79 @@ const _needsTarget = (e) => (e.while || []).some(function needs(g) {
   return /^(target_|ally_adjacent)/.test(g.type || '') || (g.gates || []).some(needs) || (g.gate ? needs(g.gate) : false);
 });
 const _isPassiveSelf = (e) => (e.when?.type || 'passive') === 'passive' && (e.target || 'self') === 'self';
+
+// --- auras from allies -------------------------------------------------------------------------------------------------
+
+/** [{ ability, effect, holder }] for the always-on `target: allies` effects of `kinds` that other creatures on p's side
+ * give it: in the battle, within the effect's radius, its gates holding for the holder, and p matching its targetFilter
+ * (Flower Veil: grass-types). Victory Star, Battery, Flower Gift, Flower Veil. */
+function _allyAuras(p, kinds) {
+  const me = _live(p);
+  if (!_session || !me.id) return [];
+  const out = [];
+  for (const holder of Object.values(_session.participants || {})) {
+    if (holder.id === me.id || holder.status !== 'participating' || !_allied(holder, me)) continue;
+    for (const { ability, effect: e } of abilityEffectsOf(holder)) {
+      if ((e.when?.type || 'passive') !== 'passive' || e.target !== 'allies' || !kinds.includes(e.kind)) continue;
+      const types = e.targetFilter?.types;
+      if (types && !types.some(t => _types(me).includes(String(t).toLowerCase()))) continue;
+      if (e.radiusFt != null) {
+        const ft = _feetBetween(holder, me);
+        if (ft == null || ft > e.radiusFt) continue;
+      }
+      if (_gatesHold(holder, e, null)) out.push({ ability, effect: e, holder });
+    }
+  }
+  return out;
+}
+
+const _SPEED_SCOPES = { speed: 'all', swim_speed: 'swimming', flying_speed: 'flying' };
+
+/** The creature's own always-on speed effects whose gates hold (Chlorophyll, Swift Swim, Sand Rush, Slush Rush, Quick
+ * Feet, Slow Start) as `stat: speed` statuses for move-effects.js's movementBudget -- `appliesTo` scopes Swift Swim to
+ * swimming. Mirrors abilities.py's speed_statuses (the server's own budget). */
+export function abilitySpeedStatuses(p) {
+  const out = [];
+  abilityEffectsOf(p).forEach(({ ability, effect: e }, i) => {
+    if (!_isPassiveSelf(e) || e.kind !== 'stat' || !_SPEED_SCOPES[e.stat] || !_gatesHold(p, e, null)) return;
+    if (typeof e.amount !== 'number' && typeof e.amount?.multiplier !== 'number') return;
+    out.push({ id: `ability:${ability}:${i}`, moveName: ability, fromAbility: true, ends: [], kind: 'stat', stat: 'speed',
+      amount: e.amount, appliesTo: _SPEED_SCOPES[e.stat] });
+  });
+  return out;
+}
+
+/** Save advantages that hold only against some conditions -- the saver's own (Early Bird: asleep, Wonder Skin: burned,
+ * frozen...) and an aura it stands in (Comforting Presence: fear, any creature within 10ft). The save popup doesn't know
+ * what a save is against, so these are hints for the roller: ["💡 Early Bird: advantage if this save is against asleep"]. */
+export function saveConditionHints(saver) {
+  const me = _live(saver);
+  const out = [];
+  const say = (label, e) => {
+    const line = `💡 ${label}: ${e.roll} if this save is against ${(e.vsConditions || []).join(' / ')}`;
+    if (!out.includes(line)) out.push(line);
+  };
+  for (const { ability, effect: e } of abilityEffectsOf(me)) {
+    if (_isPassiveSelf(e) && e.kind === 'roll' && e.on === 'saving_throws' && e.vsConditions && _gatesHold(me, e, null)) say(ability, e);
+  }
+  for (const holder of Object.values(_session?.participants || {})) {
+    if (holder.status !== 'participating') continue;
+    for (const { ability, effect: e } of abilityEffectsOf(holder)) {
+      if ((e.when?.type || 'passive') !== 'passive' || e.kind !== 'roll' || e.on !== 'saving_throws' || !e.vsConditions) continue;
+      if (e.target !== 'all' && !(e.target === 'allies' && holder.id !== me.id && _allied(holder, me))) continue;
+      const ft = holder.id === me.id ? 0 : _feetBetween(holder, me);
+      if (e.radiusFt != null && (ft == null || ft > e.radiusFt)) continue;
+      if (_gatesHold(holder, e, null)) say(holder.id === me.id ? ability : `${holder.name}'s ${ability}`, e);
+    }
+  }
+  return out;
+}
+
+/** Extra melee reach from the creature's ability (Long Reach: +5ft on melee attacks), for move-range.js's moveReachFt. */
+export function abilityReachFt(p) {
+  return abilityEffectsOf(p).reduce((sum, { effect: e }) => sum
+    + (_isPassiveSelf(e) && e.kind === 'stat' && e.stat === 'reach' && typeof e.amount === 'number' && _gatesHold(p, e, null) ? e.amount : 0), 0);
+}
 
 // --- virtual statuses --------------------------------------------------------------------------------------------------
 
@@ -234,6 +312,12 @@ export function abilityStatuses(p, target = null) {
       out.push({ ...base, kind: 'roll', roll: e.roll, on: e.on, ...(e.ability ? { ability: e.ability } : {}) });
     }
   });
+  // What allies' auras give it: Victory Star's +1 to attack rolls, Flower Veil's advantage on saves (grass-types).
+  _allyAuras(p, ['attack_bonus', 'roll']).forEach(({ ability, effect: e, holder }, i) => {
+    const base = { id: `aura:${holder.id}:${ability}:${i}`, moveName: `${ability} (${holder.name})`, fromAbility: true, ends: [] };
+    if (e.kind === 'attack_bonus' && typeof e.amount === 'number') out.push({ ...base, kind: 'stat', stat: 'attack_rolls', amount: e.amount });
+    else if (e.kind === 'roll' && _ROLL_ON.has(e.on) && !e.vsConditions) out.push({ ...base, kind: 'roll', roll: e.roll, on: e.on });
+  });
   return out;
 }
 
@@ -257,7 +341,8 @@ function _filterOk(f, move, info) {
   if (f.ownType && !info.ownType) return false;
   if (f.recoil && !info.recoil) return false;
   if (f.negativeCondition && !info.negativeCondition) return false;
-  if (f.superEffective || f.vulnerable || f.firstUseInEncounter || f.healing || f.slashing) return false;
+  if (f.firstUseInEncounter && !info.firstUse) return false;
+  if (f.superEffective || f.vulnerable || f.healing || f.slashing) return false;
   return true;
 }
 
@@ -282,7 +367,9 @@ export function moveAbilityMods(combatant, move, info = {}) {
     stabMultiplier: 1, vpMultiplier: 1, dcBonus: 0, atkParts: [], dmgParts: [], notes: [] };
   const effs = abilityEffectsOf(p).filter(({ effect: e }) => _isPassiveSelf(e) && !_needsTarget(e) && _gatesHold(p, e, null));
   const ownTypes = () => [..._types(p), ...mods.extraTypes.map(t => t.toLowerCase())];
-  const ctx = () => ({ ...info, type: mods.type, vpCost: move.vpCost, ownType: ownTypes().includes(String(mods.type || '').toLowerCase()) });
+  // Curiosity: not used yet this battle (the popup runs before this use is logged as 'move-used').
+  const firstUse = !!p?.id && !(_session?.log || []).some(e => e.type === 'move-used' && e.actorId === p.id && e.move === move.name);
+  const ctx = () => ({ ...info, firstUse, type: mods.type, vpCost: move.vpCost, ownType: ownTypes().includes(String(mods.type || '').toLowerCase()) });
 
   // The move's type first (Pixilate, Normalize, Liquid Voice...): every other filter reads the final type.
   for (const { ability, effect: e } of effs) {
@@ -325,6 +412,15 @@ export function moveAbilityMods(combatant, move, info = {}) {
         mods.notes.push(`${ability}: on a critical hit, triple the dice instead of doubling`);
         break;
       default: break;
+    }
+  }
+  // Allies' damage auras: Battery doubles the dice of its allies' electric moves, Flower Gift adds their own proficiency.
+  if (info.damaging) {
+    for (const { ability, effect: e, holder } of _allyAuras(p, ['damage_mod'])) {
+      if (!_filterOk(e.filter, move, ctx())) continue;
+      const who = `${ability} (${holder.name})`;
+      if (e.flatBonus != null) { const v = _amount(e.flatBonus, p); mods.damageFlat += v; mods.dmgParts.push(`${who} ${v >= 0 ? '+' : ''}${v}`); }
+      if (e.diceMultiplier) { mods.diceMultiplier *= e.diceMultiplier; mods.diceMultiplierFrom.push(who); }
     }
   }
   return mods;

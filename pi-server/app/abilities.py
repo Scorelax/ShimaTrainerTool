@@ -164,6 +164,8 @@ def gate_holds(state, pid, p, gate, target=None):
         return bool(_conditions(p) & set(gate.get('any') or []))
     if t == 'self_negative_status':
         return bool(_conditions(p) & NEGATIVE_CONDITIONS)
+    if t == 'combat_round_at_most':
+        return (state.get('round') or 1) <= gate.get('n', 0)  # Slow Start: the first two rounds
     if t == 'environment' and set(gate.get('any') or []) == {'outside'}:
         return True  # "enters an outside battle": nearly every battle map is outdoors -- the log says so, the DM can clear it
     if t in ('self_weather_contains', 'self_terrain_contains'):
@@ -186,6 +188,23 @@ def passive_effects(state, pid, p, kinds):
     return [(name, e) for name, e in ability_effects(p)
             if e.get('kind') in kinds and (e.get('when') or {}).get('type') == 'passive'
             and e.get('target', 'self') == 'self' and gates_hold(state, pid, p, e)]
+
+
+_SPEED_SCOPES = {'speed': 'all', 'swim_speed': 'swimming', 'flying_speed': 'flying'}
+
+
+def speed_statuses(state, pid, p):
+    """The creature's own always-on speed effects whose gates hold (Chlorophyll, Swift Swim, Sand Rush, Slush Rush,
+    Quick Feet, Slow Start) as the `stat: speed` statuses conditions.py's speed helpers read -- `appliesTo` scopes Swift
+    Swim to swimming. Mirrored by ability-mods.js's abilitySpeedStatuses."""
+    out = []
+    for name, e in passive_effects(state, pid, p, {'stat'}):
+        scope = _SPEED_SCOPES.get(e.get('stat'))
+        amount = e.get('amount')
+        if not scope or not (isinstance(amount, (int, float)) or isinstance((amount or {}).get('multiplier'), (int, float))):
+            continue
+        out.append({'kind': 'stat', 'stat': 'speed', 'amount': amount, 'appliesTo': scope, 'moveName': name, 'fromAbility': True})
+    return out
 
 
 # --- damage -------------------------------------------------------------------------------------------------------

@@ -17,7 +17,7 @@ import json
 import os
 import re
 
-from . import gamedata, media, species as species_data
+from . import abilities as ability_data, gamedata, media, species as species_data
 from .jsutil import js_parse_int
 
 _PICTURE_TYPES = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif'}
@@ -211,8 +211,8 @@ def save_species(sp, is_new=False, ability_descriptions=None):
     if descriptions:
         abilities = dict(species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE))
         for ability, text in descriptions.items():
-            if species_data.ability_description(ability) != text:
-                abilities[ability.lower()] = {'name': ability, 'description': text}
+            if species_data.ability_description(ability) != _norm(text):
+                _lay_ability(abilities, ability, text)
         _write_json(species_data.ABILITY_OVERLAY_FILE, abilities)
     overlay = dict(species_data.read_overlay(species_data.OVERLAY_FILE))
     overlay[record['name'].lower()] = record
@@ -705,6 +705,138 @@ def move_checked(name):
 
 
 # ---------------------------------------------------------------------------
+# Abilities (the user's call, 2026-12-15: the Admin module's Abilities tab, between Items and Status conditions)
+# ---------------------------------------------------------------------------
+# An ability's automation (its `effects`) is the code's, in docs/DnD_abilities.json; what the DM changes is its text --
+# its description, kept in species.ABILITY_OVERLAY_FILE ({lowercase name: {name, description, added, review}}), which
+# the app reads over the file's (species.ability_description, abilities.description). A new ability, or one whose
+# description changed, is marked `review` ({why: ['new' | 'description'], at}) -- its automation may no longer do what
+# it says -- until the DM marks it checked, as a move is. An ability keeps its name: the Pokedex entries name it.
+
+def _norm(v):
+    return re.sub(r'\s+', ' ', _text(v))
+
+
+def _ability_holders():
+    """{lowercase ability: [{name, slot}]} -- the Pokedex entries that name each ability (the DM's own entries too)."""
+    out = {}
+    for s in species_data.all_species():
+        for slot in species_data.ABILITY_SLOTS:
+            n = _text((s.get('abilities') or {}).get(slot))
+            if n:
+                out.setdefault(n.lower(), []).append({'name': s['name'], 'slot': slot, 'ability': n})
+    return out
+
+
+def _ability_entry(key, base, patch, holders):
+    """An ability as the tab shows it. `base`: the file's record (None for the DM's own), `patch`: the overlay's."""
+    patch = patch if isinstance(patch, dict) else {}
+    named = holders.get(key) or []
+    # (one only a Pokedex entry names: its name as the entry writes it)
+    name = (base or {}).get('name') or patch.get('name') or (named[0]['ability'] if named else key)
+    file_desc = _norm((base or {}).get('description'))
+    desc = _norm(patch.get('description')) or file_desc
+    categories = (base or {}).get('categories') or []
+    return {
+        'name': name,
+        'description': desc,
+        'pokemon': [{'name': h['name'], 'slot': h['slot']} for h in named],
+        'effects': (base or {}).get('effects') or [],
+        'manual': 'unknown' in categories,
+        'question': ((base or {}).get('review') or {}).get('question') or '',
+        'added': base is None and bool(patch.get('name')),
+        'edited': base is not None and bool(patch.get('description')) and desc != file_desc,
+        'review': patch.get('review'),
+    }
+
+
+def ability_list():
+    """Every ability the game knows -- the file's, the DM's own, and any a Pokedex entry names without a description --
+    for the Admin module: its description, the Pokemon that have it, its effects (the code's, read only here), whether
+    the DM added or changed it, the question it waits on (the file's `review`), and its `review` mark."""
+    base = ability_data.file_records()
+    overlay = {k: v for k, v in species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE).items()
+               if isinstance(v, dict) and v.get('name')}
+    holders = _ability_holders()
+    keys = list(dict.fromkeys([*base, *overlay, *holders]))
+    return sorted((_ability_entry(k, base.get(k), overlay.get(k), holders) for k in keys), key=lambda a: a['name'].lower())
+
+
+def _lay_ability(overlay, name, description):
+    """An ability's description laid into the abilities' overlay ({key: record}, changed in place) -- marked for a new
+    look when the ability is new or its description says something else than before. -> its key."""
+    key = _norm(name).lower()
+    base = ability_data.file_records().get(key)
+    old = overlay.get(key) if isinstance(overlay.get(key), dict) else {}
+    known = base is not None or bool(old) or key in _ability_holders()
+    before = _norm(old.get('description')) or _norm((base or {}).get('description'))
+    description = _text(description)
+    if not known:
+        why = ['new']
+    elif _norm(description) != before and (base is None or _norm(description) != _norm(base.get('description'))):
+        why = ['description']
+    else:
+        why = []
+    record = {'name': (base or {}).get('name') or old.get('name') or _norm(name), 'description': description}
+    if base is None:
+        record['added'] = True
+    review = old.get('review')
+    if why:
+        review = {'why': list(dict.fromkeys((review or {}).get('why', []) + why)), 'at': _now()}
+    if review:
+        record['review'] = review
+    if base is not None and _norm(description) == _norm(base.get('description')) and not review:
+        overlay.pop(key, None)  # back to exactly the file's
+    else:
+        overlay[key] = record
+    return key
+
+
+def _ability_now(key):
+    overlay = species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE)
+    return _ability_entry(key, ability_data.file_records().get(key), overlay.get(key), _ability_holders())
+
+
+def save_ability(ability, is_new=False):
+    """An ability added (`is_new`) or its description changed: {name, description}. A new one needs a name no ability
+    has; an edited one keeps its name."""
+    if not isinstance(ability, dict):
+        raise ValueError('Not an ability')
+    name = _norm(ability.get('name'))
+    if not name:
+        raise ValueError('The ability needs a name')
+    description = _text(ability.get('description'))
+    if not description:
+        raise ValueError('The ability needs a description')
+    current = next((a for a in ability_list() if a['name'].lower() == name.lower()), None)
+    if is_new and current:
+        raise ValueError(f'There is already an ability called {current["name"]}')
+    if not is_new and not current:
+        raise ValueError(f'No ability called {name}')
+    overlay = dict(species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE))
+    key = _lay_ability(overlay, current['name'] if current else name, description)
+    _write_json(species_data.ABILITY_OVERLAY_FILE, overlay)
+    return _ability_now(key)
+
+
+def ability_checked(name):
+    """An ability's `review` mark taken off -- the DM has looked it over (its automation does what it says)."""
+    overlay = dict(species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE))
+    key = _norm(name).lower()
+    record = dict(overlay.get(key) or {})
+    if not record.get('review'):
+        raise ValueError(f'{name} isn\'t waiting for a look')
+    record.pop('review')
+    base = ability_data.file_records().get(key)
+    if base is not None and _norm(record.get('description')) == _norm(base.get('description')):
+        overlay.pop(key)
+    else:
+        overlay[key] = record
+    _write_json(species_data.ABILITY_OVERLAY_FILE, overlay)
+    return _ability_now(key)
+
+
+# ---------------------------------------------------------------------------
 # Export and import (the user's call, 2026-11-02): every move / Pokedex entry as one JSON file, and such a file read back
 # -- many changes at once, each checked as its form's Save checks it
 # ---------------------------------------------------------------------------
@@ -851,13 +983,60 @@ def import_species(data, apply=False):
     abilities = dict(species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE))
     for name, text in given_abilities.items():
         name, text = _text(name), _text(text)
-        if name and text and species_data.ability_description(name) != re.sub(r'\s+', ' ', text):
-            abilities[name.lower()] = {'name': name, 'description': text}
+        if name and text and species_data.ability_description(name) != _norm(text):
+            _lay_ability(abilities, name, text)
             out['abilities'].append(name)
     if apply and (out['added'] or out['changed']):
         _write_json(species_data.OVERLAY_FILE, overlay)
     if apply and out['abilities']:
         _write_json(species_data.ABILITY_OVERLAY_FILE, abilities)
+    return out
+
+
+def export_abilities():
+    return {
+        'kind': 'abilities', 'exported': _now(),
+        'about': 'Every ability, as the DM console\'s Admin > Abilities tab has it: its name and description, and the '
+                 'Pokemon that have it (read only -- a Pokemon\'s abilities are set on its Pokedex entry). Change the '
+                 'descriptions you like and import the file there: only the abilities that differ are saved, one with a '
+                 'new name is added. Changing a description marks the ability "Needs a look".',
+        'abilities': [{'name': a['name'], 'description': a['description'], 'pokemon': [h['name'] for h in a['pokemon']]}
+                      for a in ability_list()],
+    }
+
+
+def import_abilities(data, apply=False):
+    """An abilities file read (export_abilities' shape, or a list of {name, description}): {added, changed, marked,
+    unchanged (a count), errors [{name, error}]} -- saved only with `apply`, the abilities with an error left out."""
+    entries, _ = _import_entries(data, 'abilities', 'abilities', 'abilities')
+    known = {a['name'].lower(): a for a in ability_list()}
+    overlay = dict(species_data.read_overlay(species_data.ABILITY_OVERLAY_FILE))
+    out = {'added': [], 'changed': [], 'marked': [], 'unchanged': 0, 'errors': []}
+    seen = set()
+    for i, ab in enumerate(entries):
+        label = f'Entry {i + 1}'
+        try:
+            label = _entry_name(ab, 'an ability', seen)
+            key = label.lower()
+            current = known.get(key)
+            if current and 'description' not in ab:
+                out['unchanged'] += 1
+                continue
+            text = _text(ab.get('description'))
+            if not text:
+                raise ValueError('It has no description')
+            if current and _norm(text) == current['description']:
+                out['unchanged'] += 1
+                continue
+            review = (overlay.get(key) or {}).get('review')
+            _lay_ability(overlay, current['name'] if current else label, text)
+            out['changed' if current else 'added'].append(current['name'] if current else label)
+            if (overlay.get(key) or {}).get('review') not in (None, review):
+                out['marked'].append(current['name'] if current else label)
+        except ValueError as e:
+            out['errors'].append({'name': label, 'error': str(e)})
+    if apply and (out['added'] or out['changed']):
+        _write_json(species_data.ABILITY_OVERLAY_FILE, overlay)
     return out
 
 

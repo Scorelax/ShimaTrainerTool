@@ -80,9 +80,14 @@ def handle(conn, action, params):
         from . import admin
         return {'status': 'success', 'data': admin.move_list()}
 
-    if action == 'admin-export':  # every move / Pokedex entry as one file ({kind: 'moves' | 'pokedex'})
+    if action == 'admin-abilities':
         from . import admin
-        return {'status': 'success', 'data': admin.export_moves() if params.get('kind') == 'moves' else admin.export_species()}
+        return {'status': 'success', 'data': admin.ability_list()}
+
+    if action == 'admin-export':  # every move / ability / Pokedex entry as one file ({kind: 'moves' | 'abilities' | 'pokedex'})
+        from . import admin
+        fn = {'moves': admin.export_moves, 'abilities': admin.export_abilities}.get(params.get('kind'), admin.export_species)
+        return {'status': 'success', 'data': fn()}
 
     if action == 'admin-species':
         from . import admin

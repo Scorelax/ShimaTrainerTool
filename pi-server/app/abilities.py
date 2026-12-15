@@ -12,6 +12,7 @@ import json
 import os
 import re
 
+from . import species as species_data
 from .battle_lists import ability_entry, ability_list
 from .conditions import weathers_affecting, terrains_affecting
 
@@ -43,9 +44,14 @@ def _by_name():
     return _cache['by_name']
 
 
+def file_records():
+    """{lowercase name: the ability as docs/DnD_abilities.json has it} -- its effects are the code's (admin.py)."""
+    return _by_name()
+
+
 def description(name):
-    """The ability's rulebook text ('' if unknown)."""
-    return (_by_name().get(str(name or '').lower()) or {}).get('description') or ''
+    """The ability's rulebook text ('' if unknown) -- the DM's own wording (Admin > Abilities) over the file's."""
+    return species_data.ability_description(name) or (_by_name().get(str(name or '').lower()) or {}).get('description') or ''
 
 
 def ability_names(participant):
@@ -69,7 +75,7 @@ def client_effects():
 
 def client_texts():
     """{ability name: description} for the same abilities -- the app's reminders quote them."""
-    return {a['name']: a.get('description') or '' for a in _by_name().values()
+    return {a['name']: description(a['name']) for a in _by_name().values()
             if a.get('effects') and 'unknown' not in a.get('categories', [])}
 
 

@@ -1,5 +1,5 @@
 // DM console -- the Admin module (the user's call, 2026-10-19): the game's data the DM adds to or changes himself, with
-// their pictures -- the items, the moves (admin-moves.js), the Pokedex entries (species, and the abilities they name), the loading-screen splashes and
+// their pictures -- the items, the moves (admin-moves.js), the abilities (admin-abilities.js), the Pokedex entries (species, and the abilities they name), the loading-screen splashes and
 // the battle maps' pictures (objects and backgrounds, moved here from the map editor) -- and every battle's log.
 // Everything is saved on the Pi (pi-server/app/admin.py): items and Pokedex entries in the data folder, laid over the files
 // the code comes with (so a `git pull` on the Pi never clashes with them); the pictures where the app already looks for
@@ -16,12 +16,13 @@ import { openPicker } from './picker.js';
 import { forgetMapAssets } from './map-editor.js';
 import { drawEvents, drawLocations, drawStatuses, setWorldNav } from './admin-world.js';
 import { drawMoves, onReviewCount } from './admin-moves.js';
+import { drawAbilities, onAbilityReviewCount } from './admin-abilities.js';
 import { drawDungeons } from './admin-dungeons.js';
 import { transferButtonsHtml, wireTransfer } from './admin-transfer.js';
 
 const TAB_KEY = 'dmAdminTab';
 // (in the order the tabs are shown -- the most used first, the user's call, 2026-11-11)
-const TABS = ['events', 'locations', 'dungeons', 'species', 'logs', 'pictures', 'moves', 'items', 'statuses', 'splashes'];
+const TABS = ['events', 'locations', 'dungeons', 'species', 'logs', 'pictures', 'moves', 'items', 'abilities', 'statuses', 'splashes'];
 const MOVE_LEVELS = ['1', '2', '6', '10', '14', '18'];
 const MOVEMENT = ['walking', 'climbing', 'flying', 'hovering', 'swimming', 'burrowing'];
 const SENSES = ['sight', 'hearing', 'smell', 'tremorsense', 'echolocation', 'telepathy', 'blindsight', 'darkvision', 'truesight'];
@@ -57,6 +58,7 @@ export function renderAdmin(section) {
         <button data-atab="pictures">🌲 Map pictures</button>
         <button data-atab="moves">💥 Moves <span class="dm-pill todo" id="admMoveCount" title="Moves that need a look" hidden></span></button>
         <button data-atab="items">🎒 Items</button>
+        <button data-atab="abilities">✨ Abilities <span class="dm-pill todo" id="admAbilityCount" title="Abilities that need a look" hidden></span></button>
         <button data-atab="statuses">🌀 Status conditions</button>
         <button data-atab="splashes">🖼️ Splash screens</button>
       </div>
@@ -74,6 +76,13 @@ export function renderAdmin(section) {
     el.textContent = `🔍 ${n}`;
     el.hidden = !n;
   });
+  // ...and how many abilities, on the Abilities tab's
+  onAbilityReviewCount((n) => {
+    const el = document.getElementById('admAbilityCount');
+    if (!el) return;
+    el.textContent = `🔍 ${n}`;
+    el.hidden = !n;
+  });
   showTab(_tab);
 }
 
@@ -85,6 +94,7 @@ function showTab(name) {
   body.innerHTML = '<div class="dm-loading">Loading…</div>';
   if (name === 'items') drawItems(body);
   else if (name === 'moves') drawMoves(body);
+  else if (name === 'abilities') drawAbilities(body);
   else if (name === 'species') drawSpecies(body);
   else if (name === 'pictures') drawMapPictures(body);
   else if (name === 'logs') drawBattleLogs(body);

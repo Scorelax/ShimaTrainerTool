@@ -14,7 +14,7 @@ The screens around the table:
 - **The display** (display.html): a second screen with backgrounds and pictures (always called "the display" on
   screen). Run from the Display module.
 
-Code pointers (for searching): the DM console's modules are in js/dm/ — admin.js, admin-moves.js, admin-world.js,
+Code pointers (for searching): the DM console's modules are in js/dm/ — admin.js, admin-moves.js, admin-abilities.js, admin-world.js,
 admin-transfer.js, encounters.js, map-editor.js, creature-setup.js, battle-live.js, party.js, give-pokemon.js, npcs.js,
 pokedex.js, clock.js, world-clock.js, pokenav.js, adventure.js, display.js, xp.js. The shared battle screen is
 js/pages/combat-wip.js (the old js/pages/combat.js is retired). The server is pi-server/app/ (routes_combat.py runs
@@ -299,6 +299,12 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
   it's `tierDice`: {tier: {level: "3d8"}}, every box there as "" to fill in, then import the file back. Battles don't
   use the tiers yet (coming next).
 - **🎒 Items** — add or edit items and their pictures.
+- **✨ Abilities** — every ability: its description, the Pokémon that have it (with slot; set on their Pokédex entry),
+  what it does in battle (read only — the code's automation, one line per effect), and any open question for the DM.
+  Edit a description or **＋ New ability** (an ability keeps its name). A new ability, or a changed description, is
+  marked **🔍 Needs a look** until **✓ Checked** (its automation may no longer match). Filters: needs a look, changed
+  here, waiting on a question, automated / not automated, no Pokémon has it. Export / Import a whole file too. The new
+  text shows in the Pokédex and on Pokémon pages at once; an open battle page quotes it after a reload.
 - **🌀 Status conditions** — the rulebook's, and the DM's own (a name, a description, a battle trigger, and an
   optional automatic effect).
 - **🖼️ Splash screens** — the loading-screen pictures the app picks from at random. **＋ Add splash screens…** uploads

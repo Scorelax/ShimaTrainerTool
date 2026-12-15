@@ -1701,8 +1701,23 @@ export class DmAPI {
     return (await DmAPI._post('admin-move', { move, isNew }, 'Saving the move')).data;
   }
 
-  /** A move's "needs a look" mark taken off -> the move. */
-  /** Every move or Pokedex entry as one file ({kind, exported, about, moves | species + abilities}). `kind`: 'moves' | 'pokedex'. */
+  /** Every ability for the Admin module's Abilities tab -> [{name, description, pokemon: [{name, slot}], effects, manual,
+   * question, added, edited, review: {why, at} | null}]. */
+  static async adminAbilities() {
+    return (await API.request('dm', 'admin-abilities', {}, { useCache: false, timeout: HEAVY_TIMEOUT })).data || [];
+  }
+
+  /** An ability added (`isNew`) or its description changed -> the ability as saved (marked for a new look when its text changed). */
+  static async adminSaveAbility(ability, isNew) {
+    return (await DmAPI._post('admin-ability', { ability, isNew }, 'Saving the ability')).data;
+  }
+
+  /** An ability's "needs a look" mark taken off -> the ability. */
+  static async adminAbilityChecked(name) {
+    return (await DmAPI._post('admin-ability-checked', { name }, 'Saving')).data;
+  }
+
+  /** Every move, ability or Pokedex entry as one file ({kind, exported, about, moves | abilities | species + abilities}). `kind`: 'moves' | 'abilities' | 'pokedex'. */
   static async adminExport(kind) {
     return (await API.request('dm', 'admin-export', { kind }, { useCache: false, timeout: HEAVY_TIMEOUT })).data;
   }
@@ -1712,6 +1727,7 @@ export class DmAPI {
     return (await DmAPI._post('admin-import', { kind, data, apply }, 'Importing')).data;
   }
 
+  /** A move's "needs a look" mark taken off -> the move. */
   static async adminMoveChecked(name) {
     return (await DmAPI._post('admin-move-checked', { name }, 'Saving')).data;
   }

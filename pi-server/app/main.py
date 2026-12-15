@@ -327,10 +327,23 @@ def dm_admin_move(payload: dict):
     return _admin(lambda: admin.save_move(payload.get('move'), bool(payload.get('isNew'))))
 
 
+@app.post('/api/dm/admin-ability')
+def dm_admin_ability(payload: dict):
+    """An ability added or its description changed ({ability, isNew}) -- marked for a new look when its text changed."""
+    return _admin(lambda: admin.save_ability(payload.get('ability'), bool(payload.get('isNew'))))
+
+
+@app.post('/api/dm/admin-ability-checked')
+def dm_admin_ability_checked(payload: dict):
+    """An ability's "needs a look" mark taken off ({name})."""
+    return _admin(lambda: admin.ability_checked(payload.get('name')))
+
+
 @app.post('/api/dm/admin-import')
 def dm_admin_import(payload: dict):
-    """A moves / Pokedex file read back ({kind: 'moves' | 'pokedex', data, apply}): what it changes, saved with `apply`."""
-    fn = admin.import_moves if payload.get('kind') == 'moves' else admin.import_species
+    """A moves / abilities / Pokedex file read back ({kind: 'moves' | 'abilities' | 'pokedex', data, apply}): what it
+    changes, saved with `apply`."""
+    fn = {'moves': admin.import_moves, 'abilities': admin.import_abilities}.get(payload.get('kind'), admin.import_species)
     return _admin(lambda: fn(payload.get('data'), bool(payload.get('apply'))))
 
 

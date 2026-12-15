@@ -343,14 +343,18 @@ def _handle(conn, action, params):
         # broadcasts it so every viewer's log agrees.
         if not params.get('type') or not params.get('text'):
             raise ValueError('Missing type or text')
-        return _mutate(conn, lambda s: _log_event(
-            s, params['type'], text=params['text'],
-            actorId=params.get('actorId'), actorName=params.get('actorName'),
-            targetId=params.get('targetId'), targetName=params.get('targetName'),
-            **({'move': params['move']} if params.get('move') else {}),
-            # what the move cost (a 'move-used' line) -- Spite drains exactly that from the attacker
-            **({'vpCost': js_parse_int(params['vpCost'])} if js_parse_int(params.get('vpCost')) is not None else {}),
-        ))
+        def log_it(s):
+            out = _log_event(
+                s, params['type'], text=params['text'],
+                actorId=params.get('actorId'), actorName=params.get('actorName'),
+                targetId=params.get('targetId'), targetName=params.get('targetName'),
+                **({'move': params['move']} if params.get('move') else {}),
+                # what the move cost (a 'move-used' line) -- Spite drains exactly that from the attacker
+                **({'vpCost': js_parse_int(params['vpCost'])} if js_parse_int(params.get('vpCost')) is not None else {}),
+            )
+            _soar_after_attack(s, params['type'], params.get('targetId'))
+            return out
+        return _mutate(conn, log_it)
 
     if action == 'add-participant':
         if not params.get('data'):
@@ -3335,7 +3339,7 @@ _END_TYPES = ('rounds', 'until_turn', 'save', 'concentration', 'encounter', 'lon
 # repeat heal (Aqua Ring, Ingrain) is self-only, so holder and recipient
 # were always the same participant before this.
 _STATUS_FIELDS = ('kind', 'apply', 'value', 'value2', 'stat', 'amount', 'set', 'roll', 'on', 'note', 'repeat', 'ability', 'healTargetId', 'against', 'appliesTo', 'noSwitch', 'tick', 'custom',
-                  'exceptTypes')
+                  'exceptTypes', 'then', 'thenIf')
 
 
 def _statuses_of(participant):
@@ -3358,6 +3362,10 @@ def _status_label(s):
             return f"concentrating on {s.get('moveName') or 'a move'}"
         if s.get('apply') == 'charging':
             return f"charging {s.get('moveName') or 'a move'}"
+        if s.get('apply') == 'soar_on_miss':
+            return f"ready to soar {s.get('value') or 60}ft up if the attack misses"
+        if s.get('apply') == 'being_swallowed':
+            return 'being swallowed'
         return (s.get('apply') or '').replace('_', ' ')
     if kind == 'stat':
         stat = 'attack roll or saving throw' if s.get('stat') == 'attack_rolls_or_saving_throws' else (s.get('stat') or '').replace('_', ' ')
@@ -3758,6 +3766,48 @@ def _concentration_end_effects(state, holder_id, move_name):
                        targetId=holder_id, targetName=holder['name'])
 
 
+def _soar_after_attack(state, kind, target_id):
+    """Skyward Soar: "if this causes the attack to miss, you're now 60ft. up in the air". Its `soar_on_miss` marker
+    (migrate_effects_v108.py) lifts the holder to its value on the next attack logged as a miss against it, and goes away
+    on a hit -- every client's miss and hit lines come through log-event, so it's caught here once."""
+    if kind not in ('miss', 'damage') or not target_id:
+        return
+    p = state['participants'].get(target_id)
+    marker = next((x for x in _statuses_of(p) if x.get('kind') == 'condition' and x.get('apply') == 'soar_on_miss'), None) if p else None
+    if not marker:
+        return
+    _statuses_of(p).remove(marker)
+    if kind == 'miss':
+        z = js_parse_int(marker.get('value')) or 60
+        try:
+            _set_token_altitude(state, target_id, z)
+            _log_event(state, 'move', text=f"{p['name']} soars {z}ft up into the air ({marker.get('moveName') or 'Skyward Soar'})",
+                       actorId=target_id, actorName=p['name'])
+        except ValueError as err:
+            _log_event(state, 'move', text=f"{p['name']}: {marker.get('moveName') or 'Skyward Soar'} -- {err}", actorId=target_id, actorName=p['name'])
+
+
+def _status_then(state, participant, s):
+    """A status that runs its course puts its `then` on the holder (the user's call, 2026-12-15: what can be automatic is):
+    Yawn's drowsiness -> asleep at the end of its next turn, Light Spike's drowsiness -> unconscious, Flavor Savor's
+    swallow on the user's next turn. Only while the holder is still in the battle; `thenIf: "source_concentrating"` also
+    needs the source still concentrating on the move (Flavor Savor's "if you kept your concentration"). Not when the
+    status is cured or removed by hand (_remove_status) -- only when it wears off."""
+    follow = s.get('then')
+    if not isinstance(follow, dict) or participant.get('status') != 'participating':
+        return
+    source = state['participants'].get(s.get('sourceId') or '')
+    if s.get('thenIf') == 'source_concentrating':
+        if not source or not any(_is_concentration_status(x) and x.get('moveName') == s.get('moveName') for x in _statuses_of(source)):
+            return
+    spec = {**follow, 'sourceId': s.get('sourceId'), 'sourceName': s.get('sourceName'), 'moveName': s.get('moveName', '')}
+    try:
+        _apply_status(state, participant['id'], spec)
+    except ValueError as err:
+        _log_event(state, 'status-apply', text=f"{participant['name']}: {s.get('moveName') or 'it'} -- {err}",
+                   targetId=participant['id'], targetName=participant['name'])
+
+
 def _consume_ignore_immunities(state, pid, attacker, move_type, move_name):
     """Foresight's "on the NEXT ghost/normal/fighting move" -- a one-move status (`uses` end).
     Called BEFORE the multiplier: the move that binds it still benefits, a stale one is already gone. It
@@ -3796,6 +3846,7 @@ def _expire_status(state, participant, s, why):
     _statuses_of(participant).remove(s)
     _log_event(state, 'status-expire', text=f"{participant['name']}: {_status_label(s)} wore off ({why})",
                targetId=participant['id'], targetName=participant['name'])
+    _status_then(state, participant, s)
     if _is_concentration_status(s):
         _end_concentration_effects(state, participant['id'], s.get('moveName'))
 
@@ -4817,6 +4868,8 @@ def _list_move_categories():
             marks['doubleDamageVsStates'] = m['doubleDamageVsStates']
         if m.get('repeatUse'):
             marks['repeatUse'] = m['repeatUse']  # migrate_effects_v99.py -- the Protect family's d20 after the first use
+        if m.get('repeatAutoHit'):
+            marks['repeatAutoHit'] = True  # migrate_effects_v108.py -- Petal Dance: used again on the following turn, it hits
         if m.get('twoStage'):
             marks['twoStage'] = m['twoStage']  # migrate_effects_v100.py -- charge then release / hold then continue
         # Limit Break / Feint Attack / Close Combat ...: the move's OWN attack roll is always made with advantage, and Limit

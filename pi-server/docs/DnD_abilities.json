@@ -1392,8 +1392,36 @@
      "when": {
       "type": "passive"
      },
-     "kind": "manual",
-     "note": "If it is also Dark type, double its proficiency bonus."
+     "while": [
+      {
+       "type": "self_types",
+       "any": [
+        "Dark"
+       ]
+      }
+     ],
+     "kind": "attack_bonus",
+     "amount": "proficiency",
+     "filter": {
+      "ownType": true
+     },
+     "note": "Dark type too: its proficiency bonus is doubled (attack rolls of the moves it is proficient with)."
+    },
+    {
+     "when": {
+      "type": "passive"
+     },
+     "while": [
+      {
+       "type": "self_types",
+       "any": [
+        "Dark"
+       ]
+      }
+     ],
+     "kind": "save_dc_bonus",
+     "amount": "proficiency",
+     "note": "Dark type too: its proficiency bonus is doubled (move DCs)."
     }
    ]
   },
@@ -3044,17 +3072,12 @@
      "when": {
       "type": "passive"
      },
-     "while": [
-      {
-       "type": "self_status",
-       "any": [
-        "burned",
-        "poisoned"
-       ]
-      }
+     "kind": "ignore_condition_penalties",
+     "conditions": [
+      "burned",
+      "poisoned"
      ],
-     "kind": "manual",
-     "note": "Ignores the disadvantage / reduced damage of burned and poisoned; still takes their end-of-turn damage."
+     "note": "Ignores the disadvantage / reduced damage of burned and poisoned; still takes their turn damage."
     }
    ]
   },

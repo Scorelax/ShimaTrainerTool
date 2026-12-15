@@ -47,7 +47,7 @@ import { createBaseStatSync } from '../utils/stat-sync.js';
 import { setTargetabilityResolver, setMoveRangeResolver, setNoTargetHandler, moveCover } from '../utils/targetability.js';
 import { coverText } from '../utils/cover.js';
 import { areaPlacementFt, areaFromDescription, creatureDistanceFt, pointPlacementFt } from '../utils/move-range.js';
-import { evaluateEffect, buildStatusSpec, untargetableState, UNTARGETABLE_STATES, effectiveAbilities, critThreshold, statusLabel, describeStatusEnds, pendingTurnSaves, pendingTurnHeals, statDeltas, statSetOverrides, reapplyStatDeltas, effectiveStats, isConcentration, guaranteedCritStatusId, guaranteedHitStatusId, isConcentrationHolder, tempHpRemaining, activeBuffCount, activeBuffCountsByStat, echoedVoiceMultiplier, maxSpeed, damageRollBonusOf, terrainKindOf, terrainHealDice, terrainsAffecting, weathersAffecting, weatherKindOf, applyWeatherVariants, weatherAttackMode, isGrounded, tierAt, critReductionFrom, zoneRuleActive, isMeleeMoveRow, isGroundedIn, isLevitating, altitudeLimits } from '../utils/move-effects.js';
+import { evaluateEffect, buildStatusSpec, untargetableState, UNTARGETABLE_STATES, effectiveAbilities, critThreshold, statusLabel, describeStatusEnds, pendingTurnSaves, pendingTurnHeals, statDeltas, statSetOverrides, reapplyStatDeltas, effectiveStats, isConcentration, guaranteedCritStatusId, guaranteedHitStatusId, isConcentrationHolder, tempHpRemaining, activeBuffCount, activeBuffCountsByStat, echoedVoiceMultiplier, maxSpeed, damageRollBonusOf, terrainKindOf, terrainHealDice, terrainsAffecting, weathersAffecting, weatherKindOf, applyWeatherVariants, weatherAttackMode, isGrounded, tierAt, critReductionFrom, zoneRuleActive, isMeleeMoveRow, isGroundedIn, isLevitating, altitudeLimits, isSmallerThan, speedAfter } from '../utils/move-effects.js';
 import { CONDITION_RULES } from '../utils/condition-rules.js';
 import { showTypeCalculator } from '../utils/type-calculator.js';
 import {
@@ -4024,6 +4024,8 @@ function _guaranteedHitFor(combatantId, categories, moveName) {
  * scoped to the move's own type. */
 function _standingGuaranteedHit(combatantId, categories, moveName) {
   if (categories.includes('guaranteed_hit')) return true;
+  // Petal Dance: "on the following turn, you may choose to use this action again to hit automatically"
+  if (moveFlagsFor(moveName)?.repeatAutoHit && _usedOnLastTurn(combatantId, moveName)) return true;
   const attacker = session?.participants?.[combatantId];
   const moveType = String(findMoveRow(moveName)?.type || '').toUpperCase();
   return !!moveType && (attacker?.statuses || []).some((st) => st.kind === 'condition' && st.apply === 'guaranteed_hit_type' && String(st.value || '').toUpperCase() === moveType);
@@ -4913,6 +4915,114 @@ async function _typeImmuneTo(attackerId, targetId, moveName, computedData) {
   } catch { return ''; }
 }
 
+/** The facts the move effects that used to be `special` are decided by (move-effects.js evaluateEffect): the user's level,
+ * whether the target is smaller (Flavor Savor), completely surrounded (Beat Up), the move being reacted to (Hover, Crafty
+ * Shield), whether this move was used on the user's last turn too (Petal Dance), a roll asked of whoever makes it
+ * (Chronoflame's d4, on the target's owner's screen) and a contested roll (Parry). Only what `mine` needs is worked out. */
+async function _effectFacts({ attackerId, attacker, target, moveName, mine, ctx }) {
+  const kinds = new Set(mine.map(e => e.when?.type));
+  const facts = { attackerLevel: Number(attacker?.level) || 0 };
+  if (target && attacker) facts.targetSmaller = isSmallerThan(target, attacker);
+  if (kinds.has('target_surrounded') && target && ctx.hit) facts.surrounded = _isSurrounded(target.id);
+  if (kinds.has('trigger_move_type') || kinds.has('trigger_inflicts_status')) facts.triggerMove = _reactedToMove(attackerId);
+  if (kinds.has('repeat_from_last_turn')) facts.repeatedFromLastTurn = _usedOnLastTurn(attackerId, moveName);
+  const rolls = new Map();
+  for (const e of mine.filter(x => x.when?.type === 'roll')) {
+    if (e.when.requires === 'hit' && !ctx.hit) continue;
+    const roller = e.when.by === 'target' ? target : attacker;
+    if (!roller) continue;
+    const dice = e.when.dice || '1d20';
+    const r = await _askOwnerOf(roller, 'roll', {
+      dice, moveName, description: `${moveName}: ${roller.name} rolls ${dice}${e.note ? ` -- ${e.note}` : ''}.`,
+    }, `${roller.name}'s ${dice} for ${moveName}`);
+    if (Number.isFinite(r)) rolls.set(e, r);
+  }
+  facts.rollFor = (e) => rolls.get(e);
+  const contested = mine.find(x => x.when?.type === 'contested');
+  if (contested) facts.contest = await _contestedRoll(attackerId, moveName, contested.when);
+  return facts;
+}
+
+/** Beat Up: every square around the target's footprint is taken -- by another creature in the battle, a map object, or
+ * the map's edge. null when the target isn't on the map. */
+function _isSurrounded(targetId) {
+  const board = session?.board || {};
+  const tokens = board.tokens || {};
+  const t = tokens[targetId];
+  if (!t) return null;
+  const cols = board.grid?.cols ?? Infinity;
+  const rows = board.grid?.rows ?? Infinity;
+  const n = footprintForSize(session.participants?.[targetId]?.size);
+  const taken = new Set();
+  for (const [id, tok] of Object.entries(tokens)) {
+    const p = session.participants?.[id];
+    if (id === targetId || !p || p.status !== 'participating') continue;
+    const m = footprintForSize(p.size);
+    for (let dc = 0; dc < m; dc++) for (let dr = 0; dr < m; dr++) taken.add(`${tok.col + dc},${tok.row + dr}`);
+  }
+  for (const o of board.objects || []) {
+    for (let dc = 0; dc < (o.w || 1); dc++) for (let dr = 0; dr < (o.h || 1); dr++) taken.add(`${o.col + dc},${o.row + dr}`);
+  }
+  for (let c = t.col - 1; c <= t.col + n; c++) {
+    for (let r = t.row - 1; r <= t.row + n; r++) {
+      const inside = c >= t.col && c < t.col + n && r >= t.row && r < t.row + n;
+      if (inside || c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      if (!taken.has(`${c},${r}`)) return false;
+    }
+  }
+  return true;
+}
+
+/** The move `reactorId` is reacting to right now (the open reaction window's): {name, type, inflictsStatus}, or null. */
+function _reactedToMove(reactorId) {
+  const pr = session?.pendingReaction;
+  if (!pr?.moveName || (session.reactingParticipantId && session.reactingParticipantId !== reactorId)) return null;
+  const row = findMoveRow(pr.moveName);
+  const attacker = session.participants?.[pr.attackerId];
+  const type = (attacker && row ? moveAbilityMods(attacker, row).type : null) || row?.type || '';
+  const inflictsStatus = moveEffectsFor(pr.moveName).some(e => e.kind === 'condition' && e.target !== 'self'
+    && Object.prototype.hasOwnProperty.call(CONDITION_RULES, e.apply));
+  return { name: pr.moveName, type, inflictsStatus };
+}
+
+/** Petal Dance: `moveName` was used by `id` in the round before this one -- on its last turn. */
+function _usedOnLastTurn(id, moveName) {
+  const round = Number(session?.round) || 0;
+  return (session?.log || []).some(e => e.type === 'move-used' && e.actorId === id && e.move === moveName && e.round === round - 1);
+}
+
+/** Parry: a contested STR/DEX roll, the reactor's against the attacker's (each adds its better of STR and DEX), the
+ * attacker's asked on its owner's screen. A natural `naturalWin`+ always wins. {won} or null when a roll wasn't given. */
+async function _contestedRoll(reactorId, moveName, w) {
+  const reactor = session?.participants?.[reactorId];
+  const pr = session?.pendingReaction;
+  const opponentId = pr?.attackerId || session?.turnOrder?.[session.turnIndex];
+  const opponent = opponentId && opponentId !== reactorId ? session?.participants?.[opponentId] : null;
+  if (!reactor || !opponent) return null;
+  const best = (p) => {
+    const eff = effectiveStats(p);
+    return Math.max(...(w.abilities || ['STR', 'DEX']).map(a => {
+      const k = a.toLowerCase();
+      return eff[`${k}Mod`] ?? Math.floor(((eff[k] ?? 10) - 10) / 2);
+    }));
+  };
+  const mine = best(reactor);
+  const theirs = best(opponent);
+  const own = await promptValueRoll({ dice: '1d20', moveName,
+    description: `${moveName}: ${reactor.name}'s contested roll -- type the d20 (${mine >= 0 ? '+' : ''}${mine} is added). A natural ${w.naturalWin || 19}+ always wins.` });
+  if (!Number.isFinite(own)) return null;
+  const opp = await _askOwnerOf(opponent, 'roll', { dice: '1d20', moveName,
+    description: `${opponent.name} contests ${reactor.name}'s ${moveName} -- type the d20 (${theirs >= 0 ? '+' : ''}${theirs} is added).` },
+  `${opponent.name}'s roll against ${moveName}`);
+  if (!Number.isFinite(opp)) return null;
+  const won = own >= (w.naturalWin || 19) || own + mine > opp + theirs;
+  CombatAPI.logEvent({
+    type: 'save', actorId: reactorId, actorName: reactor.name, targetId: opponent.id, targetName: opponent.name,
+    text: `${reactor.name}'s ${moveName}: ${own + mine} (d20 ${own}) against ${opponent.name}'s ${opp + theirs} -- ${won ? 'it works' : 'it fails'}`,
+  }).catch(() => {});
+  return { won };
+}
+
 async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
   // Protect, Endure, King's Shield...: after the first use this battle the move only works on a d20 roll.
   const repeatRule = moveFlagsFor(moveName).repeatUse;
@@ -4931,6 +5041,10 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const target = targetId ? session?.participants?.[targetId] : null;
   const dc = computedData?.moveDC ?? 0;
   const mine = effects.filter(e => (e.target === 'self' ? includeSelf : !!target));
+  // What the effects that used to be a human's call (`special`) are decided by -- the speed left, the squares around the
+  // target, the move being reacted to, a roll asked of whoever makes it (the user's call, 2026-12-15: "everything that
+  // can be automatic should be automatic"). See move-effects.js evaluateEffect.
+  ctx = { ...ctx, ...(await _effectFacts({ attackerId, attacker, target, moveName, mine, ctx })) };
 
   // An effect that hangs on a save of another ability than the one made (Spike Protein's CON infection after its DEX
   // save for the damage -- ctx.save.ability, set by the area saves): that save is asked of its own (ctx.otherSaves).
@@ -4939,13 +5053,23 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     if (!ab || !c.save?.ability || ab === c.save.ability) return c.save;
     return c.otherSaves?.[ab] || null;
   };
-  const verdictsFor = (c) => mine.map(effect => {
+  const verdictOf = (effect, c) => {
     let verdict = evaluateEffect(effect, { ...c, save: saveFor(effect, c) });
     // A self-inflicted effect that rides on a save (the user's own DC 20 CON save
     // after Devastating Tremors) isn't rolled anywhere in this flow -- a human's call.
     if (effect.target === 'self' && verdict === 'needs_save') verdict = 'manual';
     return { effect, verdict };
-  });
+  };
+  // "If this reduction in speed causes their speed to be 0" (String Shot, Cotton Spore...): judged after the move's own
+  // speed reductions are, with the ones that land added to the target's speed.
+  const verdictsFor = (c) => {
+    const first = mine.map(effect => (effect.when?.type === 'speed_zero' ? null : verdictOf(effect, c)));
+    if (!first.includes(null)) return first;
+    const landing = mine.filter((e, i) => first[i]?.verdict === 'yes' && e.kind === 'stat' && e.stat === 'speed' && e.target !== 'self'
+      && typeof e.amount === 'number' && e.amount < 0);
+    const after = target ? speedAfter(target, landing.map(e => ({ kind: 'stat', stat: 'speed', amount: e.amount }))) : null;
+    return mine.map((effect, i) => first[i] || verdictOf(effect, { ...c, speedAfter: after, speedReduced: landing.length > 0 }));
+  };
 
   let verdicts = verdictsFor(ctx);
   const waiting = target ? verdicts.find(v => v.verdict === 'needs_save') : null;
@@ -4954,7 +5078,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
       dc, ability: waiting.effect.when.ability || null, title: 'Saving Throw', moveUser: attacker,
     });
     // Closing without declaring counts as no save result: nothing that hinges on one is offered.
-    const made = outcome ? { passed: outcome.passed, failBy: outcome.failBy ?? null } : { passed: true, failBy: null };
+    const made = outcome ? { passed: outcome.passed, failBy: outcome.failBy ?? null, saveRoll: outcome.saveRoll ?? null } : { passed: true, failBy: null };
     ctx = ctx.save
       ? { ...ctx, otherSaves: { ...(ctx.otherSaves || {}), [waiting.effect.when.ability]: made } }
       : { ...ctx, save: made };
@@ -5166,7 +5290,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
         reactorId: attackerId, originalAttackerId: pick.targetId, moveName, dc,
         dice: effect.dice, vpCostFromLog: !!effect.vpCostFromLog,
         healPool: effect.healPool, healFraction: effect.healFraction, requireZeroHp: !!effect.requireZeroHp,
-        ability: effect.ability || 'WIS', vpCostMultiplierDice: effect.vpCostMultiplierDice || null,
+        ability: effect.ability || 'WIS', vpCostMultiplierDice: effect.vpCostMultiplierDice || null, healRepeatMin: effect.healRepeatMin || null,
         // The attacker's save, when the move's own save step already asked it of this very creature (Spite's "pick who
         // saves" first): not asked a second time (playtest 2026-11-12, it was)
         save: ctx?.save && pick.targetId === targetId ? ctx.save : null,
@@ -6305,9 +6429,8 @@ function _vpCostOfMoveUsed(pid, moveName) {
  * own "whatever the attacking move actually cost", read off the shared log
  * instead -- _vpCostOfMoveUsed) are mutually exclusive amount sources, only
  * one set per move. Grudge's own "subsequent uses this encounter need a
- * DC15 d20 roll for the healing to land" escalating cost is left manual,
- * same precedent as the whole Protect family's own escalating cost. */
-async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName, dc, dice, vpCostFromLog, healPool, healFraction, requireZeroHp, ability = 'WIS', vpCostMultiplierDice = null, save = null }) {
+ * DC15 d20 roll for the healing to land" is `healRepeatMin` (migrate_effects_v108.py). */
+async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName, dc, dice, vpCostFromLog, healPool, healFraction, requireZeroHp, ability = 'WIS', vpCostMultiplierDice = null, save = null, healRepeatMin = null }) {
   const reactor = session?.participants?.[reactorId];
   const originalAttacker = session?.participants?.[originalAttackerId];
   if (!reactor || !originalAttacker) return;
@@ -6361,7 +6484,23 @@ async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName,
     showCombatAlert(err.message, { title: 'Error' });
     return;
   }
-  const healAmount = Math.floor(drained * healFraction);
+  let healAmount = Math.floor(drained * healFraction);
+  // Grudge: "on subsequent instances ... you must succeed a DC15 on a d20 roll for the healing to take effect" -- this use
+  // is already in the log (paid when its effects were applied), so an earlier one makes it 2 or more.
+  if (healAmount > 0 && healRepeatMin) {
+    await _lastLogSent;
+    let log = session?.log || [];
+    try { const fresh = await CombatAPI.getState(); if (fresh?.status === 'success') log = fresh.data.log || log; } catch { /* use what we have */ }
+    const uses = Math.max(1, log.filter(e => e.type === 'move-used' && e.actorId === reactorId && e.move === moveName).length);
+    if (uses > 1) {
+      const rolled = await promptValueRoll({ dice: '1d20', moveName,
+        description: `${reactor.name} has used ${moveName} before this battle -- the healing only takes effect on a ${healRepeatMin}+.` });
+      const ok = Number.isFinite(rolled) && rolled >= healRepeatMin;
+      CombatAPI.logEvent({ type: 'save', actorId: reactorId, actorName: reactor.name,
+        text: `${reactor.name}'s ${moveName} healing (use ${uses} this battle): rolled ${rolled ?? '-'} -- ${ok ? 'it heals' : 'no healing'}` }).catch(() => {});
+      if (!ok) healAmount = 0;
+    }
+  }
   if (healAmount > 0) {
     const healField = healPool === 'HP' ? 'currentHP' : 'currentVP';
     const maxField = healPool === 'HP' ? 'maxHP' : 'maxVP';
@@ -7127,7 +7266,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     // This creature's own (non-self) effects -- the move's self effects come once, after everyone (_runMultiHitAoe)
     await _offerMoveEffects({
       attackerId: combatantId, targetId: e.id, moveName, computedData,
-      ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed, failBy: outcome.failBy ?? null, ability } },
+      ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed, failBy: outcome.failBy ?? null, saveRoll: outcome.saveRoll ?? null, ability } },
       includeSelf: false,
     });
     e.state = 'done';
@@ -7385,7 +7524,7 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
   // damage (a `heal` effect's fractionOfDamage amount needs it -- Soul Drain).
   const offerEffects = (extra = {}) => _offerMoveEffects({
     attackerId: combatantId, targetId: picked.targetId, moveName, computedData,
-    ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed: picked.passed, failBy: picked.failBy ?? null }, ...extra },
+    ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed: picked.passed, failBy: picked.failBy ?? null, saveRoll: picked.saveRoll ?? null }, ...extra },
   });
 
   const moveType = (move && move.type) || '';

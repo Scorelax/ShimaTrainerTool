@@ -192,6 +192,7 @@ The `{type: ...}` shapes the moves' `damage_note` conditions already use, plus a
 | `self_weather_contains` `{any}` | weather name contains a keyword: `sun`, `rain`, `sand`, `hail`, `snow` |
 | `self_terrain_contains` `{any}` | terrain under it contains a keyword (`grass`, `electric`, ...) |
 | `self_status` `{any}` | it has one of these conditions |
+| `self_types` `{any}` | it has one of these types now (Dark Native) |
 | `self_negative_status` | it has any negative condition |
 | `target_status` `{any}` | the creature it attacks has one of these conditions |
 | `target_types` `{any}` | the creature it attacks has one of these types |
@@ -225,6 +226,7 @@ The `{type: ...}` shapes the moves' `damage_note` conditions already use, plus a
 | `ignore_resistance` | `filter` |
 | `move_type_override` | `from` (type, optional), `filter`, `to` -- the move counts as this type |
 | `type_proficiency` | `moveTypes` -- proficient with these moves (STAB) |
+| `ignore_condition_penalties` | `conditions` -- their roll penalties don't apply to it (Guts: burned, poisoned); turn damage still does |
 | `save_dc_bonus` | `amount` (`"level"` / number), `filter` -- DC of saves its moves force |
 
 **Incoming damage and defences**

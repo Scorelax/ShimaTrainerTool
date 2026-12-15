@@ -305,7 +305,7 @@ EFFECTS = {
     'Mega Launcher': [eff('damage_mod', flatBonus='proficiency', filter={'moves': AURA_PULSE})],
     'Merciless': [eff('damage_mod', while_=[{'type': 'target_status', 'any': ['poisoned']}], diceMultiplier=2, filter={'damaging': True})],
     'Iron Fist': [eff('damage_mod', rerollKeep='either', filter={'nameMatch': ['punch']},
-                      note='Every move with "punch" in its name (the user's call, 2026-12-15).')],
+                      note="Every move with 'punch' in its name (the user's call, 2026-12-15).")],
     'Strong Jaw': [eff('damage_mod', rerollKeep='either', filter={'moves': BITE})],
     'Technician': [eff('damage_mod', rerollKeep='either', filter={'damaging': True, 'maxVpCost': 6})],
     'Adaptability': [eff('damage_mod', rerollKeep='either', filter={'damaging': True, 'ownType': True})],

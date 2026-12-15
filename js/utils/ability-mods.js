@@ -190,6 +190,7 @@ export function gateHolds(p, gate, target = null) {
       return (gate.any || []).some(k => names.some(n => n.includes(k.toLowerCase())));
     }
     case 'self_no_held_item': return !String(p?.item || '').trim();
+    case 'self_types': return (gate.any || []).some(ty => _types(p).includes(ty.toLowerCase())); // Dark Native: "if it is also Dark type"
     case 'self_level_at_least': return (Number(p?.level) || 0) >= gate.n;
     case 'combat_round_at_most': return _session ? (Number(_session.round) || 1) <= gate.n : null;
     // Plus / Minus: another creature on its side (any trainer's, in PvE) that's in the battle right now.
@@ -287,6 +288,16 @@ export function saveConditionHints(saver) {
 export function abilityReachFt(p) {
   return abilityEffectsOf(p).reduce((sum, { effect: e }) => sum
     + (_isPassiveSelf(e) && e.kind === 'stat' && e.stat === 'reach' && typeof e.amount === 'number' && _gatesHold(p, e, null) ? e.amount : 0), 0);
+}
+
+/** The conditions whose penalties the creature's ability waives (Guts: burned and poisoned -- no disadvantage, no reduced
+ * damage; their turn damage still lands). move-effects.js's roll-mode reader skips them. */
+export function ignoredConditionPenalties(p) {
+  const out = new Set();
+  for (const { effect: e } of abilityEffectsOf(p)) {
+    if (e.kind === 'ignore_condition_penalties' && _isPassiveSelf(e) && _gatesHold(p, e, null)) (e.conditions || []).forEach(c => out.add(c));
+  }
+  return out;
 }
 
 // --- virtual statuses --------------------------------------------------------------------------------------------------

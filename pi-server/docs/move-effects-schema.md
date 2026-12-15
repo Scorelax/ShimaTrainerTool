@@ -447,7 +447,23 @@ correction `reroll_damage`'s own refund already uses.
 | `natural_roll_at_most` `{max}` | natural attack roll ≤ `max`, regardless of hit or miss (Present) |
 | `crit` | on a critical hit |
 | `save_fail` `{ability, failBy?, requires?}` | target fails a save; `failBy` = fail by at least N (absent = any failure); `requires` = `"hit"` \| `"crit"` \| `{type:"natural_roll",min}` when the save only happens after that |
-| `special` | see `note` (speed reduced to 0, HP-pool sleep, on a miss, …) |
+| `speed_zero` | the move's own speed reduction (applied with it) brings the target's speed to 0 (String Shot, Cotton Spore) |
+| `target_surrounded` | the hit target has no empty square next to it -- creatures, map objects or the map's edge (Beat Up) |
+| `roll` `{dice, min?, max?, by}` | a roll asked of `by` (`"target"` / the user) lands in the range (Chronoflame's d4 1-2) |
+| `trigger_move_type` `{types}` | the move this reaction answers is one of these types (Hover) |
+| `trigger_inflicts_status` | the move this reaction answers inflicts a status condition (Crafty Shield) |
+| `contested` `{abilities, naturalWin}` | the user wins a contested roll, each side adding its best of `abilities`; a natural `naturalWin`+ always wins (Parry) |
+| `repeat_from_last_turn` | the user also used this move on its last turn (Petal Dance; `repeatAutoHit` on the move makes that use hit) |
+| `special` | a human's call, see `note` (Artifact Light, Wing Buffer's save handled elsewhere) |
+
+Any `when` may also carry `requires` (`"hit"`...: checked first), `targetSmaller` (the target must be smaller than the
+user, Flavor Savor). `save_fail` may carry `natural` (the save's d20 must be that: a natural 1 -- Whispering Winds) and
+`minLevel` (the user's level, Noodly Appendage's petrification from 18).
+
+A status may carry `then` (a status spec) and `thenIf` (`"source_concentrating"`): when it runs out -- not when it's
+cured or removed by hand -- the holder gets `then`, if still in the battle (Yawn's drowsy -> asleep, Light Spike's
+drowsy -> unconscious, Flavor Savor's swallow -> incapacitated). Skyward Soar's `soar_on_miss` marker lifts its holder
+to `value` ft on the next attack logged as a miss against it (routes_combat.py _soar_after_attack).
 
 ## `ends` (OR semantics — no `ends` key = removed manually)
 | entry | meaning |
@@ -2250,3 +2266,9 @@ lists the creature's concentration plus every effect on it that ends on concentr
 
 Concentration saves: damage to a concentrating creature (HP or temporary HP, any source) asks its owner for a CON save, DC half the damage rounded up, at least 10; a failure ends every concentration it holds, fainting ends them with no save (routes_combat.py _check_concentration_after_damage). Not covered: Supernova's multi-turn
 charge, Sky Drop / Flavor Savor's "attack roll without damage, then the release next turn".
+
+## Update 2026-12-15: the `special` effects decided by the battle (`migrate_effects_v108.py`)
+
+The user's call: "everything that can be automatic should be automatic". 27 `special` effects -> the `when` types above,
+`repeatUse` for Skyward Soar (15+) and Wide Guard (16+), Grudge's `healRepeatMin: 15`. Left `special`: Artifact Light,
+Wing Buffer (`halve_damage`, made by the reactive save and not offered in the effects list), White Bloom (`unknown`).

@@ -97,6 +97,17 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - Status conditions (the Status conditions tab's) don't stack: the same one again refreshes it with the newest source,
   duration and DC, and the log says so. Flinch wears off at the end of the flinched creature's next turn. Captivate
   blocks by itself when the attacker fails its WIS save. The same aura (Dark Aura, Fairy Aura) counts once.
+- Move effects the battle can judge are applied by themselves (only Artifact Light and White Bloom wait for a tick):
+  restrained / frozen when String Shot, Electroweb, Toxic Thread, Cotton Spore or Glaciate bring speed to 0; Beat Up's
+  disadvantage when the target is completely surrounded; natural-1 saves (Noodly Appendage, Whispering Winds, which also
+  gives -5 to hit); Chronoflame's d4 (the target's owner rolls it); Hover only vs Ground moves, Crafty Shield only vs
+  moves that give a status condition; Parry's contested STR/DEX roll (both sides roll, a natural 19+ wins); the saves of
+  Spite, Grudge, Electrify, Etheric Discharge and Snatch; Spectral Surge on a hit; Petal Dance used again the next turn
+  auto-hits and confuses its user; Yawn (drowsy, asleep at the end of its next turn), Light Spike (unconscious when the
+  drowsiness ends), Flavor Savor (smaller targets only, swallowed on the user's next turn if it kept concentrating);
+  Skyward Soar lifts its user 60ft if the attack misses. From the second use in a battle Skyward Soar needs a 15+ and
+  Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Guts ignores the poisoned / burned disadvantage; Dark Native
+  doubles a Dark-type's proficiency (attack rolls of its own types' moves, and its DCs).
 - **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.
 - Movement refills the moment a creature's turn ends, so a reaction or a second wind before its next turn has all of it.
 - Trainer cards show their Size and Movement too.

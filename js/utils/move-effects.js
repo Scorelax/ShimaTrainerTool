@@ -5,7 +5,7 @@
 // answers questions, so it can be exercised in isolation.
 
 import { CONDITION_RULES } from './condition-rules.js';
-import { abilityStatuses, abilitySpeedStatuses, saveConditionHints } from './ability-mods.js';
+import { abilityStatuses, abilitySpeedStatuses, saveConditionHints, ignoredConditionPenalties } from './ability-mods.js';
 import { footprintForSize } from './battle-map-grid.js';
 import { abilityEntry, abilityList, nameList } from './battle-lists.js';
 
@@ -139,13 +139,52 @@ function _requirementMet(requires, ctx) {
  *                unselected and let a human judge
  *   'no'         didn't trigger */
 // Effect kinds that are read in place by the move popup / roll flow, never offered as an apply-this button.
-const NOT_OFFERED_KINDS = new Set(['damage_note', 'requires_weather', 'requires_round', 'requires_self', 'attack_roll_weather', 'move_type_by_weather']);
+const NOT_OFFERED_KINDS = new Set(['damage_note', 'halve_damage', 'requires_weather', 'requires_round', 'requires_self', 'attack_roll_weather', 'move_type_by_weather']);
 
 export function evaluateEffect(effect, ctx) {
   if (NOT_OFFERED_KINDS.has(effect.kind)) return 'no';
   const w = effect.when || {};
   const hit = !!ctx.hit;
+  // Flavor Savor: "only works on creatures smaller than you" (combat-wip.js _offerMoveEffects fills ctx.targetSmaller).
+  if (w.targetSmaller && ctx.targetSmaller === false) return 'no';
+  // Everything below that used to be a `special` (a human's call) is decided from what the battle knows (the user's call,
+  // 2026-12-15: "everything that can be automatic should be"): combat-wip.js's _offerMoveEffects works out the facts
+  // (ctx.speedAfter, ctx.surrounded, ctx.rolls, ctx.triggerMove...) before asking this.
+  if (w.requires && !_requirementMet(w.requires, ctx)) return 'no';
   switch (w.type) {
+    case 'speed_zero':
+      // String Shot, Electroweb, Glaciate, Toxic Thread, Cotton Spore: restrained / frozen once this move's speed
+      // reduction (applied with it) brings the target's speed to 0.
+      if (ctx.speedAfter === undefined || ctx.speedAfter === null) return 'manual';
+      return ctx.speedReduced && ctx.speedAfter <= 0 ? 'yes' : 'no';
+    case 'target_surrounded':
+      // Beat Up: "if the target is completely surrounded (no empty adjacent squares)".
+      if (!hit) return 'no';
+      if (ctx.surrounded === undefined || ctx.surrounded === null) return 'manual';
+      return ctx.surrounded ? 'yes' : 'no';
+    case 'roll': {
+      // Chronoflame: "the target must then roll a d4. On a result of 1-2..." -- rolled by whoever w.by names (after a hit:
+      // `requires: "hit"`, checked above).
+      const r = typeof ctx.rollFor === 'function' ? ctx.rollFor(effect) : undefined;
+      if (r === undefined || r === null) return 'manual';
+      return (w.max == null || r <= w.max) && (w.min == null || r >= w.min) ? 'yes' : 'no';
+    }
+    case 'trigger_move_type':
+      // Hover: only when the move it reacts to is Ground-type.
+      if (!ctx.triggerMove) return 'manual';
+      return (w.types || []).map(t => t.toLowerCase()).includes(String(ctx.triggerMove.type || '').toLowerCase()) ? 'yes' : 'no';
+    case 'trigger_inflicts_status':
+      // Crafty Shield: only when the move it reacts to inflicts a status condition.
+      if (!ctx.triggerMove) return 'manual';
+      return ctx.triggerMove.inflictsStatus ? 'yes' : 'no';
+    case 'contested':
+      // Parry: won the contested STR/DEX roll (ctx.contest, rolled by both sides).
+      if (!ctx.contest) return 'manual';
+      return ctx.contest.won ? 'yes' : 'no';
+    case 'repeat_from_last_turn':
+      // Petal Dance: "use this action again [the following turn] ... you become confused at the end of your turn".
+      if (ctx.repeatedFromLastTurn === undefined) return 'manual';
+      return ctx.repeatedFromLastTurn ? 'yes' : 'no';
     case 'always':
       return 'yes';
     case 'charge':
@@ -188,9 +227,15 @@ export function evaluateEffect(effect, ctx) {
       // hit: false (combat-wip.js) -- it used to ask for the save anyway and knock the target prone (a 3v3 simulation,
       // 2026-12-15). No move's text asks for a save on a miss.
       if (ctx.hit === false && !ctx.guaranteedHit) return 'no';
-      if (!_requirementMet(w.requires, ctx)) return 'no';
       if (!ctx.save) return 'needs_save';
       if (ctx.save.passed) return 'no';
+      // "On a natural roll of 1" / "on a fumble" (Whispering Winds, Noodly Appendage) -- the d20 typed into the save;
+      // `minLevel` the user's level (Noodly Appendage's petrification "from level 18").
+      if (w.minLevel && !((Number(ctx.attackerLevel) || 0) >= w.minLevel)) return 'no';
+      if (w.natural != null) {
+        if (ctx.save.saveRoll === null || ctx.save.saveRoll === undefined) return 'manual';
+        if (ctx.save.saveRoll !== w.natural) return 'no';
+      }
       if (w.failBy) {
         if (ctx.save.failBy === null || ctx.save.failBy === undefined) return 'manual';
         if (ctx.save.failBy < w.failBy) return 'no';
@@ -232,6 +277,7 @@ export function statusLabel(s) {
     if (s.apply === 'switch_locked') return "Can't be switched out";
     if (s.apply === 'concentrating') return `Concentrating: ${s.moveName || '?'}`;
     if (s.apply === 'charging') return `Charging: ${s.moveName || '?'}`;
+    if (s.apply === 'soar_on_miss') return `Soars ${s.value || 60}ft up if the attack misses`;
     return _title(String(s.apply || '').replace(/_/g, ' '));
   }
   if (s.kind === 'temp_hp') {
@@ -449,7 +495,7 @@ export function attackRollContext(attacker, target, moveAbilities = [], { ignore
       ctx.notes.push(_sourceText(s));
     }
     const condMode = _conditionRollMode(s, 'attack_rolls');
-    if (condMode) take(s, attacker, condMode === 'advantage' ? adv : dis);
+    if (condMode && !(condMode === 'disadvantage' && ignoredConditionPenalties(attacker).has(s.apply))) take(s, attacker, condMode === 'advantage' ? adv : dis);
   }
   for (const s of _withAbilities(target)) {
     // (a target's own all_rolls status affects ITS rolls, not attacks against it)
@@ -971,6 +1017,20 @@ function _sizeRank(p) {
   return _SIZE_RANK[s] ?? _SIZE_RANK.medium;
 }
 
+/** Whether `a` is a smaller size than `b` (Flavor Savor's "only works on creatures smaller than you"). */
+export function isSmallerThan(a, b) {
+  return _sizeRank(a) < _sizeRank(b);
+}
+
+/** A creature's walking speed once `extra` speed statuses are added (String Shot, Cotton Spore... about to land), with
+ * everything else it has now -- its fastest speed when it has no walking one. null when its speeds aren't known. */
+export function speedAfter(p, extra = []) {
+  const budget = movementBudget({ ...p, statuses: [...(p?.statuses || []), ...extra], movementUsed: 0, dashed: false });
+  if (!budget) return null;
+  const walk = budget.speeds.find(s => s.type === 'walking');
+  return walk ? walk.ft : budget.fastest;
+}
+
 /** One `damage_note` effect's `condition` (see move-effects-schema.md), for
  * the TARGET-conditional half -- checked against `apply` values directly
  * (e.g. "poisoned"), unlike the self-conditional half's own evaluator
@@ -1165,7 +1225,7 @@ export function describeEnds(ends) {
  * the caller already resolved rolled durations (a {dice} entry given an `n`). */
 export function buildStatusSpec(effect, { sourceId, sourceName, moveName, dc, ends }) {
   const spec = { kind: effect.kind, sourceId, sourceName, moveName, dc, ends: ends || effect.ends || [] };
-  for (const k of ['apply', 'value', 'value2', 'stat', 'amount', 'set', 'roll', 'on', 'note', 'repeat', 'ability', 'against', 'appliesTo', 'noSwitch', 'tick']) {
+  for (const k of ['apply', 'value', 'value2', 'stat', 'amount', 'set', 'roll', 'on', 'note', 'repeat', 'ability', 'against', 'appliesTo', 'noSwitch', 'tick', 'then', 'thenIf']) {
     if (effect[k] !== undefined) spec[k] = effect[k];
   }
   if (effect.stacks) spec.stacks = effect.stacks;

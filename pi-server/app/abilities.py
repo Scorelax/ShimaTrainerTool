@@ -184,6 +184,8 @@ def gate_holds(state, pid, p, gate, target=None):
         return _hp_fraction(p) >= gate['fraction']
     if t == 'self_status':
         return bool(_conditions(p) & set(gate.get('any') or []))
+    if t == 'self_types':
+        return bool({x.lower() for x in gate.get('any') or []} & _types(p))  # Dark Native: "if it is also Dark type"
     if t == 'self_negative_status':
         return bool(_conditions(p) & NEGATIVE_CONDITIONS)
     if t == 'combat_round_at_most':

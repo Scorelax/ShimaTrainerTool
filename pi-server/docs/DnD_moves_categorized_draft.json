@@ -1025,9 +1025,10 @@
           "kind": "condition",
           "apply": "restrained",
           "when": {
-            "type": "special"
+            "type": "speed_zero",
+            "requires": "hit"
           },
-          "note": "only if the stacked speed reduction (-10 ft per hit) brings its speed to 0"
+          "note": "when this hit's speed reduction brings its speed to 0"
         }
       ],
       "description": "You unleash sticky string at a creature in range, slowing it down. Make a ranged attack roll against a target. On a hit, the target’s speed is reduced by 10 for the duration. The move is stackable to any amount. The target may take an action to attempt to get rid of any string with a STR save against your Move DC. If this reduction in speed causes their speed to be 0, they are restrained.",
@@ -2975,7 +2976,7 @@
           "roll": "disadvantage",
           "on": "attack_rolls",
           "when": {
-            "type": "special"
+            "type": "target_surrounded"
           },
           "ends": [
             {
@@ -2983,7 +2984,7 @@
               "n": 1
             }
           ],
-          "note": "Only if the target was completely surrounded (no empty adjacent squares) when hit."
+          "note": "Only when the target is completely surrounded (no empty square next to it: creatures, map objects or the map's edge)."
         },
         {
           "kind": "damage_note",
@@ -4099,14 +4100,15 @@
           "kind": "steal_buff",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if the caster's own WIS save (vs your Move DC) actually fails. Scoped to stat buffs only -- healing/status-curing \"positive effects\" aren't covered."
+          "note": "When the creature fails the WIS save, its move fails and you get its stat boost. Stat buffs only -- healing / status-curing \"positive effects\" aren't covered."
         }
       ],
       "reactionTrigger": "beneficial",
@@ -5344,14 +5346,15 @@
           "newType": "Electric",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "CON"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if the attacker fails the CON save vs your Move DC."
+          "note": "The attacking move turns Electric when the attacker fails the CON save (vs your Move DC)."
         }
       ],
       "reactionTrigger": "damaged",
@@ -5430,9 +5433,10 @@
           "kind": "condition",
           "apply": "restrained",
           "when": {
-            "type": "special"
+            "type": "speed_zero",
+            "requires": "hit"
           },
-          "note": "only if the target's speed is reduced to 0 (-5 ft per hit)"
+          "note": "when this hit's speed reduction brings its speed to 0"
         }
       ],
       "description": "You unleash an electric net of web upon a creature. Make a ranged attack roll, dealing 1d10 + MOVE electric damage on a hit, and reducing the target's speed by 5 feet. The target can use an action on its turn remove any web from its body. A target whose speed is reduced to 0 is restrained.",
@@ -5547,7 +5551,8 @@
         {
           "kind": "drain_attacker_vp",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "DEX"
           },
           "ends": [
             {
@@ -6849,14 +6854,14 @@
           "kind": "block_attack",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "trigger_inflicts_status"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if the incoming move inflicts a status condition. Cancels the WHOLE attack, including any accompanying damage -- correct for a pure status move, an overcorrection for a damage+condition combo move (use judgment for those)."
+          "note": "Only when the move it reacts to inflicts a status condition. Cancels the WHOLE attack, including any damage that comes with it."
         }
       ],
       "reactionTrigger": "targeted",
@@ -7322,23 +7327,45 @@
           "kind": "condition",
           "apply": "grappled",
           "when": {
-            "type": "on_hit"
+            "type": "on_hit",
+            "targetSmaller": true
           }
         },
         {
           "kind": "condition",
           "apply": "restrained",
           "when": {
-            "type": "on_hit"
+            "type": "on_hit",
+            "targetSmaller": true
           }
         },
         {
           "kind": "condition",
-          "apply": "incapacitated",
+          "apply": "being_swallowed",
           "when": {
-            "type": "special"
+            "type": "on_hit",
+            "targetSmaller": true
           },
-          "note": "once swallowed (your next turn, if you kept concentration); only works on creatures smaller than you"
+          "ends": [
+            {
+              "type": "until_turn",
+              "whose": "source",
+              "point": "start",
+              "count": 1
+            }
+          ],
+          "thenIf": "source_concentrating",
+          "then": {
+            "kind": "condition",
+            "apply": "incapacitated",
+            "ends": [
+              {
+                "type": "encounter"
+              }
+            ],
+            "note": "swallowed whole; regurgitated if the swallower faints"
+          },
+          "note": "swallowed whole at the start of your next turn, if you kept your concentration"
         }
       ],
       "description": "You smell the aroma of a creature within melee range, sending you into a ravenous frenzy. Make a melee attack, grappling and restraining the creature on a hit. On your next turn, if you kept your concentration, you swallow the creature whole. While inside you, the creature is incapacitated. If you faint, you regurgitate all swallowed creatures from this encounter. This move only works on creatures smaller than you.",
@@ -7830,22 +7857,19 @@
               "unit": "minute"
             }
           ],
-          "note": "disadvantage on saving throws and attack rolls; others have advantage on saves induced by this Pokémon"
-        },
-        {
-          "kind": "condition",
-          "apply": "unconscious",
-          "when": {
-            "type": "special"
-          },
-          "ends": [
-            {
-              "type": "rounds",
-              "dice": "1d12",
-              "unit": "hour"
-            }
-          ],
-          "note": "when the drowsiness ends; cannot be woken by normal means unless it completes a long rest; counts as asleep"
+          "note": "disadvantage on saving throws and attack rolls; others have advantage on saves induced by this Pokémon",
+          "then": {
+            "kind": "condition",
+            "apply": "unconscious",
+            "ends": [
+              {
+                "type": "rounds",
+                "dice": "1d12",
+                "unit": "hour"
+              }
+            ],
+            "note": "cannot be woken by normal means unless it completes a long rest; counts as asleep"
+          }
         }
       ],
       "description": "You hurl glowing spikes at up to three targets in range. Make three ranged attacks, dealing 3d10 + MOVE fairy damage on a hit. On a hit, the target needs to make a Constitution saving throw, or become drowsy for 1d4 minutes. While drowsy, the creature suffers disadvantage on saving throws and attack rolls, and other creatures have advantage on saving throws induced by this Pokémon. At the end of the drowsiness, the creature falls unconscious for 1d12 hours. For the duration, the creature can't be awakened by normal means unless it completes a long rest. They are, however, considered asleep, and can be damaged by Bad Dreams, Dream Eater or similar moves.",
@@ -8282,17 +8306,24 @@
           "kind": "condition",
           "apply": "stunned",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS",
+            "requires": "hit",
+            "natural": 1
           },
-          "note": "on a fumble"
+          "note": "on a fumble (a natural 1 on the WIS save)"
         },
         {
           "kind": "condition",
           "apply": "petrified",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS",
+            "requires": "hit",
+            "natural": 1,
+            "minLevel": 18
           },
-          "note": "from level 18, if the creature fumbles the saving throw"
+          "note": "from level 18, on a fumble (a natural 1 on the WIS save)"
         }
       ],
       "description": "After landing an attack, you may extend your noodly appendage to touch the creature hit as a bonus action. The creature is forced to make a WIS save against your move power on a hit, becoming confused and charmed if the save fails. On a fumble, the creature is stunned.",
@@ -8673,10 +8704,30 @@
       ],
       "effects": [
         {
+          "kind": "stat",
+          "stat": "attack_rolls",
+          "amount": -5,
+          "when": {
+            "type": "save_fail",
+            "ability": "WIS"
+          },
+          "ends": [
+            {
+              "type": "until_turn",
+              "whose": "target",
+              "point": "end",
+              "count": 1
+            }
+          ],
+          "note": "-5 to hit this turn"
+        },
+        {
           "kind": "condition",
           "apply": "frightened",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS",
+            "natural": 1
           },
           "note": "on a natural roll of 1 on the WIS save"
         }
@@ -10598,7 +10649,11 @@
           "kind": "condition",
           "apply": "exhaustion",
           "when": {
-            "type": "special"
+            "type": "roll",
+            "dice": "1d4",
+            "max": 2,
+            "by": "target",
+            "requires": "hit"
           },
           "note": "after a hit the target rolls a d4; on a 1-2 it suffers one level of exhaustion"
         }
@@ -12854,14 +12909,17 @@
           "kind": "block_attack",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "trigger_move_type",
+            "types": [
+              "Ground"
+            ]
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if the triggering move was Ground-type."
+          "note": "Only when the move it reacts to is Ground-type."
         },
         {
           "kind": "condition",
@@ -13277,21 +13335,29 @@
           ]
         },
         {
-          "kind": "set_altitude",
-          "z": 60,
-          "when": {
-            "type": "special"
-          },
+          "kind": "condition",
+          "apply": "soar_on_miss",
+          "value": 60,
           "target": "self",
+          "when": {
+            "type": "always"
+          },
           "ends": [
             {
-              "type": "instant"
+              "type": "until_turn",
+              "whose": "holder",
+              "point": "start",
+              "count": 1
             }
           ],
-          "note": "only if the AC boost made the attack miss"
+          "note": "if the attack misses you, you're 60ft up in the air (the server lifts you on the miss)"
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "repeatUse": {
+        "die": "d20",
+        "min": 15
+      }
     },
     {
       "name": "Stormwind",
@@ -13991,7 +14057,8 @@
         {
           "kind": "drain_attacker_vp",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS"
           },
           "ends": [
             {
@@ -14002,7 +14069,8 @@
           "healPool": "HP",
           "healFraction": 1.0,
           "requireZeroHp": true,
-          "note": "Only if this hit reduced you to 0 HP, and only after confirming the attacker's WIS save actually fails. Subsequent uses this encounter need a manual DC15 d20 roll for the healing to land."
+          "note": "Only when this hit reduced you to 0 HP and the attacker fails the WIS save. Later uses this battle need a 15+ on a d20 for the healing.",
+          "healRepeatMin": 15
         }
       ],
       "reactionTrigger": "damaged",
@@ -14712,14 +14780,14 @@
           "kind": "steal_buff",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "on_hit"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if your ranged attack roll actually hits the creature using the stat-boosting move."
+          "note": "Steals the stat boost when your ranged attack roll hits the creature using it."
         }
       ],
       "reactionTrigger": "beneficial",
@@ -14868,7 +14936,8 @@
         {
           "kind": "drain_attacker_vp",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS"
           },
           "ends": [
             {
@@ -14878,7 +14947,7 @@
           "vpCostFromLog": true,
           "healPool": "VP",
           "healFraction": 1.0,
-          "note": "Drains exactly what the attacker's own move cost in VP, read off the shared log -- only after confirming its WIS save actually fails."
+          "note": "Drains exactly what the attacker's move cost in VP (read off the shared log) when it fails the WIS save."
         }
       ],
       "reactionTrigger": "damaged",
@@ -15293,7 +15362,7 @@
           "kind": "condition",
           "apply": "restrained",
           "when": {
-            "type": "special"
+            "type": "speed_zero"
           },
           "ends": [
             {
@@ -15301,7 +15370,7 @@
               "n": 10
             }
           ],
-          "note": "only if the failed CON save's speed reduction (-10 ft) brings its speed to 0"
+          "note": "when the failed CON save's speed reduction brings its speed to 0"
         }
       ],
       "description": "You unleash spores of thick cotton that covers the opponent. Force a target in range to make a CON save against your Move DC. On a fail, the target’s speed is reduced by 10 for the duration. If this reduction in speed causes their speed to be 0, they are restrained for the duration.",
@@ -16143,17 +16212,18 @@
           "kind": "condition",
           "apply": "confused",
           "when": {
-            "type": "special"
+            "type": "repeat_from_last_turn"
           },
           "target": "self",
-          "note": "only if you use the move again the following turn; at the end of that turn"
+          "note": "when it was also used on your last turn (then it hits automatically)"
         }
       ],
       "description": "You dance around, releasing a flurry of sharp leaf attacks against a creature in range. Make a ranged attack roll, dealing 2d8 + MOVE grass damage on a hit. On the following turn, you may choose to use this action again to hit automatically, but if you do, you become confused at the end of your turn.",
       "moveStat": "DEX/CHA",
       "vpCost": "9",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
-      "attackRoll": true
+      "attackRoll": true,
+      "repeatAutoHit": true
     },
     {
       "name": "Power Whip",
@@ -18600,9 +18670,10 @@
           "kind": "condition",
           "apply": "frozen",
           "when": {
-            "type": "special"
+            "type": "speed_zero",
+            "requires": "hit"
           },
-          "note": "only if the target's speed is reduced to 0 (-5 ft per hit); it can use an action to warm up first"
+          "note": "when this hit's speed reduction brings its speed to 0"
         }
       ],
       "description": "You blow a wind of freezing cold air at a creature in range. Make a ranged attack roll, dealing 1d10 + MOVE ice damage on a hit. On a hit, reduce the target's speed by 5 feet. A target reduced to a speed of 0 in this manner becomes frozen. The target may use an action at any time (before becoming frozen) to warm its body, resetting its speed.",
@@ -26145,11 +26216,23 @@
       "effects": [
         {
           "kind": "condition",
-          "apply": "asleep",
+          "apply": "drowsy",
           "when": {
-            "type": "special"
+            "type": "always"
           },
-          "note": "falls asleep at the end of its next turn if it is still in the battle"
+          "note": "drowsy: falls asleep at the end of its next turn if it is still in the battle",
+          "ends": [
+            {
+              "type": "until_turn",
+              "whose": "target",
+              "point": "end",
+              "count": 1
+            }
+          ],
+          "then": {
+            "kind": "condition",
+            "apply": "asleep"
+          }
         }
       ],
       "description": "You release a big yawn that causes a creature to become very drowsy. Choose a target in range. If that target is still in the battle at the end of its next turn, it falls asleep.",
@@ -27433,9 +27516,10 @@
           "kind": "condition",
           "apply": "restrained",
           "when": {
-            "type": "special"
+            "type": "speed_zero",
+            "requires": "hit"
           },
-          "note": "only if the stacked speed reduction brings its speed to 0"
+          "note": "when this hit's speed reduction brings its speed to 0"
         }
       ],
       "description": "You fire a collection of poisonous threads at a creature in range. Make a ranged attack roll against a target, covering them with threads on a hit. So long as the threads make contact with the target, the target is poisoned and its speed is reduced by 10. This move is stackable to any amount however the poison effect does not affect the target more than once. If this reduction in speed causes their speed to be 0, the target is restrained. The target may use an action to remove the threads from its body, healing the poisoned status.",
@@ -31425,19 +31509,23 @@
           "multiplier": 0.5,
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "always"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only the first use each combat is free -- after that, roll over 15 on a d20 or forfeit the reaction with no effect."
+          "note": "Halves the area damage. After the first use this battle, a 16+ on a d20 (asked when it's used) or it does nothing."
         }
       ],
       "reactionTrigger": "targeted",
       "reactionRange": 50,
-      "attackRoll": false
+      "attackRoll": false,
+      "repeatUse": {
+        "die": "d20",
+        "min": 16
+      }
     },
     {
       "name": "Autotomize",
@@ -32361,7 +32449,12 @@
         {
           "kind": "block_attack",
           "when": {
-            "type": "special"
+            "type": "contested",
+            "abilities": [
+              "STR",
+              "DEX"
+            ],
+            "naturalWin": 19
           },
           "target": "self",
           "ends": [
@@ -32369,7 +32462,7 @@
               "type": "instant"
             }
           ],
-          "note": "Only if you already won the contested STR/DEX roll (natural 19-20 always succeeds)."
+          "note": "When you win the contested STR/DEX roll (yours against the attacker's, each with its better of STR and DEX; a natural 19-20 always wins)."
         }
       ],
       "attackRoll": false

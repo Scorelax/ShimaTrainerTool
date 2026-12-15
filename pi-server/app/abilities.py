@@ -27,6 +27,22 @@ NEGATIVE_CONDITIONS = {
     'disoriented', 'switch_locked', 'trapped', 'move_disabled',
 }
 
+# The real status conditions -- the DM console's Status conditions tab: the rulebook's (js/utils/condition-rules.js's
+# CONDITION_RULES keys, mirrored here) and the DM's own (a status carrying `custom`). For `when.statusCondition`
+# (Defiant: "a move that gives it a status condition" -- not a lowered stat, a taunt or a trap; the user's call, 2026-12-15).
+STATUS_CONDITIONS = {
+    'blinded', 'invisible', 'deafened', 'flinched', 'frightened', 'charmed', 'grappled', 'restrained', 'incapacitated',
+    'stunned', 'unconscious', 'petrified', 'burned', 'poisoned', 'frozen', 'paralyzed', 'slowed', 'confused', 'prone',
+    'asleep', 'exhaustion',
+}
+
+
+def is_status_condition(status):
+    """Whether a stored status is one of the real status conditions (STATUS_CONDITIONS, or the DM's own)."""
+    return (status or {}).get('kind') == 'condition' and (
+        bool(status.get('custom')) or str(status.get('apply') or '').lower() in STATUS_CONDITIONS)
+
+
 _LADDER = (2, 1, 0.5, 0)  # type-chart steps, worst to best for the defender (same as routes_combat's _MULT_LADDER)
 
 

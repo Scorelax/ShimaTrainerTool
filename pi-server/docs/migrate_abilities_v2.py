@@ -64,7 +64,11 @@ EFFECTS = {
     'Justified': next_attack_advantage({'type': 'hit_by', 'moveTypes': ['Dark']}),
     'Rattled': next_attack_advantage({'type': 'hit_by', 'moveTypes': ['Dark', 'Bug', 'Ghost'], 'damaging': True}),
     'Toxic Boost': next_attack_advantage({'type': 'hit_by', 'moveTypes': ['Poison']}),
-    'Defiant': next_attack_advantage({'type': 'condition_gained', 'fromMove': True}),
+    # Only a real status condition -- the Status conditions tab's (the user's call, 2026-12-15)
+    'Defiant': [eff('roll', when={'type': 'condition_gained', 'fromMove': True, 'statusCondition': True}, roll='advantage',
+                    on='attack_rolls', ends=NEXT_ATTACK,
+                    note='Only a real status condition (the Status conditions tab's: the rulebook's and the DM's own) -- '
+                         'not a lowered stat or the like (the user's call, 2026-12-15).')],
     'Analytic': next_attack_advantage({'type': 'attack_missed'}),
     'Motor Drive': [eff('stat', when={'type': 'hit_by', 'moveTypes': ['Electric']}, stat='speed', amount=10,
                         stacks={'max': 5}, ends=ENCOUNTER, note='Only if not immune to the hit.')],

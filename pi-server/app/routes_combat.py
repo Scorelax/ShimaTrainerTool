@@ -4348,8 +4348,8 @@ def _ability_prevent_faint(state, pid):
 
 def _ability_condition_gained(state, target_id, new, source_id):
     """A condition just landed on `target_id`: Synchronize hands burn/paralysis/poison straight back to whoever caused
-    it, Defiant gets advantage on its next attack when a move did it. Shield Dust / Magic Bounce are a choice -- a
-    reminder in the log."""
+    it, Defiant gets advantage on its next attack when a move gave it a real status condition. Shield Dust / Magic
+    Bounce are a choice -- a reminder in the log."""
     if new.get('kind') != 'condition' or not source_id or source_id == target_id:
         return
     holder = state['participants'].get(target_id)
@@ -4364,6 +4364,8 @@ def _ability_condition_gained(state, target_id, new, source_id):
             continue
         if when.get('negative') and new.get('apply') not in abilities.NEGATIVE_CONDITIONS:
             continue
+        if when.get('statusCondition') and not abilities.is_status_condition(new):
+            continue  # Defiant: a real status condition only (the Status conditions tab's), not a lowered stat or a taunt
         if when.get('fromMove') and not from_move:
             continue  # Defiant, Shield Dust: "a move that gives it a status condition"
         if when.get('byEnemy') and not _hostile(state, source, holder):

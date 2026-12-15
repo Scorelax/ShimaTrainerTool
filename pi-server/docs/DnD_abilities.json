@@ -1458,7 +1458,8 @@
     {
      "when": {
       "type": "condition_gained",
-      "fromMove": true
+      "fromMove": true,
+      "statusCondition": true
      },
      "kind": "roll",
      "roll": "advantage",
@@ -1468,7 +1469,8 @@
        "type": "uses",
        "n": 1
       }
-     ]
+     ],
+     "note": "Only a real status condition (the Status conditions tab's: the rulebook's and the DM's own) -- not a lowered stat or the like (the user's call, 2026-12-15)."
     }
    ]
   },
@@ -3854,24 +3856,11 @@
      "kind": "damage_mod",
      "rerollKeep": "either",
      "filter": {
-      "moves": [
-       "Sucker Punch",
-       "Thunder Punch",
-       "Cataclysm Punch",
-       "Drain Punch",
-       "Dynamic Punch",
-       "Focus Punch",
-       "Mach Punch",
-       "Power-Up Punch",
-       "Fire Punch",
-       "Shadow Punch",
-       "Ice Punch",
-       "Comet Punch",
-       "Dizzy Punch",
-       "Mega Punch",
-       "Bullet Punch"
+      "nameMatch": [
+       "punch"
       ]
-     }
+     },
+     "note": "Every move with \"punch\" in its name (the user's call, 2026-12-15)."
     }
    ]
   },

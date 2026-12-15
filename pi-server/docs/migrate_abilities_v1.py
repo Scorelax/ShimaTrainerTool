@@ -111,9 +111,6 @@ def type_override(to, frm=None, flt=None):
     return e
 
 
-PUNCH = ['Sucker Punch', 'Thunder Punch', 'Cataclysm Punch', 'Drain Punch', 'Dynamic Punch', 'Focus Punch',
-         'Mach Punch', 'Power-Up Punch', 'Fire Punch', 'Shadow Punch', 'Ice Punch', 'Comet Punch', 'Dizzy Punch',
-         'Mega Punch', 'Bullet Punch']
 BITE = ['Bite', 'Crunch', 'Hydra Bite', 'Bug Bite', 'Thunder Fang', 'Fire Fang', 'Ice Fang', 'Hyper Fang',
         'Super Fang', 'Poison Fang', 'Dream Fang', 'Psychic Fangs', 'Temporal Fang']
 AURA_PULSE = ['Celestial Aura', 'Aura Sphere', 'Aura Theft', 'Cosmic Pulse', 'Dark Pulse', 'Dragon Pulse',
@@ -307,7 +304,8 @@ EFFECTS = {
     'Rivalry': [eff('damage_mod', while_=[{'type': 'target_shares_type'}], flatBonus='proficiency', filter={'damaging': True})],
     'Mega Launcher': [eff('damage_mod', flatBonus='proficiency', filter={'moves': AURA_PULSE})],
     'Merciless': [eff('damage_mod', while_=[{'type': 'target_status', 'any': ['poisoned']}], diceMultiplier=2, filter={'damaging': True})],
-    'Iron Fist': [eff('damage_mod', rerollKeep='either', filter={'moves': PUNCH})],
+    'Iron Fist': [eff('damage_mod', rerollKeep='either', filter={'nameMatch': ['punch']},
+                      note='Every move with "punch" in its name (the user's call, 2026-12-15).')],
     'Strong Jaw': [eff('damage_mod', rerollKeep='either', filter={'moves': BITE})],
     'Technician': [eff('damage_mod', rerollKeep='either', filter={'damaging': True, 'maxVpCost': 6})],
     'Adaptability': [eff('damage_mod', rerollKeep='either', filter={'damaging': True, 'ownType': True})],

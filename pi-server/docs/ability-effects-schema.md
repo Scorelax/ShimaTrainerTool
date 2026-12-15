@@ -176,7 +176,9 @@ the dice boost and the VP-cost increase).
 Extra event filters: `damaged` takes `minFractionOfCurrentHP` (the hit is at least that share of its
 current HP -- Sturdy) and `crossesBelowFraction` (the hit takes it from above to below that share of
 max HP -- Wimp Out); `hit_by` takes `vulnerable` (a type it is weak to); `condition_gained` takes
-`fromMove`; `ally_targeted` takes `includeSelf` and `direct`.
+`fromMove`, `byEnemy` and `statusCondition` (only a real status condition -- the Status conditions tab's: the
+rulebook's, abilities.STATUS_CONDITIONS, or the DM's own -- not a lowered stat, a taunt or a trap; Defiant, the
+user's call 2026-12-15); `ally_targeted` takes `includeSelf` and `direct`.
 
 ## Gates (`while`)
 

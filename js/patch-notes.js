@@ -41,6 +41,7 @@ export const PATCH_NOTES = [
     dm: {
       items: [
         "✨ New Abilities tab in Admin (between Items and Status conditions): every ability with its description, which Pokémon have it and what it does in battle. Fix a description or add a new ability there. Changing one marks it 🔍 Needs a look until you press Checked, like moves. Export / Import too.",
+        "👊 Iron Fist works on every move with \"punch\" in its name, your own new ones too. Defiant only kicks in when a move gives a real status condition (the ones on the Status conditions tab), not when a stat is lowered.",
         "🌀 Abilities only cost an action, bonus action or reaction when their text says so; the rest fire by themselves. Proper Form no longer costs a reaction, and Royal Decree no longer costs an action (it's a reminder for now, since its save DC isn't set).",
         "🐛 Ability fixes: speed abilities on the map, Long Reach, ally auras (Victory Star, Battery, Flower Gift, Flower Veil), Imperial Authority, Forest Blessing, Healer, Spotless and Formation Leader hit the right creatures, Synchronize ignores immunity, Bad Dreams and Frigid Aura spare other players' Pokémon, Transformer's forms replace each other.",
         "🔗 New Table zoom button next to your zoom buttons: turn it off to zoom on your own screen only, while the table keeps showing the whole map.",

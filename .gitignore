@@ -35,3 +35,6 @@ __pycache__/
 
 # Pi server live database - never commit
 pi-server/data/
+
+# PhoneBox push settings (webhook key) -- kept in ~/.config/phonebox-party.env, never here
+phonebox/*.env

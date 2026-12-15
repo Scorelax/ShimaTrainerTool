@@ -20004,14 +20004,15 @@
           "kind": "block_attack",
           "target": "self",
           "when": {
-            "type": "special"
+            "type": "save_fail",
+            "ability": "WIS"
           },
           "ends": [
             {
               "type": "instant"
             }
           ],
-          "note": "Only if the attacker fails the WIS save (vs your Move DC) this reaction forces -- tick this after confirming the save failed."
+          "note": "The attack does not hit when the attacker fails the WIS save this reaction forces (vs your Move DC)."
         }
       ],
       "reactionTrigger": "targeted",

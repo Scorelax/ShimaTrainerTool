@@ -3462,6 +3462,11 @@ def _apply_status(state, target_id, spec):
     for e in raw_ends:
         if not isinstance(e, dict) or e.get('type') not in _END_TYPES:
             raise ValueError('Unknown status end: ' + json.dumps(e))
+    if (spec.get('kind') == 'condition' and str(spec.get('apply') or '').lower() == 'flinched'
+            and all(e.get('type') == 'other' for e in raw_ends)):
+        # Flinch with no duration of its own wears off at the end of the flinched creature's next turn (the user's call,
+        # 2026-12-15) -- it used to last until someone removed it. One that has its own (Fake Out's 1d4 rounds) keeps it.
+        raw_ends = [*raw_ends, {'type': 'until_turn', 'point': 'end', 'whose': 'target', 'count': 1}]
 
     source_id = spec.get('sourceId') or None
     source = state['participants'].get(source_id) if source_id else None
@@ -3503,6 +3508,14 @@ def _apply_status(state, target_id, spec):
     # A creature may concentrate on several moves at once (the user's call, 2026-10-15) -- a new one no longer ends the one
     # before; using the same move again just refreshes its own (_same_status below).
     existing = next((s for s in statuses if _same_status(s, new)), None)
+    refreshed = False
+    if not existing and abilities.is_status_condition(new):
+        # A status condition never stacks (the user's call, 2026-12-15): already paralyzed and paralyzed again, from
+        # anyone, refreshes the one it has -- the newest source, duration and DC -- instead of a second beside it.
+        name = str(new.get('apply') or '').lower()
+        existing = next((s for s in statuses if abilities.is_status_condition(s)
+                         and str(s.get('apply') or '').lower() == name), None)
+        refreshed = existing is not None
     new['id'] = existing['id'] if existing else uuid.uuid4().hex[:8]
     if spec.get('kind') == 'temp_hp':
         # A fresh pool, full size -- re-applying the same source's same move (Acupressure
@@ -3531,7 +3544,8 @@ def _apply_status(state, target_id, spec):
     else:
         stopped = []
     text = (f"{target['name']} is {_status_label(new)}" if _is_concentration_status(new)
-            else f"{target['name']} {verb} {_status_label(new)}{from_text}")
+            else f"{target['name']} {verb} {_status_label(new)}{from_text}"
+            + (" -- it already had it, so it's refreshed (status conditions don't stack)" if refreshed else ''))
     _log_event(state, 'status-apply', text=text, actorId=source_id, actorName=source_name, targetId=target_id, targetName=target['name'])
     for s in stopped:
         if s in _statuses_of(target):

@@ -92,8 +92,12 @@ function _injectStyles() {
     #targetPickerReactionWaitDetail { padding-bottom: 1rem; }
     /* someone is reacting: the popup steps aside to the bottom (clear of the card's End Turn at its top), so a reactor
        played on this same screen can act */
-    #targetPickerPopup.rw-aside { background: transparent; backdrop-filter: none; pointer-events: none; align-items: flex-end; }
-    #targetPickerPopup.rw-aside .combat-popup-content { pointer-events: auto; margin-bottom: 0.6rem; max-height: 35vh; overflow-y: auto; }
+    /* ...as a small card in the bottom-right corner, under every other popup (z-index below their 1000): the reactor's
+       moves and its move card stay clear and clickable (a 3v3 simulation, 2026-12-15: the attacker's popup sat over
+       Sucker Punch's Use Move) */
+    #targetPickerPopup.rw-aside { background: transparent; backdrop-filter: none; pointer-events: none; align-items: flex-end; justify-content: flex-end; z-index: 990; }
+    #targetPickerPopup.rw-aside .combat-popup-content { pointer-events: auto; margin: 0 0.6rem 0.6rem 0; width: min(340px, calc(100vw - 1.2rem)); max-height: 28vh; overflow-y: auto; font-size: 0.85rem; }
+    #targetPickerPopup.rw-aside .target-picker-reaction-wait-text { padding: 0.4rem 0 0.3rem; font-size: 0.88rem; }
     .target-picker-dice-row { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.7rem; }
     .target-picker-dice-row:empty { display: none; margin: 0; }
     .target-picker-dice-btn { background: rgba(255,215,0,0.14) !important; border: 1px solid rgba(255,215,0,0.5) !important; color: #FFD700 !important; font-size: 0.85rem !important; padding: 0.5rem !important; }
@@ -116,7 +120,43 @@ function _injectStyles() {
   document.head.appendChild(style);
 }
 
+
+// Injected by combat-wip.js, shared by every popup this module opens.
+// Set by combat-wip.js: move name -> the ability keys its move power uses (['WIS'], ['STR','DEX']),
+// for attack-roll effects scoped to a move ability (Nasty Plot). Injected, not imported, so this
+// module doesn't need the combat page's move table.
+let _moveAbilityResolver = () => [];
+// Same injection for a move's top-level flags ({ignoresTargetStatChanges?}).
+// (moveName, attackerId) -> { mode, note } | null: a weather rule on the attack roll itself (Hurricane: advantage in
+// rain, disadvantage in harsh sunlight). Injected by combat-wip.js, which knows the session and so which weather the
+// attacker is actually standing in.
+let _weatherModeResolver = () => null;
+export function setWeatherAttackModeResolver(fn) { _weatherModeResolver = typeof fn === 'function' ? fn : () => null; }
+// (moveName, attackerId, targetId) -> { mode, note } | null: the target is partly behind one of the map's objects
+// (targetability.js's moveCover) -- injected by combat-wip.js, which has the live board.
+let _coverModeResolver = () => null;
+export function setCoverAttackModeResolver(fn) { _coverModeResolver = typeof fn === 'function' ? fn : () => null; }
+let _moveFlagResolver = () => ({});
+export function setMoveFlagResolver(fn) { _moveFlagResolver = typeof fn === 'function' ? fn : () => ({}); }
+// Same injection for the move itself (the move list's {name, type, moveStat, action, vpCost, duration, range, ...}) --
+// the abilities' target-dependent damage (ability-mods.js's targetAbilityDamage) needs its type and range.
+let _moveRowResolver = () => null;
+// combat-wip.js: whether this attack roll is a critical hit for this move and attacker (crit range, Focus Energy, Laser
+// Focus...), and whether the target's ability cancels the extra damage (Battle Armor) -> {crit, blockedBy}.
+let _critResolver = () => ({ crit: false });
+export function setCritResolver(fn) { _critResolver = typeof fn === 'function' ? fn : () => ({ crit: false }); }
+export function setMoveRowResolver(fn) { _moveRowResolver = typeof fn === 'function' ? fn : () => null; }
+export function setMoveAbilityResolver(fn) { _moveAbilityResolver = typeof fn === 'function' ? fn : () => []; }
+
+// One popup per attack being rolled (the user's call, 2026-12-15): a creature played on the same screen as the attacker
+// may react with an attack of its own (Sucker Punch) while the attacker's popup waits -- it used to take over that one
+// popup, and the attacker's attack never came back after the reaction (a 3v3 simulation). Each roll now gets a picker of
+// its own -- its state and its DOM (the ids are looked up inside its own overlay, _byId) -- made below by _createPicker.
+// (The factory's body is left at its old indentation.)
+function _createPicker() {
 let _overlay = null;
+/** This picker's own element with that id (every picker has the same ids). */
+const _byId = (id) => (_overlay ? _overlay.querySelector(`#${id}`) : null);
 let _resolve = null;
 let _attackModifier = 0;
 let _damageModifier = 0;
@@ -152,29 +192,6 @@ let _speciesName = '';
 // does anyone want to react to being targeted by this?") -- combat-wip.js's
 // callers already know it, target-picker.js itself doesn't otherwise need it.
 let _moveName = '';
-// Set by combat-wip.js: move name -> the ability keys its move power uses (['WIS'], ['STR','DEX']),
-// for attack-roll effects scoped to a move ability (Nasty Plot). Injected, not imported, so this
-// module doesn't need the combat page's move table.
-let _moveAbilityResolver = () => [];
-// Same injection for a move's top-level flags ({ignoresTargetStatChanges?}).
-// (moveName, attackerId) -> { mode, note } | null: a weather rule on the attack roll itself (Hurricane: advantage in
-// rain, disadvantage in harsh sunlight). Injected by combat-wip.js, which knows the session and so which weather the
-// attacker is actually standing in.
-let _weatherModeResolver = () => null;
-export function setWeatherAttackModeResolver(fn) { _weatherModeResolver = typeof fn === 'function' ? fn : () => null; }
-// (moveName, attackerId, targetId) -> { mode, note } | null: the target is partly behind one of the map's objects
-// (targetability.js's moveCover) -- injected by combat-wip.js, which has the live board.
-let _coverModeResolver = () => null;
-export function setCoverAttackModeResolver(fn) { _coverModeResolver = typeof fn === 'function' ? fn : () => null; }
-let _moveFlagResolver = () => ({});
-export function setMoveFlagResolver(fn) { _moveFlagResolver = typeof fn === 'function' ? fn : () => ({}); }
-// Same injection for the move itself (the move list's {name, type, moveStat, action, vpCost, duration, range, ...}) --
-// the abilities' target-dependent damage (ability-mods.js's targetAbilityDamage) needs its type and range.
-let _moveRowResolver = () => null;
-// combat-wip.js: whether this attack roll is a critical hit for this move and attacker (crit range, Focus Energy, Laser
-// Focus...), and whether the target's ability cancels the extra damage (Battle Armor) -> {crit, blockedBy}.
-let _critResolver = () => ({ crit: false });
-export function setCritResolver(fn) { _critResolver = typeof fn === 'function' ? fn : () => ({ crit: false }); }
 let _critBonus = 0; // the damage step's critical-hit bonus: the move's dice at their maximum
 
 /** The most `dice` can roll: "2d6" -> 12, "2d6+1d4" -> 16 (flat parts aren't dice). */
@@ -183,8 +200,6 @@ function _maxOfDice(dice) {
   String(dice || '').replace(/(\d*)\s*d\s*(\d+)/gi, (_, n, s) => { total += (Number(n) || 1) * Number(s); return ''; });
   return total;
 }
-export function setMoveRowResolver(fn) { _moveRowResolver = typeof fn === 'function' ? fn : () => null; }
-export function setMoveAbilityResolver(fn) { _moveAbilityResolver = typeof fn === 'function' ? fn : () => []; }
 // The name of a move the ATTACKER knows that carries `negatesProtectBlock`
 // (Feint), precomputed by the caller (combat-wip.js's own _feintMoveNameFor
 // -- this module has no dependency on combat.js, see its header comment, so
@@ -272,7 +287,7 @@ function _effectiveAttackMod() { return _attackModifier + (_atkCtx?.attackBonus 
  * swaps it for an inline "type what you rolled" input (see _onDiceBonusSubmit) rather
  * than a native prompt(), matching every other roll in this popup. */
 function _renderDiceRow() {
-  const row = document.getElementById('targetPickerDiceRow');
+  const row = _byId('targetPickerDiceRow');
   const allGuaranteed = _isMulti() ? _guaranteedAttacks >= _attackCount : _guaranteedHit;
   const options = allGuaranteed ? [] : diceBonusOptionsFor(_attacker, 'attack_rolls');
   row.innerHTML = options.map(o => `
@@ -291,7 +306,7 @@ function _renderDiceRow() {
 
 /** The damage step's own dice row -- only Battle Dice so far. */
 function _renderDamageDiceRow() {
-  const row = document.getElementById('targetPickerDamageDiceRow');
+  const row = _byId('targetPickerDamageDiceRow');
   row.innerHTML = battleDieButtonHtml('target-picker-dice-btn', _attackBattleDice);
   row.querySelector('[data-battle-die]')?.addEventListener('click', (e) => _openBattleDieInput(e.currentTarget, (rolled) => {
     _damageDiceExtra += rolled;
@@ -438,24 +453,24 @@ function _ensureDom() {
   `;
   document.body.appendChild(_overlay);
 
-  document.getElementById('targetPickerPrepNote').addEventListener('click', (e) => {
+  _byId('targetPickerPrepNote').addEventListener('click', (e) => {
     if (e.target.closest('[data-prep-cancel]')) _close(null); // the reaction made the attack fail
   });
-  document.getElementById('targetPickerClose').addEventListener('click', () => _close(null));
+  _byId('targetPickerClose').addEventListener('click', () => _close(null));
   _overlay.addEventListener('click', (e) => { if (e.target === _overlay) _close(null); });
-  document.getElementById('targetPickerSkip').addEventListener('click', () => _close(null));
-  document.getElementById('targetPickerMapBtn').addEventListener('click', _pickOnMap);
-  document.getElementById('targetPickerBack').addEventListener('click', _showStep1);
-  document.getElementById('targetPickerBackToAttack').addEventListener('click', _backFromDamage);
-  document.getElementById('targetPickerMiss').addEventListener('click', _confirmMiss);
-  document.getElementById('targetPickerHit').addEventListener('click', _confirmAttack);
-  document.getElementById('targetPickerConfirmRoll').addEventListener('click', _confirmDamageRoll);
-  document.getElementById('targetPickerAttackInput').addEventListener('input', _updateAttackTotal);
-  document.getElementById('targetPickerAttackInput').addEventListener('keydown', (e) => {
+  _byId('targetPickerSkip').addEventListener('click', () => _close(null));
+  _byId('targetPickerMapBtn').addEventListener('click', _pickOnMap);
+  _byId('targetPickerBack').addEventListener('click', _showStep1);
+  _byId('targetPickerBackToAttack').addEventListener('click', _backFromDamage);
+  _byId('targetPickerMiss').addEventListener('click', _confirmMiss);
+  _byId('targetPickerHit').addEventListener('click', _confirmAttack);
+  _byId('targetPickerConfirmRoll').addEventListener('click', _confirmDamageRoll);
+  _byId('targetPickerAttackInput').addEventListener('input', _updateAttackTotal);
+  _byId('targetPickerAttackInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') _confirmAttack();
   });
-  document.getElementById('targetPickerRollInput').addEventListener('input', _updateRollTotal);
-  document.getElementById('targetPickerRollInput').addEventListener('keydown', (e) => {
+  _byId('targetPickerRollInput').addEventListener('input', _updateRollTotal);
+  _byId('targetPickerRollInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') _confirmDamageRoll();
   });
 }
@@ -478,10 +493,10 @@ function _close(result) {
 
 function _showStep1() {
   _endPrep(); // back to choosing: the window opened for the target picked before goes
-  document.getElementById('targetPickerStep1').hidden = false;
-  document.getElementById('targetPickerReactionWait').hidden = true; _overlay.classList.remove('rw-aside', 'popup-waiting');
-  document.getElementById('targetPickerStep2').hidden = true;
-  document.getElementById('targetPickerStep3').hidden = true;
+  _byId('targetPickerStep1').hidden = false;
+  _byId('targetPickerReactionWait').hidden = true; _overlay.classList.remove('rw-aside', 'popup-waiting');
+  _byId('targetPickerStep2').hidden = true;
+  _byId('targetPickerStep3').hidden = true;
   _selectedTargetId = null;
   _selectedTarget = null;
   _slots = [];
@@ -494,7 +509,7 @@ function _showStep1() {
 
 /** "Choose a Target" -- or, when each of a move's attacks picks its own, which attack is being picked for. */
 function _step1Title() {
-  document.getElementById('targetPickerTitle').textContent = _isMulti() && _splitTargets
+  _byId('targetPickerTitle').textContent = _isMulti() && _splitTargets
     ? `Attack ${_slots.length + 1} of ${_attackCount}: Choose a Target`
     : 'Choose a Target';
 }
@@ -509,7 +524,7 @@ async function _pickOnMap() {
   for (;;) {
     const title = _isMulti() && _splitTargets ? `Attack ${_slots.length + 1} of ${_attackCount}: Choose a Target` : `${_moveName || 'Choose a Target'}`;
     const id = await pickTargetOnMap({ session: _session, casterId: _attacker?.id, title, ...opts });
-    const card = id && document.querySelector(`#targetPickerGrid [data-target-id="${CSS.escape(id)}"]`);
+    const card = id && _overlay.querySelector(`#targetPickerGrid [data-target-id="${CSS.escape(id)}"]`);
     if (!card || card.disabled || !_session.participants[id]) return;
     const p = _session.participants[id];
     const slotsBefore = _slots.length;
@@ -549,7 +564,7 @@ async function _afterTargetsSelected() {
     if (!byId.has(s.p.id)) byId.set(s.p.id, { p: s.p, name: s.name, blocked: false, blockerName: '', reactionDamage: null });
   }
   _groups = [...byId.values()];
-  document.getElementById('targetPickerStep1').hidden = true;
+  _byId('targetPickerStep1').hidden = true;
   if (_groups.length === 1) {
     // All the attacks at one creature: reactions may come while they're rolled, as with one attack (_openPrep)
     if (!(await _openPrep(_groups[0].p.id))) return;
@@ -557,13 +572,13 @@ async function _afterTargetsSelected() {
     return;
   }
   // (several creatures: one window each, waited out before the rolls -- the server has one open at a time)
-  document.getElementById('targetPickerReactionWait').hidden = false;
-  document.getElementById('targetPickerTitle').textContent = 'Reaction Window';
+  _byId('targetPickerReactionWait').hidden = false;
+  _byId('targetPickerTitle').textContent = 'Reaction Window';
   for (const g of _groups) {
-    document.getElementById('targetPickerReactionWaitText').textContent = _groups.length > 1
+    _byId('targetPickerReactionWaitText').textContent = _groups.length > 1
       ? `Waiting for possible reactions (${g.name})…` : 'Waiting for possible reactions…';
-    document.getElementById('targetPickerReactionWaitTimer').textContent = '';
-    document.getElementById('targetPickerReactionWaitDetail').innerHTML = '';
+    _byId('targetPickerReactionWaitTimer').textContent = '';
+    _byId('targetPickerReactionWaitDetail').innerHTML = '';
     const reaction = await waitForReactionWindow('targeted', g.p.id, _attacker?.id, _moveName, _showReactionWait);
     g.reactionDamage = reaction?.multiplier ? { multiplier: reaction.multiplier, pool: reaction.pool || null } : null;
     if (!reaction?.blocked) continue;
@@ -579,7 +594,7 @@ async function _afterTargetsSelected() {
     }
     if (!bypassed) { g.blocked = true; g.blockerName = reaction.blockerName; }
   }
-  document.getElementById('targetPickerReactionWait').hidden = true; _overlay.classList.remove('rw-aside', 'popup-waiting');
+  _byId('targetPickerReactionWait').hidden = true; _overlay.classList.remove('rw-aside', 'popup-waiting');
   if (_groups.every((g) => g.blocked)) {
     _close({ results: _groups.map((g) => ({ targetId: g.p.id, blocked: true, blockerName: g.blockerName })) });
     return;
@@ -632,16 +647,16 @@ function _targetChipHtml(p, name) {
  * it's typed. The targets' ACs stay hidden, as with one attack; a target with none on record gets a "Hit" tick per
  * attack instead (the table decides). */
 function _showMultiStep2() {
-  document.getElementById('targetPickerStep1').hidden = true;
-  document.getElementById('targetPickerStep2').hidden = false;
-  document.getElementById('targetPickerStep3').hidden = true;
-  document.getElementById('targetPickerSingleRoll').hidden = true;
-  document.getElementById('targetPickerMiss').hidden = true;
-  document.getElementById('targetPickerTitle').textContent = `Attack Rolls (${_attackCount})`;
+  _byId('targetPickerStep1').hidden = true;
+  _byId('targetPickerStep2').hidden = false;
+  _byId('targetPickerStep3').hidden = true;
+  _byId('targetPickerSingleRoll').hidden = true;
+  _byId('targetPickerMiss').hidden = true;
+  _byId('targetPickerTitle').textContent = `Attack Rolls (${_attackCount})`;
   const live = _groups.filter((g) => !g.blocked);
   live.forEach((g) => { g.ctx = _buildAtkCtx(g.p); });
   _atkCtx = live[0]?.ctx || null;
-  const chips = document.getElementById('targetPickerRollTarget');
+  const chips = _byId('targetPickerRollTarget');
   chips.className = 'target-picker-multi-targets';
   chips.innerHTML = live.map((g) => _targetChipHtml(g.p, g.name)).join('');
   const notes = [];
@@ -653,13 +668,13 @@ function _showMultiStep2() {
   if (_guaranteedAttacks > 0) {
     notes.unshift(`<div class="mode advantage">${_guaranteedAttacks >= _attackCount ? 'Every attack hits' : `Attack 1 can't miss`} -- roll only to see if it crits</div>`);
   }
-  document.getElementById('targetPickerRollNotes').innerHTML = notes.join('');
+  _byId('targetPickerRollNotes').innerHTML = notes.join('');
   _diceBonusExtra = 0;
   _diceBonusConsume = [];
   _attackBattleDice = 0;
   _renderDiceRow();
 
-  const box = document.getElementById('targetPickerMultiRolls');
+  const box = _byId('targetPickerMultiRolls');
   box.hidden = false;
   box.innerHTML = _slots.map((s, i) => {
     const g = _groups.find((x) => x.p.id === s.p.id);
@@ -681,7 +696,7 @@ function _showMultiStep2() {
       if (inputs[k + 1]) inputs[k + 1].focus(); else _confirmAttack();
     });
   });
-  document.getElementById('targetPickerHit').textContent = 'Attack';
+  _byId('targetPickerHit').textContent = 'Attack';
   _updateAttackTotal();
   setTimeout(() => inputs[0]?.focus(), 50);
 }
@@ -690,7 +705,7 @@ function _showMultiStep2() {
 function _groupAttackMod(g) { return _attackModifier + (g?.ctx?.attackBonus || 0) + _diceBonusExtra; }
 
 function _updateMultiTotals() {
-  document.querySelectorAll('#targetPickerMultiRolls [data-slot]').forEach((row) => {
+  _overlay.querySelectorAll('#targetPickerMultiRolls [data-slot]').forEach((row) => {
     const g = _groups.find((x) => x.p.id === _slots[Number(row.dataset.slot)].p.id);
     const raw = parseInt(row.querySelector('[data-slot-input]').value, 10);
     row.querySelector('[data-slot-total]').innerHTML = Number.isNaN(raw) ? '' : `= <strong>${raw + _groupAttackMod(g)}</strong>`;
@@ -700,7 +715,7 @@ function _updateMultiTotals() {
 /** Attack, for several attacks: every roll checked on its own against its target's AC (or the table's tick), a crit
  * counted per attack. A target nothing hit is a miss; the rest go on to the damage step, one target at a time. */
 async function _confirmMultiAttack() {
-  const rows = [...document.querySelectorAll('#targetPickerMultiRolls [data-slot]')];
+  const rows = [..._overlay.querySelectorAll('#targetPickerMultiRolls [data-slot]')];
   const empty = rows.find((r) => Number.isNaN(parseInt(r.querySelector('[data-slot-input]').value, 10)));
   if (empty) { empty.querySelector('[data-slot-input]').focus(); return; }
   commitMove(); // the attacks were rolled -- the move is paid for now, hit or miss (move-commit.js)
@@ -802,14 +817,14 @@ function _stepDamageModifier() {
 function _showReactionWait(status) {
   if (!status.opened) return;
   const secs = Math.ceil(status.msLeft / 1000);
-  document.getElementById('targetPickerReactionWaitTimer').textContent = secs > 0 ? `${secs}s` : '';
-  document.getElementById('targetPickerReactionWaitDetail').innerHTML = reactionWaitHtml(status);
+  _byId('targetPickerReactionWaitTimer').textContent = secs > 0 ? `${secs}s` : '';
+  _byId('targetPickerReactionWaitDetail').innerHTML = reactionWaitHtml(status);
   _overlay.classList.toggle('rw-aside', reactingNow(status));
   _overlay.classList.add('popup-waiting'); // only waiting: the popups queued on this screen may open over it (popup-queue.js)
 }
 
 async function _afterTargetSelected(p, name) {
-  document.getElementById('targetPickerStep1').hidden = true;
+  _byId('targetPickerStep1').hidden = true;
   // The window opens now and stays open while the attack is rolled (_openPrep) -- no waiting before the roll.
   if (!(await _openPrep(p.id))) return;
   if (_skipsAttackRoll()) _autoHit(p, name);
@@ -833,7 +848,7 @@ let _prepStep = null;     // the step that was up when the attack last paused
 let _prepResuming = false; // carrying on after a reaction (a popup that opened meanwhile is answered first)
 
 const _STEP_IDS = ['targetPickerStep1', 'targetPickerStep2', 'targetPickerStep3'];
-function _visibleStep() { return _STEP_IDS.find(id => !document.getElementById(id).hidden) || null; }
+function _visibleStep() { return _STEP_IDS.find(id => !_byId(id).hidden) || null; }
 
 /** Opens the window for the target just picked. False when the popup was closed (or another target picked) meanwhile. */
 async function _openPrep(anchorId) {
@@ -860,7 +875,7 @@ function _endPrep() {
   _prepPaused = null;
   _prepReacted = '';
   _prepStep = null;
-  const note = document.getElementById('targetPickerPrepNote');
+  const note = _byId('targetPickerPrepNote');
   if (note) { note.hidden = true; note.innerHTML = ''; }
 }
 
@@ -868,7 +883,7 @@ function _nameOf(p) { return p && visibleToViewer(p, 'name') ? p.name : '???'; }
 
 /** The line above the steps: who may still react while the attack is rolled, and -- once someone has -- what to do now. */
 function _renderPrepNote(pr, session) {
-  const note = document.getElementById('targetPickerPrepNote');
+  const note = _byId('targetPickerPrepNote');
   if (!note) return;
   const undecided = pr && session ? Object.entries(pr.eligible || {}).filter(([, e]) => !e.responded)
     .map(([id]) => { const p = session.participants?.[id]; const who = playerOf(p); return `${_nameOf(p)}${who ? ` (${who})` : ''}`; }) : [];
@@ -898,13 +913,13 @@ function _pausePrep() {
   const over = new Promise((r) => { release = r; });
   // A wait on another screen: a popup queued on this one may open meanwhile (popup-queue.js), and is answered before
   // the attack carries on.
-  _prepPaused = { step, title: document.getElementById('targetPickerTitle').textContent, release, settled: whileWaitingOnOthers(over) };
-  if (step) document.getElementById(step).hidden = true;
-  document.getElementById('targetPickerPrepNote').hidden = true;
-  document.getElementById('targetPickerTitle').textContent = 'Reaction!';
-  document.getElementById('targetPickerReactionWaitText').textContent = 'The attack waits until the reaction is over…';
-  document.getElementById('targetPickerReactionWaitTimer').textContent = '';
-  document.getElementById('targetPickerReactionWait').hidden = false;
+  _prepPaused = { step, title: _byId('targetPickerTitle').textContent, release, settled: whileWaitingOnOthers(over) };
+  if (step) _byId(step).hidden = true;
+  _byId('targetPickerPrepNote').hidden = true;
+  _byId('targetPickerTitle').textContent = 'Reaction!';
+  _byId('targetPickerReactionWaitText').textContent = 'The attack waits until the reaction is over…';
+  _byId('targetPickerReactionWaitTimer').textContent = '';
+  _byId('targetPickerReactionWait').hidden = false;
 }
 
 /** The reaction is over: a block ends the attack (Feint aside); anything else -- back to the rolls, to carry on or cancel. */
@@ -917,9 +932,9 @@ async function _resumePrep(session) {
   try {
     await paused.settled;
     if (token !== _prepToken || !_resolve || _prepPaused) return; // (closed meanwhile, or someone else is reacting now)
-    document.getElementById('targetPickerReactionWait').hidden = true;
+    _byId('targetPickerReactionWait').hidden = true;
     _overlay.classList.remove('rw-aside', 'popup-waiting');
-    document.getElementById('targetPickerTitle').textContent = paused.title;
+    _byId('targetPickerTitle').textContent = paused.title;
     await _afterReactions(_prep?.outcome() || { blocked: false, reactorIds: [] }, session, paused.step);
   } finally {
     _prepResuming = false;
@@ -938,7 +953,7 @@ async function _afterReactions(out, session, step) {
   if (out.blocked) {
     if (!(await _blockedNow(out.blockerName))) return false;
   } else if ((out.reactorIds || []).length <= _prepSeen) {
-    if (step) document.getElementById(step).hidden = false;
+    if (step) _byId(step).hidden = false;
     _renderPrepNote(null, null);
     return true;
   }
@@ -965,26 +980,26 @@ function _refreshRecords(session) {
  * step, its roll kept) -- the roll is checked again against the numbers as they are now. */
 function _backToRolls(step) {
   if (_isMulti()) {
-    const typed = [...document.querySelectorAll('#targetPickerMultiRolls [data-slot]')].map((row) => row.querySelector('[data-slot-input]').value);
+    const typed = [..._overlay.querySelectorAll('#targetPickerMultiRolls [data-slot]')].map((row) => row.querySelector('[data-slot-input]').value);
     const rolled = step === 'targetPickerStep3' ? (_groups[0]?.rolls || []).map(String) : typed;
     _multiResults = [];
     _damageQueue = [];
     _groupIndex = 0;
     _showMultiStep2();
-    document.querySelectorAll('#targetPickerMultiRolls [data-slot-input]').forEach((input, i) => { if (rolled[i] != null) input.value = rolled[i]; });
+    _overlay.querySelectorAll('#targetPickerMultiRolls [data-slot-input]').forEach((input, i) => { if (rolled[i] != null) input.value = rolled[i]; });
     _updateAttackTotal();
     return;
   }
   if (_skipsAttackRoll()) {
-    const typed = document.getElementById('targetPickerRollInput').value;
+    const typed = _byId('targetPickerRollInput').value;
     _showStep3();
-    document.getElementById('targetPickerRollInput').value = typed;
+    _byId('targetPickerRollInput').value = typed;
     _updateRollTotal();
     return;
   }
-  const typed = step === 'targetPickerStep3' ? (_attackRoll ?? '') : document.getElementById('targetPickerAttackInput').value;
+  const typed = step === 'targetPickerStep3' ? (_attackRoll ?? '') : _byId('targetPickerAttackInput').value;
   _showStep2();
-  document.getElementById('targetPickerAttackInput').value = typed;
+  _byId('targetPickerAttackInput').value = typed;
   _updateAttackTotal();
 }
 
@@ -1022,15 +1037,15 @@ async function _finishPrep() {
   const out = await handle.finish((status) => {
     if (!status.opened || token !== _prepToken) return;
     lastSession = status.session;
-    if (step) document.getElementById(step).hidden = true;
-    document.getElementById('targetPickerPrepNote').hidden = true;
-    document.getElementById('targetPickerReactionWaitText').textContent = 'Waiting for possible reactions before the attack lands…';
-    document.getElementById('targetPickerReactionWait').hidden = false;
+    if (step) _byId(step).hidden = true;
+    _byId('targetPickerPrepNote').hidden = true;
+    _byId('targetPickerReactionWaitText').textContent = 'Waiting for possible reactions before the attack lands…';
+    _byId('targetPickerReactionWait').hidden = false;
     _showReactionWait(status);
   });
   if (token !== _prepToken || !_resolve) return false;
   _prep = null; // this attack's window is over: carrying on from here lands it
-  document.getElementById('targetPickerReactionWait').hidden = true;
+  _byId('targetPickerReactionWait').hidden = true;
   _overlay.classList.remove('rw-aside', 'popup-waiting');
   if (!lastSession && ((out.reactorIds || []).length > _prepSeen || out.blocked)) {
     try { const res = await CombatAPI.getState(); if (res?.status === 'success') lastSession = res.data; } catch { /* the records we have */ }
@@ -1049,26 +1064,26 @@ function _skipsAttackRoll() {
  * step 3's Back button (no args then, reusing the already-selected target). */
 function _showStep2(p, name) {
   if (p) { _selectedTarget = p; _selectedTargetName = name; }
-  document.getElementById('targetPickerStep1').hidden = true;
-  document.getElementById('targetPickerStep2').hidden = false;
-  document.getElementById('targetPickerStep3').hidden = true;
-  document.getElementById('targetPickerTitle').textContent = 'Attack Roll';
-  document.getElementById('targetPickerSingleRoll').hidden = false;
-  document.getElementById('targetPickerMultiRolls').hidden = true;
-  const chip = document.getElementById('targetPickerRollTarget');
+  _byId('targetPickerStep1').hidden = true;
+  _byId('targetPickerStep2').hidden = false;
+  _byId('targetPickerStep3').hidden = true;
+  _byId('targetPickerTitle').textContent = 'Attack Roll';
+  _byId('targetPickerSingleRoll').hidden = false;
+  _byId('targetPickerMultiRolls').hidden = true;
+  const chip = _byId('targetPickerRollTarget');
   chip.className = 'target-picker-roll-target';
   chip.innerHTML = `
     <div class="target-picker-portrait">${spriteMediaHtml(_selectedTarget.image, _selectedTargetName, '', '', { small: true })}</div>
     <div class="target-picker-roll-target-name">${_selectedTargetName}</div>`;
   _atkCtx = _buildAtkCtx(_selectedTarget);
   // Abilities that have to be called before this roll (Intimidate, Heavy Metal, Lightning Rod, Huge Power...).
-  document.getElementById('targetPickerRollNotes').innerHTML = _notesHtml(_atkCtx) + _remindersHtml(_selectedTarget);
+  _byId('targetPickerRollNotes').innerHTML = _notesHtml(_atkCtx) + _remindersHtml(_selectedTarget);
   _diceBonusExtra = 0;
   _diceBonusConsume = [];
   _attackBattleDice = 0;
   _renderDiceRow();
   const mod = _effectiveAttackMod();
-  document.getElementById('targetPickerAttackModifierNote').textContent =
+  _byId('targetPickerAttackModifierNote').textContent =
     mod ? ` (${mod >= 0 ? '+' : ''}${mod} modifier added automatically)` : '';
   // The app resolves the attack itself whenever the target's AC is on record (every
   // PvP participant, and any PvE stat-blocked one -- see routes_combat.py's own "no
@@ -1080,21 +1095,21 @@ function _showStep2(p, name) {
   // combat-wip.js's own note on that) -- once one exists, it slots in between the roll
   // and the outcome, here.
   const acUnknown = _effectiveTargetAc() === null;
-  document.getElementById('targetPickerMiss').hidden = !acUnknown || _guaranteedHit;
-  document.getElementById('targetPickerHit').textContent = _guaranteedHit ? 'Roll for crit' : acUnknown ? 'Attack Hit' : 'Attack';
+  _byId('targetPickerMiss').hidden = !acUnknown || _guaranteedHit;
+  _byId('targetPickerHit').textContent = _guaranteedHit ? 'Roll for crit' : acUnknown ? 'Attack Hit' : 'Attack';
   if (_guaranteedHit) {
-    document.getElementById('targetPickerTitle').textContent = 'Crit Roll';
-    document.getElementById('targetPickerRollNotes').insertAdjacentHTML('afterbegin',
+    _byId('targetPickerTitle').textContent = 'Crit Roll';
+    _byId('targetPickerRollNotes').insertAdjacentHTML('afterbegin',
       `<div class="mode advantage">${_moveName || 'This move'} always hits -- roll only to see if it crits</div>`);
   }
-  const input = document.getElementById('targetPickerAttackInput');
+  const input = _byId('targetPickerAttackInput');
   input.value = '';
   _updateAttackTotal();
   setTimeout(() => input.focus(), 50);
 }
 
 function _currentAttackRoll() {
-  const raw = parseInt(document.getElementById('targetPickerAttackInput').value, 10);
+  const raw = parseInt(_byId('targetPickerAttackInput').value, 10);
   return Number.isNaN(raw) ? null : raw;
 }
 
@@ -1110,7 +1125,7 @@ function _effectiveTargetAc() {
 function _updateAttackTotal() {
   if (_isMulti()) { _updateMultiTotals(); return; }
   const raw = _currentAttackRoll();
-  const totalEl = document.getElementById('targetPickerAttackTotal');
+  const totalEl = _byId('targetPickerAttackTotal');
   if (raw === null) { totalEl.innerHTML = ''; return; }
   // No AC shown here on purpose, even though the app itself knows it and uses it to
   // resolve the attack -- see _showStep2/_confirmAttack.
@@ -1202,7 +1217,7 @@ async function _playAnimation() {
   if (deferAnimation(_speciesName)) return; // the shared battle plays it once the hit's reactions are over
   const url = await getBattleAnimationUrl(_speciesName);
   if (!url) return;
-  const media = document.getElementById('targetPickerAnimMedia');
+  const media = _byId('targetPickerAnimMedia');
   if (!media) return;
   const video = document.createElement('video');
   video.src = url;
@@ -1259,18 +1274,18 @@ function _targetDamagedMeThisRound() {
 }
 
 function _showStep3() {
-  document.getElementById('targetPickerStep1').hidden = true; // only visible here on the guaranteed-hit path
-  document.getElementById('targetPickerStep2').hidden = true;
-  document.getElementById('targetPickerStep3').hidden = false;
-  document.getElementById('targetPickerTitle').textContent = 'Damage Roll';
-  document.getElementById('targetPickerDamageTarget').innerHTML = `
+  _byId('targetPickerStep1').hidden = true; // only visible here on the guaranteed-hit path
+  _byId('targetPickerStep2').hidden = true;
+  _byId('targetPickerStep3').hidden = false;
+  _byId('targetPickerTitle').textContent = 'Damage Roll';
+  _byId('targetPickerDamageTarget').innerHTML = `
     <div class="target-picker-portrait">${spriteMediaHtml(_selectedTarget.image, _selectedTargetName, '', '', { small: true })}</div>
     <div class="target-picker-roll-target-name">${_selectedTargetName}</div>`;
   // The attacker's own regular (looping) sprite -- not the one-shot battle-animation
   // clip, which only plays once the roll is confirmed (see _playAnimation/
   // _confirmDamageRoll). _attacker is populated by both pickTarget and
   // pickTargetAgain's callers, so this is available on every path that reaches here.
-  document.getElementById('targetPickerAnimMedia').innerHTML =
+  _byId('targetPickerAnimMedia').innerHTML =
     spriteMediaHtml(_attacker?.image, _attacker?.name || 'Attacker');
 
   // Target-conditional damage_note effects (see move-effects-schema.md) --
@@ -1282,7 +1297,7 @@ function _showStep3() {
   const { diceMultiplier, diceOverride, flatBonus, advantage, extraDiceCount, note } =
     targetDamageNoteResult(_damageNotes, { attacker: _attacker, target: _selectedTarget, moveModValue: _moveModValue, nextTierDice: _nextTierDice, attackRoll: _attackRoll, targetDamagedMeThisRound: _targetDamagedMeThisRound(), targetDamagedThisRound: _targetDamagedThisRound(), adjacentAllies: _adjacentAlliesOfAttacker(), moveAbilities: _moveAbilityResolver(_moveName) });
   _baseTargetFlat = flatBonus;
-  const noteEl = document.getElementById('targetPickerDamageNote');
+  const noteEl = _byId('targetPickerDamageNote');
   const noteParts = [];
   if (diceOverride && _damageDice) {
     // Electro Ball's own "next tier" swap -- an absolute replacement dice
@@ -1321,7 +1336,7 @@ function _showStep3() {
     const together = multiplyDiceString(hitDice, hits);
     rollDice = together !== hitDice ? together : `${hits} × (${hitDice})`;
   }
-  document.getElementById('targetPickerDiceText').innerHTML = rollDice ? `: <strong>${rollDice}</strong>` : '';
+  _byId('targetPickerDiceText').innerHTML = rollDice ? `: <strong>${rollDice}</strong>` : '';
   // A critical hit (the user's rule, 2026-10-15): the move's dice count at their maximum, on top of the roll and the
   // modifier -- Hyper Fang's 2d6 rolled 5 with +6 does 5 + 6 + 12. The target's Battle Armor & co. cancel the extra.
   // With several attacks, only the ones that crit: one die-set at full for each.
@@ -1345,16 +1360,16 @@ function _showStep3() {
   }
   _baseTargetFlat += _critBonus;
   // Several attacks: back to the rolls only from the first target's damage (a later one's are already in).
-  if (_isMulti()) document.getElementById('targetPickerBackToAttack').style.display = _groupIndex === 0 ? '' : 'none';
+  if (_isMulti()) _byId('targetPickerBackToAttack').style.display = _groupIndex === 0 ? '' : 'none';
 
   _damageDiceExtra = 0;
   _damageBattleDice = 0;
   _renderDamageDiceRow();
-  const input = document.getElementById('targetPickerRollInput');
+  const input = _byId('targetPickerRollInput');
   input.value = _presetRoll != null ? _presetRoll : '';
   // Blaze / Torrent... -- their extra dice in a field of their own (ability-dice-inputs.js). Not on a pre-filled amount.
   // (once per move: on the first target's damage only)
-  renderAbilityDiceInputs(document.getElementById('targetPickerAbilityDice'), _presetRoll != null || (_isMulti() && _groupIndex > 0) ? [] : _abilityDice,
+  renderAbilityDiceInputs(_byId('targetPickerAbilityDice'), _presetRoll != null || (_isMulti() && _groupIndex > 0) ? [] : _abilityDice,
     { labelClass: 'target-picker-roll-label', inputClass: 'target-picker-roll-input', onInput: _updateRollTotal, onEnter: _confirmDamageRoll });
 
   // Abilities against THIS target (ability-mods.js): drawn now, then again once the server says how effective the hit
@@ -1366,13 +1381,13 @@ function _showStep3() {
   if (row && _attacker?.id && _selectedTargetId) {
     CombatAPI.typePreview(_attacker.id, _selectedTargetId, moveType, _moveName)
       .then((res) => {
-        if (token === _typePreviewToken && !document.getElementById('targetPickerStep3').hidden) {
+        if (token === _typePreviewToken && !_byId('targetPickerStep3').hidden) {
           _renderAbilityDamage(row, moveType, res?.data?.multiplier ?? null);
         }
       })
       .catch(() => {}); // no answer -- the step works without it, just without the super-effective lines
   }
-  document.getElementById('targetPickerConfirmRoll').disabled = false;
+  _byId('targetPickerConfirmRoll').disabled = false;
   setTimeout(() => input.focus(), 50);
 }
 
@@ -1396,17 +1411,17 @@ function _renderAbilityDamage(row, moveType, typeMultiplier) {
     lines.push(`<div class="mode ${typeMultiplier > 1 ? 'advantage' : 'disadvantage'}">${text}</div>`);
   }
   ab.notes.forEach(n => lines.push(`<div class="note">${n}</div>`));
-  document.getElementById('targetPickerAbilityNote').innerHTML = lines.join('');
+  _byId('targetPickerAbilityNote').innerHTML = lines.join('');
   const totalMod = _stepDamageModifier() + _targetFlatBonus;
-  document.getElementById('targetPickerModifierNote').textContent =
+  _byId('targetPickerModifierNote').textContent =
     totalMod ? ` (${totalMod >= 0 ? '+' : ''}${totalMod} modifier added automatically)` : '';
   _updateRollTotal();
 }
 
 function _updateRollTotal() {
-  const raw = parseInt(document.getElementById('targetPickerRollInput').value, 10);
-  const totalEl = document.getElementById('targetPickerRollTotal');
-  const ability = abilityDiceSum(document.getElementById('targetPickerAbilityDice'));
+  const raw = parseInt(_byId('targetPickerRollInput').value, 10);
+  const totalEl = _byId('targetPickerRollTotal');
+  const ability = abilityDiceSum(_byId('targetPickerAbilityDice'));
   totalEl.innerHTML = Number.isNaN(raw) ? ''
     : `Total: <strong>${raw + _stepDamageModifier() + _targetFlatBonus + _damageDiceExtra + (ability || 0)}</strong>${Number.isNaN(ability) ? ' (+ the ability roll below)' : ''}`;
 }
@@ -1418,14 +1433,14 @@ function _updateRollTotal() {
  * status) -- no need to re-enable it after, _showStep3 already does that
  * fresh for the next time this step is reached. */
 async function _confirmDamageRoll() {
-  const raw = parseInt(document.getElementById('targetPickerRollInput').value, 10);
+  const raw = parseInt(_byId('targetPickerRollInput').value, 10);
   if (Number.isNaN(raw)) return;
-  const abilityRoll = abilityDiceSum(document.getElementById('targetPickerAbilityDice'));
+  const abilityRoll = abilityDiceSum(_byId('targetPickerAbilityDice'));
   if (Number.isNaN(abilityRoll)) {
-    document.querySelector('#targetPickerAbilityDice [data-ability-dice]:placeholder-shown')?.focus();
+    _overlay.querySelector('#targetPickerAbilityDice [data-ability-dice]:placeholder-shown')?.focus();
     return;
   }
-  const btn = document.getElementById('targetPickerConfirmRoll');
+  const btn = _byId('targetPickerConfirmRoll');
   if (btn.disabled) return;
   btn.disabled = true;
   commitMove(); // a guaranteed hit has no attack roll -- the damage roll is what pays for it
@@ -1530,7 +1545,7 @@ function _cardHtml(p) {
  * attacks, ...}) -- or null if closed before anything was rolled. `splitTargets`, `guaranteedAttacks` and
  * `perHitModifier` as described there.
  */
-export async function pickTarget(attackerId, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, feintMoveName = '', abilityDice = [], attacks = 1, splitTargets = false, guaranteedAttacks = null, perHitModifier = 0, noDamage = false } = {}) {
+async function pickTarget(attackerId, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, feintMoveName = '', abilityDice = [], attacks = 1, splitTargets = false, guaranteedAttacks = null, perHitModifier = 0, noDamage = false } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -1567,16 +1582,16 @@ export async function pickTarget(attackerId, { attackModifier = 0, damageModifie
   _guaranteedAttacks = guaranteedAttacks == null ? (guaranteedHit ? _attackCount : 0) : Math.min(_attackCount, guaranteedAttacks);
   _perHitModifier = _attackCount > 1 ? perHitModifier : 0;
   _multiDamageBattleDice = 0;
-  document.getElementById('targetPickerAnimMedia').innerHTML = '';
-  document.getElementById('targetPickerBack').style.display = '';
-  document.getElementById('targetPickerBackToAttack').style.display = '';
+  _byId('targetPickerAnimMedia').innerHTML = '';
+  _byId('targetPickerBack').style.display = '';
+  _byId('targetPickerBackToAttack').style.display = '';
   _showStep1();
-  const grid = document.getElementById('targetPickerGrid');
+  const grid = _byId('targetPickerGrid');
   grid.innerHTML = participants.map(p => _cardHtml(p)).join('');
   markOutOfRange(grid, participants); // beyond the move's reach or behind full cover: greyed out, not pickable
   // ...or picked on the battle map instead, when there is one (map-target-picker.js)
   _targetList = participants;
-  document.getElementById('targetPickerMapBtn').hidden = !canPickOnMap(session, participants.map(p => p.id));
+  _byId('targetPickerMapBtn').hidden = !canPickOnMap(session, participants.map(p => p.id));
   grid.querySelectorAll('[data-target-id]').forEach(card => {
     card.addEventListener('click', () => {
       const p = session.participants[card.dataset.targetId];
@@ -1601,7 +1616,7 @@ export async function pickTarget(attackerId, { attackModifier = 0, damageModifie
  * null if closed. With guaranteedHit (see pickTarget) it opens directly at
  * the damage roll instead, with no step to go back to.
  */
-export async function pickTargetAgain(target, targetName, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, attacker = null, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, forcedRollMode = null, forcedRollNote = '', abilityDice = [] } = {}) {
+async function pickTargetAgain(target, targetName, { attackModifier = 0, damageModifier = 0, speciesName = '', guaranteedHit = false, attacker = null, moveName = '', damageDice = '', damageNotes = [], moveModValue = 0, nextTierDice = null, presetRoll = null, forcedRollMode = null, forcedRollNote = '', abilityDice = [] } = {}) {
   _ensureDom();
   _attacker = attacker;
   _attackModifier = attackModifier;
@@ -1624,15 +1639,35 @@ export async function pickTargetAgain(target, targetName, { attackModifier = 0, 
   _splitTargets = false;
   _guaranteedAttacks = 0;
   _perHitModifier = 0;
-  document.getElementById('targetPickerAnimMedia').innerHTML = '';
+  _byId('targetPickerAnimMedia').innerHTML = '';
   _selectedTargetId = target.id;
-  document.getElementById('targetPickerBack').style.display = 'none';
-  document.getElementById('targetPickerBackToAttack').style.display = _skipsAttackRoll() ? 'none' : '';
-  document.getElementById('targetPickerStep1').hidden = true;
-  document.getElementById('targetPickerStep2').hidden = true;
-  document.getElementById('targetPickerStep3').hidden = true;
+  _byId('targetPickerBack').style.display = 'none';
+  _byId('targetPickerBackToAttack').style.display = _skipsAttackRoll() ? 'none' : '';
+  _byId('targetPickerStep1').hidden = true;
+  _byId('targetPickerStep2').hidden = true;
+  _byId('targetPickerStep3').hidden = true;
   _overlay.style.display = 'flex';
   const result = new Promise((resolve) => { _resolve = resolve; });
   _afterTargetSelected(target, targetName);
   return result;
 }
+
+return { pickTarget, pickTargetAgain, busy: () => !!_resolve };
+}
+
+const _pickers = [];
+let _lastPicker = null;
+
+/** An idle picker -- the one used last when it's free (pickTargetAgain carries on where it left off), else any free
+ * one, else a new one (a reaction's attack while another attack's popup waits). */
+function _idlePicker() {
+  const picker = (_lastPicker && !_lastPicker.busy() && _lastPicker) || _pickers.find(x => !x.busy()) || _pickers[_pickers.push(_createPicker()) - 1];
+  _lastPicker = picker;
+  return picker;
+}
+
+/** See the factory's pickTarget. */
+export function pickTarget(attackerId, opts) { return _idlePicker().pickTarget(attackerId, opts); }
+
+/** See the factory's pickTargetAgain. */
+export function pickTargetAgain(target, targetName, opts) { return _idlePicker().pickTargetAgain(target, targetName, opts); }

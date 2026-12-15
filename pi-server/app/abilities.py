@@ -353,6 +353,9 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
         auras_broken = any(e.get('kind') == 'aura_break' and within(pid, e.get('radiusFt') or 0)
                            for pid, p in state['participants'].items() if p.get('status') == 'participating'
                            for _, e in ability_effects(p))
+        # The same aura counts once, however many in range hold it -- two Dark Auras doubled twice (x4; a test battle,
+        # 2026-12-15). Different auras still add up.
+        counted = set()
         for pid, p in state['participants'].items():
             if p.get('status') != 'participating':
                 continue
@@ -366,8 +369,9 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
                 types = (e.get('filter') or {}).get('moveTypes')
                 if types and mtype not in {x.lower() for x in types}:
                     continue
-                if not within(pid, e.get('radiusFt') or 0):
+                if not within(pid, e.get('radiusFt') or 0) or ab in counted:
                     continue
+                counted.add(ab)
                 factor = e['totalMultiplier']
                 if auras_broken and ab in ('Dark Aura', 'Fairy Aura'):
                     factor = 1 / factor

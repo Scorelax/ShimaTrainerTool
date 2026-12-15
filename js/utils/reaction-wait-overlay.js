@@ -23,8 +23,10 @@ function _injectStyles() {
     .reaction-wait-box { max-width: 92vw; max-height: 80vh; overflow-y: auto; }
     /* someone is reacting: a banner at the bottom (clear of the card's End Turn at its top), so a reactor played on this
        same screen can act */
-    .reaction-wait-overlay.rw-aside { background: transparent; pointer-events: none; align-items: flex-end; padding-bottom: 0.6rem; box-sizing: border-box; }
-    .reaction-wait-overlay.rw-aside .reaction-wait-box { pointer-events: auto; padding: 0.6rem 1rem; max-height: 32vh; }
+    /* -- a small card in the bottom-right corner, under every other popup (their z-index is 1000+), so the reactor's
+       moves and move card stay clear and clickable (a 3v3 simulation, 2026-12-15) */
+    .reaction-wait-overlay.rw-aside { background: transparent; pointer-events: none; align-items: flex-end; justify-content: flex-end; padding: 0 0.6rem 0.6rem 0; box-sizing: border-box; z-index: 990; }
+    .reaction-wait-overlay.rw-aside .reaction-wait-box { pointer-events: auto; padding: 0.6rem 1rem; width: min(340px, calc(100vw - 1.2rem)); max-height: 28vh; font-size: 0.85rem; }
   `;
   document.head.appendChild(style);
 }

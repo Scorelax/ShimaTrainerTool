@@ -90,6 +90,13 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - Turn order: yellow = whose turn it is (where the turn comes back to), red = who is taking a reaction or an extra
   action right now.
 - An attack made as a reaction can't be reacted to: it opens no reaction window and goes straight to its roll.
+- When the DM plays both sides of a reaction on the console (an enemy reacting to an attack the DM enters for an away
+  player), the attacker's popup shrinks to a small card in the bottom-right corner, under everything else, so the
+  reacting creature's card and move card stay free. An attacking reaction (Sucker Punch) gets its own roll popup, and
+  the first attack carries on when the reaction is ended.
+- Status conditions (the Status conditions tab's) don't stack: the same one again refreshes it with the newest source,
+  duration and DC, and the log says so. Flinch wears off at the end of the flinched creature's next turn. Captivate
+  blocks by itself when the attacker fails its WIS save. The same aura (Dark Aura, Fairy Aura) counts once.
 - **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.
 - Movement refills the moment a creature's turn ends, so a reaction or a second wind before its next turn has all of it.
 - Trainer cards show their Size and Movement too.

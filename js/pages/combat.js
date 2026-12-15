@@ -3441,7 +3441,10 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   // -- reused here (rather than re-derived) so "is this move actually
   // offensive" agrees with what that popup itself already decided a heal
   // move is, instead of drifting from a second copy of the same regex.
-  const _isDrainHeal = /the\s+damage\s+dealt\s+is\s+restored\s+to\s+the\s+user/i.test(_fullMoveDesc);
+  // The shared battle has none: a drain move (Mega Drain, Giga Drain) is an attack there like Absorb -- target, roll,
+  // damage -- and its own `heal` effect gives back half of what it really dealt. Taking it out of the damage flow left
+  // it dealing no damage at all, only a heal from a typed-in number (a 3v3 simulation, 2026-12-15).
+  const _isDrainHeal = !_isSharedCombat && /the\s+damage\s+dealt\s+is\s+restored\s+to\s+the\s+user/i.test(_fullMoveDesc);
   let _diceLabel, _diceOverride, _diceBreakdownOverride;
   // The dice and flat bonus the damage roll really takes once the notes below are in (Spit Up's stacks, Rollout's
   // streak, Power-Up Punch...) -- the shared battle's damage step is handed these (see onUseMove), not the bare move's.
@@ -3772,7 +3775,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
         playBattleAnimationFloating(target.speciesName);
       }
     },
-    onDrainHeal: () => {
+    onDrainHeal: _isSharedCombat ? undefined : () => { // (the shared battle heals through the move's effect, above)
       const target = state.combatants.find(x => x.id === combatantId);
       if (target) showDrainHealPopup(target, moveName, state);
     },

@@ -3394,6 +3394,10 @@ def _same_status(a, b):
     """Re-applying the same effect from the same source's same move refreshes
     (or stacks) it rather than piling up duplicates."""
     keys = ('kind', 'apply', 'value', 'stat', 'roll', 'on', 'sourceId', 'moveName')
+    if _is_concentration_status(a) and _is_concentration_status(b):
+        # A concentration's `value` is the turn it started ("round:turn" -- combat-wip.js _onMovePaid): using the same
+        # move again restarts it, not a second one beside it (a 3v3 simulation, 2026-12-15: Double Team three times over).
+        keys = tuple(k for k in keys if k != 'value')
     return all(a.get(k) == b.get(k) for k in keys)
 
 
@@ -3973,12 +3977,16 @@ def _apply_move(conn, state, pid, move_name, vp_cost, target_id, dice_roll, move
     # spots in that file.)
     new_vp = attacker['currentVP'] - vp_cost
     new_hp = attacker['currentHP']
+    short = 0
     if new_vp < 0:
+        short = -new_vp
         new_hp += new_vp
         new_vp = 0
     attacker['currentHP'] = new_hp
     attacker['currentVP'] = new_vp
-    _log_event(state, 'move-used', text=f"{attacker['name']} used {move_name} (-{vp_cost} VP)",
+    # (the shortfall said out loud: it used to show only as unexplained HP loss -- a 3v3 simulation, 2026-12-15)
+    _log_event(state, 'move-used', text=f"{attacker['name']} used {move_name} (-{vp_cost} VP"
+               + (f" -- out of VP, {short} came off HP)" if short else ")"),
                actorId=pid, actorName=attacker['name'], move=move_name, vpCost=vp_cost)
 
     outcome = {}

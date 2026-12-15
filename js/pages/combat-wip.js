@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES } from '../utils/ability-mods.js';
+import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -4879,6 +4879,14 @@ function _alliesOnlyMove(moveName) {
     && !/\bhostile\b|\benem(?:y|ies)\b|not your ally|call for allies|opposing|make an? (?:ranged |melee )?attack/i.test(text);
 }
 
+/** A move for enemies only -- "all enemies within" (Follow Me, Hyper Voice), "any opponent caught" (Boomburst, Bolt Strike),
+ * "any hostile creature" (Eerie Impulse): its area ticks only the other side (multi-target-picker.js), like an ally move's. */
+function _enemiesOnlyMove(moveName) {
+  const text = String((findMoveRow(moveName) || {}).description || '');
+  return /\b(?:all|any|each|every)\s+(?:hostile creatures?|enem(?:y|ies)|opponents?|opposing (?:creatures?|pok.mon))\b/i.test(text)
+    || /\bnot your all(?:y|ies)\b/i.test(text); // Roar: "creatures affected that are not your ally must make a CHA save"
+}
+
 /** A move's own dice in one of its effects (Recover's 1d6 heal, Growth's 1d4 bonus) grow with the user's level the same
  * way damage dice do ("changes to 2d6 at level 5", the move's `scaling` text) -- only when they ARE the move's own dice
  * (the first in its text, or a text with none), so a side effect with dice of its own keeps them. */
@@ -4889,6 +4897,20 @@ function _scaleEffectDice(effect, moveRow, level) {
   if (own && own.toLowerCase() !== dice.toLowerCase()) return effect;
   const scaled = scaledDiceAtLevel(dice, moveRow.scaling, Number(level) || 1);
   return scaled !== dice ? { ...effect, amount: { ...effect.amount, dice: scaled } } : effect;
+}
+
+/** "No effect (×0) ..." when `moveName` deals damage and `targetId` is immune to it by type (the server's own multiplier,
+ * abilities included), else ''. A move with no damage (Thunder Wave) isn't asked: whether its status lands is the move's. */
+async function _typeImmuneTo(attackerId, targetId, moveName, computedData) {
+  if (!targetId || !computedData?.damageDice) return '';
+  const attacker = session?.participants?.[attackerId];
+  const row = findMoveRow(moveName);
+  if (!attacker || !row) return '';
+  const moveType = moveAbilityMods(attacker, row).type || row.type || '';
+  try {
+    const res = await CombatAPI.typePreview(attackerId, targetId, moveType, moveName);
+    return res?.data?.multiplier === 0 ? `No effect (×0) -- immune to ${moveType} moves, so these are left unticked` : '';
+  } catch { return ''; }
 }
 
 async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
@@ -4952,10 +4974,20 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const selfEntries = offer.filter(v => v.effect.target === 'self');
   const targetEntries = offer.filter(v => v.effect.target !== 'self');
   if (selfEntries.length) sections.push({ targetId: attackerId, targetName: `${attacker?.name || 'User'} (the user)`, entries: selfEntries });
-  if (targetEntries.length) sections.push({ targetId, targetName: target?.name || '?', entries: targetEntries });
+  if (targetEntries.length) {
+    // A damaging move the target is immune to by type (Discharge on a Ground type, ×0): its riders come unticked -- the
+    // hit did nothing, so neither should its paralysis (a 3v3 simulation, 2026-12-15). Still the human's call to tick.
+    const immune = await _typeImmuneTo(attackerId, targetId, moveName, computedData);
+    sections.push({ targetId, targetName: target?.name || '?', note: immune || '',
+      entries: immune ? targetEntries.map(v => ({ ...v, off: true })) : targetEntries });
+  }
 
   const picks = await showEffectsPopup({ title: `${moveName} — effects`, sections });
   if (!picks || !picks.length) return;
+  // Applied: the move happened -- paid for now (move-commit.js), even when an effect turns out to change nothing (Heal
+  // Bell with nobody to cure, Haze with no stat changes) or the target shrugs it off. Those used to cost nothing at all:
+  // no VP, no action, no "used" line (a 3v3 simulation, 2026-12-15). A no-op once the move is paid.
+  commitMove();
   for (const pick of picks) {
     let effect = pick.effect;
     if (effect.kind === 'reroll_damage') {
@@ -5911,7 +5943,8 @@ async function _handleRecoil({ casterId, effect, moveName, ctx, computedData }) 
     base = Number(m[1]) * Number(m[2]) + (Number(computedData?.damageBonus) || 0);
   } else if (effect.basis === 'heal_rolled') {
     // Radiant Hope: "damaging it by the same amount it heals others".
-    const typed = await showCombatPrompt(`${moveName}: how much did it heal each ally? ${caster.name} takes the same amount.`, { title: 'Recoil', min: 0 });
+    const typed = await showCombatPrompt(`${moveName}: how much did it heal each ally? ${caster.name} takes the same amount.`,
+      { title: 'Recoil', min: 0, defaultValue: Number.isFinite(ctx?.healRolled) ? String(ctx.healRolled) : '' });
     if (typed === null || typed === undefined || typed === '') return;
     base = parseInt(typed, 10);
     fraction = 1;
@@ -5940,10 +5973,14 @@ async function _handleHpEqualize({ casterId, targetId, effect, moveName }) {
   try {
     if (effect.mode === 'average') {
       const avg = Math.floor((caster.currentHP + target.currentHP) / 2);
-      await CombatAPI.updateStats(casterId, { currentHP: capped(caster, avg) });
-      await CombatAPI.updateStats(targetId, { currentHP: capped(target, avg) });
+      const casterHp = capped(caster, avg), targetHp = capped(target, avg);
+      await CombatAPI.updateStats(casterId, { currentHP: casterHp });
+      await CombatAPI.updateStats(targetId, { currentHP: targetHp });
+      // One held at its max says so -- "both go to 70 HP" when one stopped at its 61 max read wrong (a 3v3 simulation, 2026-12-15)
+      const hpText = (p, hp) => `${p.name} to ${hp} HP${hp < avg ? ' (its max)' : ''}`;
       CombatAPI.logEvent({ type: 'save', actorId: casterId, actorName: caster.name, targetId, targetName: target.name,
-        text: `${caster.name} and ${target.name} both go to ${avg} HP -- ${moveName}` }).catch(() => {});
+        text: casterHp === avg && targetHp === avg ? `${caster.name} and ${target.name} both go to ${avg} HP -- ${moveName}`
+          : `${moveName}: ${hpText(caster, casterHp)}, ${hpText(target, targetHp)} (the average is ${avg})` }).catch(() => {});
     } else {
       if (target.currentHP <= caster.currentHP) {
         showCombatAlert(`${target.name} (${target.currentHP} HP) isn't above ${caster.name} (${caster.currentHP} HP) -- nothing for ${moveName} to bring down.`, { title: moveName });
@@ -6396,6 +6433,7 @@ async function _handleApplyHeal({ targetId, effect, moveName, casterId, casterNa
     const rolled = await promptHealRoll({ dice: effect.amount.dice, moveModBonus, targetName: target.name, moveName, pool });
     if (rolled === null) return; // closed without entering one
     amount = rolled;
+    if (_healRolled && _healRolled.casterId === casterId && _healRolled.moveName === moveName) _healRolled.amounts.push(rolled);
     note = `${effect.amount.dice}${moveModBonus ? ` + ${moveModBonus}` : ''}`;
   } else {
     return;
@@ -6458,7 +6496,11 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
   // Used as a reaction itself (Wide Guard, Light Screen...): a reaction can't be reacted to -- no window to open.
   const reaction = session?.reactingParticipantId === combatantId ? null : await waitForBeneficialReactions(combatantId, moveName);
   if (reaction?.blocked) return false;
-  await _offerMoveEffects({ attackerId: combatantId, moveName, computedData, ctx });
+  // Radiant Hope: its user takes "the same amount it heals others" -- so its own effects come after the allies' heals, with
+  // the rolled heal filled in. They used to come first and ask how much it healed before anyone was healed (a 3v3
+  // simulation, 2026-12-15).
+  const selfAfter = moveEffectsFor(moveName).some(e => e.target === 'self' && e.kind === 'recoil' && e.basis === 'heal_rolled');
+  if (!selfAfter) await _offerMoveEffects({ attackerId: combatantId, moveName, computedData, ctx });
   if (!moveEffectsFor(moveName).some(e => e.target !== 'self')) return;
   // Encore/Torment's own "force the creature that just targeted/hit you" --
   // a reaction move's non-self effect has no free target to pick when it's
@@ -6470,12 +6512,22 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
   const pr = session?.pendingReaction;
   const targetIds = (pr && pr.anchorId === combatantId && pr.attackerId)
     ? [pr.attackerId]
-    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName) });
+    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName), enemiesOnly: _enemiesOnlyMove(moveName) });
   if (!targetIds || !targetIds.length) return;
+  if (selfAfter) _healRolled = { casterId: combatantId, moveName, amounts: [] };
   for (const targetId of targetIds) {
     await _offerMoveEffects({ attackerId: combatantId, targetId, moveName, computedData, ctx, includeSelf: false });
   }
+  if (selfAfter) {
+    const amounts = _healRolled?.amounts || [];
+    _healRolled = null;
+    await _offerMoveEffects({ attackerId: combatantId, moveName, computedData,
+      ctx: { ...ctx, healRolled: amounts.length ? Math.max(...amounts) : null } });
+  }
 }
+
+/** The heals rolled during one Radiant Hope ({casterId, moveName, amounts}), for its user's recoil -- null otherwise. */
+let _healRolled = null;
 
 /** Resolves ONE already-picked hit ({targetId, hit, rawRoll} from
  * pickTarget/pickTargetAgain, or null if closed without picking): logs a
@@ -6790,7 +6842,7 @@ async function _runAreaOnce({ combatantId, moveName, move, computedData, species
   // Partial cover: one step down for a save move or a sure hit; one that rolls to hit keeps disadvantage on the roll
   // (the attack popup's cover resolver), so the picker leaves its hits as they are.
   const rollsToHit = !moveCategoriesFor(moveName).includes('trigger_saving_throw') && !moveCategoriesFor(moveName).includes('guaranteed_hit');
-  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: impact ? impact.area : _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge' });
+  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: impact ? impact.area : _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge', enemiesOnly: _enemiesOnlyMove(moveName) });
   impact?.onCenter?.(targetIds?.center || null);
   // A wall (Smokescreen) stays on the map as a zone for the move's duration -- held up by its concentration if it has one.
   if (targetIds?.wall) await _placeWallZone(combatantId, moveName, targetIds.wall);
@@ -6988,6 +7040,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     if (!landing) {
       landing = (async () => {
         const out = await react.handle.finish((status) => {
+          if (status.closed) { hideReactionPause(); return; } // a popup that opened meanwhile isn't left under it
           if (!status.opened) return;
           const rid = status.session?.reactingParticipantId;
           showReactionPause(status, rid
@@ -7617,6 +7670,10 @@ function _aoeAreaFor(moveName) {
   if (!/radius|circle|cylinder|sphere|\bwide\b/i.test(range)) {
     return moveCategoriesFor(moveName).includes('multi_hit_aoe') ? areaFromDescription(range, String(row.description || '')) : null;
   }
+  // "Self, 50ft. radius" on a move for ONE creature -- Study's "a target within 50 feet", Nightmare's "one sleeping
+  // creature ... within 600 feet", Record Keeper's "a creature within 30 feet": the radius is its reach, not a blast. It
+  // used to tick everyone around the user, and Study gave its user advantage five times over (a 3v3 simulation, 2026-12-15).
+  if (/\b(?:a target|one (?:\w+ )?creature|a creature)(?: you are aware of)? within \d+ ?(?:feet|ft)/i.test(String(row.description || ''))) return null;
   // (the size next to its shape -- "60ft. (20ft. sphere)" is 20ft -- else the range's first distance)
   const shaped = /(\d+)\s*(?:ft|feet|foot)\.?\s*(?:sphere|wide)/i.exec(range);
   const radiusFt = shaped && !/radius|circle/i.test(range) ? Number(shaped[1]) : radiusFtFromRange(range);

@@ -129,8 +129,13 @@ export async function waitForReactionWindow(trigger, anchorId, attackerId, moveN
  */
 export function waitForOpenWindow(onStatus, windowId = null) {
   // A wait on other screens: the popups queued on this one (a reaction offer for a creature played here too) may open
-  // meanwhile, and the move carries on only once they're answered (popup-queue.js)
-  return whileWaitingOnOthers(_waitForOpenWindow(onStatus, windowId));
+  // meanwhile, and the move carries on only once they're answered (popup-queue.js). The window closing is reported
+  // ({opened: false, closed: true}) before that, so a "waiting for reactions" cover comes down at once: a popup that
+  // opened meanwhile (the target's concentration save) was left under it, unanswerable (a 3v3 simulation, 2026-12-15).
+  return whileWaitingOnOthers(_waitForOpenWindow(onStatus, windowId).then((res) => {
+    try { onStatus?.({ opened: false, closed: true }); } catch (err) { console.error('[reaction-window]', err); }
+    return res;
+  }));
 }
 
 /** What window `windowId`'s reactions did so far, read off `session` into `out`: a block (Protect -- unless the attacker

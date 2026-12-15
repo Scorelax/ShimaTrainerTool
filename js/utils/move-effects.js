@@ -184,6 +184,10 @@ export function evaluateEffect(effect, ctx) {
       if (ctx.crit === undefined) return 'manual';
       return ctx.crit ? 'yes' : 'no';
     case 'save_fail': {
+      // A missed attack roll forces no save: Horn Attack's prone, Body Slam's, ride on the hit. Only the miss path passes
+      // hit: false (combat-wip.js) -- it used to ask for the save anyway and knock the target prone (a 3v3 simulation,
+      // 2026-12-15). No move's text asks for a save on a miss.
+      if (ctx.hit === false && !ctx.guaranteedHit) return 'no';
       if (!_requirementMet(w.requires, ctx)) return 'no';
       if (!ctx.save) return 'needs_save';
       if (ctx.save.passed) return 'no';

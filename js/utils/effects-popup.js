@@ -127,7 +127,7 @@ function _optionHtml(entry, id, inputType, name, checked) {
 }
 
 /**
- * sections: [{ targetId, targetName, entries: [{effect, verdict: 'yes'|'manual'}] }]
+ * sections: [{ targetId, targetName, note?, entries: [{effect, verdict: 'yes'|'manual', off?}] }] -- `off`: left unticked (a target immune to the hit)
  * Each entry keeps a stable id ("s<section>e<entry>") so confirm can map DOM back to data.
  */
 export function showEffectsPopup({ title, sections }) {
@@ -148,7 +148,7 @@ export function showEffectsPopup({ title, sections }) {
         };
         if (item.type === 'row') {
           const id = idOf(item.entry);
-          return `<div class="effects-popup-row">${_optionHtml(item.entry, id, 'checkbox', id, item.entry.verdict === 'yes')}${_diceInput(item.entry.effect, id)}${_typeChoiceInput(item.entry.effect, id)}${_statChoiceInput(item.entry.effect, id)}</div>`;
+          return `<div class="effects-popup-row">${_optionHtml(item.entry, id, 'checkbox', id, item.entry.verdict === 'yes' && !item.entry.off)}${_diceInput(item.entry.effect, id)}${_typeChoiceInput(item.entry.effect, id)}${_statChoiceInput(item.entry.effect, id)}</div>`;
         }
         const gname = `g${gCount++}`;
         const rollInput = item.type === 'random'
@@ -160,7 +160,8 @@ export function showEffectsPopup({ title, sections }) {
         }).join('');
         return `<div class="effects-popup-group" data-group="${gname}" data-kind="${item.type}">${rollInput}${opts}</div>`;
       }).join('');
-      return `<div class="effects-popup-section"><div class="effects-popup-target">${esc(sec.targetName)}</div>${rows}</div>`;
+      const note = sec.note ? `<div class="effects-popup-manual">${esc(sec.note)}</div>` : '';
+      return `<div class="effects-popup-section"><div class="effects-popup-target">${esc(sec.targetName)}</div>${note}${rows}</div>`;
     }).join('');
 
     overlay.innerHTML = `
@@ -171,6 +172,7 @@ export function showEffectsPopup({ title, sections }) {
         </div>
         <div class="combat-move-popup-body">
           ${sectionHtml}
+          <div class="effects-popup-manual" data-role="nothing-ticked" hidden>Nothing is ticked -- pick one first, or press Apply none.</div>
           <div class="effects-popup-actions">
             <button class="combat-use-move-btn effects-popup-skip" data-act="skip">Apply none</button>
             <button class="combat-use-move-btn" data-act="apply">Apply selected</button>
@@ -221,6 +223,12 @@ export function showEffectsPopup({ title, sections }) {
         }
         picks.push({ targetId, effect, ends });
       });
+      // Nothing ticked (a "Choose one" left open -- Bulk Up's +1 to hit OR +1 AC): say so rather than close as Apply none,
+      // which drops the move unused without a word (a 3v3 simulation, 2026-12-15).
+      if (!picks.length) {
+        overlay.querySelector('[data-role="nothing-ticked"]').hidden = false;
+        return;
+      }
       finish(picks);
     });
   });

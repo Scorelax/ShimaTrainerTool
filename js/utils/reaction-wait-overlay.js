@@ -57,6 +57,7 @@ async function _waitForReactions(trigger, anchorId, attackerId, moveName) {
   _ensureDom();
   let shown = false;
   const result = await waitForReactionWindow(trigger, anchorId, attackerId, moveName, (status) => {
+    if (status.closed && shown) { _overlay.style.display = 'none'; _overlay.classList.remove('rw-aside'); }
     if (!status.opened) return;
     if (!shown) { shown = true; _overlay.style.display = 'flex'; }
     const secs = Math.ceil(status.msLeft / 1000);

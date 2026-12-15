@@ -121,7 +121,7 @@ function _cardHtml(p) {
  * A line move's area is { lineFt } instead: the caster aims a 5ft-wide line on the map (line-area-picker.js); a cone
  * move's { coneFt }, a cone the same way. The ones only on the edge of either come back tagged, as the result's `edgeIds`.
  */
-export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false } = {}) {
+export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false, enemiesOnly = false } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -145,7 +145,12 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   // standing in it can still be ticked by hand (the user's call, 2026-12-01).
   const caster = session.participants[casterId];
   const hostile = (p) => !!caster && (p.side !== caster.side || (session.battleType === 'pvp' && (p.owner || '') !== (caster.owner || '')));
-  const areaTick = (card, on) => toggle(card, on && !(alliesOnly && hostile(session.participants[card.dataset.targetId] || {})));
+  // And the other way round for a move on enemies only (Follow Me, Hyper Voice, Boomburst: "all enemies within"): the
+  // caster's own side isn't ticked -- it used to make Follow Me's user taunt its own allies (a 3v3 simulation, 2026-12-15).
+  const areaTick = (card, on) => {
+    const p = session.participants[card.dataset.targetId] || {};
+    toggle(card, on && !(alliesOnly && hostile(p)) && !(enemiesOnly && !hostile(p)));
+  };
   const toggle = (card, on) => {
     if (on && card.disabled) return; // out of range
     const id = card.dataset.targetId;

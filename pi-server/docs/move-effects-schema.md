@@ -2272,3 +2272,11 @@ charge, Sky Drop / Flavor Savor's "attack roll without damage, then the release 
 The user's call: "everything that can be automatic should be automatic". 27 `special` effects -> the `when` types above,
 `repeatUse` for Skyward Soar (15+) and Wide Guard (16+), Grudge's `healRepeatMin: 15`. Left `special`: Artifact Light,
 Wing Buffer (`halve_damage`, made by the reactive save and not offered in the effects list), White Bloom (`unknown`).
+
+## Update 2026-12-16: two more reaction gates (`migrate_effects_v109.py`)
+
+From the 20-battle simulation. `reactionAreaOnly` (Wide Guard): `_open_reaction_window` keeps it only in an area move's
+window (`anchorIds`) where two or more anchors within the move's reach are on the reactor's side (the reactor counts).
+`reactionFirstTurnOnly` (Quick Guard): `_eligible_reactors` offers it only in round 1 on turn index 0.
+Client side, an effects-only move for one creature with no area (`_singleTargetMove` in combat-wip.js: "a target",
+"one creature", "you or an ally", but not "all / each / any ... allies") opens multi-target-picker.js with `single`.

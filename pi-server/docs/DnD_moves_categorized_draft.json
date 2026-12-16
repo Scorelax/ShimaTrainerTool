@@ -9938,7 +9938,8 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "reactionFirstTurnOnly": true
     },
     {
       "name": "Revenge",
@@ -31525,7 +31526,8 @@
       "repeatUse": {
         "die": "d20",
         "min": 16
-      }
+      },
+      "reactionAreaOnly": true
     },
     {
       "name": "Autotomize",

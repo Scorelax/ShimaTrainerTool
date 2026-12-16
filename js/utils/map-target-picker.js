@@ -54,7 +54,7 @@ export function pickTargetOnMap({ session, casterId, title = 'Choose a Target', 
     overlay.className = 'lap-overlay';
     overlay.innerHTML = `
       <div class="lap-card mtgt-card">
-        <h3 class="lap-title">${title}</h3>
+        <h3 class="lap-title"></h3>
         <div class="lap-sub">${multiple ? 'Tap every creature it hits (tap again to take one off)' : 'Tap the creature to target'}, then confirm. Greyed-out creatures can't be targeted -- tap one to see why. Two creatures on one square (a flyer over one on the ground): tap again for the other.</div>
         <div class="mtgt-picked"></div>
         <div class="lap-actions">
@@ -82,6 +82,7 @@ export function pickTargetOnMap({ session, casterId, title = 'Choose a Target', 
       stage.style.backgroundImage = `url(${board.backgroundImage})`;
     }
     grid.setAttribute('style', gridTemplateStyle(board));
+    overlay.querySelector('.lap-title').textContent = title;
     grid.innerHTML = gridCellsHtml(board, 'bmap-cell');
     const tokenEls = buildPickerTokens(session, board, casterId, overlay.querySelector('.bmap-tokens'), pickable, whyNot);
     const pickedEl = overlay.querySelector('.mtgt-picked');

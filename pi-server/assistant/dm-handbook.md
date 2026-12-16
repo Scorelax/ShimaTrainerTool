@@ -108,6 +108,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   Skyward Soar lifts its user 60ft if the attack misses. From the second use in a battle Skyward Soar needs a 15+ and
   Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Guts ignores the poisoned / burned disadvantage; Dark Native
   doubles a Dark-type's proficiency (attack rolls of its own types' moves, and its DCs).
+- A move for one creature with no area (Heal Pulse, Soft-Boiled, Maintenance, Yawn, Helping Hand...) gets a one-pick
+  target picker ("Choose a Target"); "all allies in range" moves (Safeguard, Wing Command) still tick several. Wide Guard
+  is only offered when an area move catches at least two creatures on the reactor's side within its 50ft; Quick Guard
+  only on the very first turn of round 1.
+- A species with no stats or dice in Admin › Pokédex entries (Wrathini, Ragonair, Furionite right now) gets at least
+  1 max HP when it's built, instead of a negative number. Fill their numbers in before using them.
 - **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.
 - Movement refills the moment a creature's turn ends, so a reaction or a second wind before its next turn has all of it.
 - Trainer cards show their Size and Movement too.

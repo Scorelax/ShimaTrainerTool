@@ -2944,6 +2944,9 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
                 continue
             if m.get('oncePerCreature') and move_name in (anchor.get('usedOncePerCreature') or []):
                 continue
+            # Quick Guard: "attacked on the very first turn of the very first round of combat" (migrate_effects_v109.py)
+            if m.get('reactionFirstTurnOnly') and not (state.get('round') == 1 and (state.get('turnIndex') or 0) == 0):
+                continue
             if ignores_protect and _has_block_attack_effect(m):
                 continue
             if move_name in ignored_reactions:
@@ -3076,12 +3079,22 @@ def _open_reaction_window(state, trigger, anchor_id, attacker_id, move_name, onl
     if anchor_id not in state['participants'] or not anchors:
         raise ValueError('Unknown anchor participant: ' + anchor_id)
     moves_data = _load_move_data_file()
-    eligible, via = {}, {}
+    moves_by_name = {m['name']: m for m in moves_data.get('moves', [])}
+    per_move = {}  # (reactor, move) -> the anchors it was offered for
     for a in anchors:
         for pid, names in _eligible_reactors(state, moves_data, trigger, a, attacker_id, move_name, only_ids).items():
-            eligible.setdefault(pid, [])
-            eligible[pid] += [n for n in names if n not in eligible[pid]]
-            via.setdefault(pid, []).append(a)
+            for n in names:
+                per_move.setdefault((pid, n), []).append(a)
+    eligible, via = {}, {}
+    for (pid, n), anc in per_move.items():
+        # Wide Guard: "a damaging move that damages multiple allies within range" -- only an area move's window, with two or
+        # more of those caught in it within its reach on the reactor's side (_eligible_reactors leaves the enemies out). It
+        # used to be offered against a single-target Quick Attack (a 3v3 simulation, 2026-12-16; migrate_effects_v109.py).
+        if (moves_by_name.get(n) or {}).get('reactionAreaOnly') and (not anchor_ids or len(anc) < 2):
+            continue
+        eligible.setdefault(pid, []).append(n)
+        via.setdefault(pid, [])
+        via[pid] += [a for a in anc if a not in via[pid]]
     if not eligible:
         return {'opened': False}  # nothing to wait for -- caller's flow proceeds immediately
     window_id = uuid.uuid4().hex[:8]

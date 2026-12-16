@@ -65,6 +65,8 @@ export const PATCH_NOTES = [
           "Skyward Soar and Wide Guard ask for the d20 from their second use on. Skyward Soar lifts you 60ft if the attack misses.",
         ] },
         "😤 Guts: no disadvantage from being poisoned or burned. Dark Native: a Dark-type gets double proficiency on its own moves' attack rolls and DCs.",
+        "💚 Heal Pulse, Soft-Boiled, Maintenance, Yawn and other moves for one creature let you pick just one target. Before, you could tick everyone.",
+        "🛡️ Wide Guard is only offered against a move that hits at least two of your side. Quick Guard is only offered on the very first turn of the battle.",
       ],
     },
     dm: {
@@ -105,6 +107,8 @@ export const PATCH_NOTES = [
         "🐛 Fixed multiple move bugs.",
         "🤖 Almost every move effect that used to wait for a tick is worked out by the battle now: speed down to 0 (String Shot & co.), Beat Up's \"surrounded\", natural-1 saves (Noodly Appendage, Whispering Winds), Chronoflame's d4 (asked of the target), Hover / Crafty Shield (only against the right move), Parry's contested roll, Spite / Grudge / Electrify / Etheric Discharge / Snatch saves, Spectral Surge's attack roll, Petal Dance's second turn, Yawn, Light Spike's sleep, Flavor Savor's swallow, Skyward Soar's 60ft on a miss, and the d20 on Skyward Soar's, Wide Guard's and Grudge's later uses. Still yours: Artifact Light and White Bloom.",
         "😤 Guts ignores the poisoned / burned disadvantage. Dark Native doubles a Dark-type's proficiency (its own moves' attack rolls and its DCs).",
+        "🧪 Ran 20 more test battles, 3 against 3 with random Pokémon. Fixed: moves for one creature (Heal Pulse, Soft-Boiled, Maintenance...) let you tick several targets, Wide Guard was offered against single-target attacks, and Quick Guard was offered all battle instead of only on the first turn.",
+        "📉 Wrathini, Ragonair and Furionite have no stats or dice in the Pokédex yet, so they came out at negative max HP (Ragonair L12: -48). They get at least 1 HP now, but fill them in under Admin › Pokédex entries before you use them.",
       ],
     },
   },

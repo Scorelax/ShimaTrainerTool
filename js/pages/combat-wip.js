@@ -6651,7 +6651,8 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
   const pr = session?.pendingReaction;
   const targetIds = (pr && pr.anchorId === combatantId && pr.attackerId)
     ? [pr.attackerId]
-    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName), enemiesOnly: _enemiesOnlyMove(moveName) });
+    : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName), enemiesOnly: _enemiesOnlyMove(moveName),
+      single: _singleTargetMove(moveName) });
   if (!targetIds || !targetIds.length) return;
   if (selfAfter) _healRolled = { casterId: combatantId, moveName, amounts: [] };
   for (const targetId of targetIds) {
@@ -6663,6 +6664,16 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
     await _offerMoveEffects({ attackerId: combatantId, moveName, computedData,
       ctx: { ...ctx, healRolled: amounts.length ? Math.max(...amounts) : null } });
   }
+}
+
+/** A move used on ONE creature, with no area: "a target in range", "touch one target", "a creature", "you or an ally"
+ * (Heal Pulse, Soft-Boiled, Maintenance, Yawn, Helping Hand...) -- not "all allies within range" (Safeguard, Wing Command),
+ * "any creature" (Magnetic Flux) or "you and all allies". Its target picker takes one (multi-target-picker.js `single`). */
+function _singleTargetMove(moveName) {
+  if (_aoeAreaFor(moveName)) return false;
+  const text = String(findMoveRow(moveName)?.description || '').replace(/\s+/g, ' ');
+  if (/\b(?:all|each|any|every)\b(?: \w+){0,2} (?:allies|ally|creatures?|targets?)\b|\ballies\b|\bup to (?:two|three|\d)/i.test(text)) return false;
+  return /\b(?:a|one|the|that) (?:\w+ )?(?:target|creature|ally)\b|\byour or an ally|\byourself or an ally/i.test(text);
 }
 
 /** The heals rolled during one Radiant Hope ({casterId, moveName, amounts}), for its user's recoil -- null otherwise. */

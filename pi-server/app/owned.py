@@ -133,7 +133,9 @@ def recalculate(pokemon):
     if 'Tireless' in feats:
         vp += math.ceil(level / 2) * vd
     pokemon['modifiers'] = {k: floor_div2(js_parse_int(st.get(k)) or 0) for k in STATS}
-    combat['maxHP'], combat['maxVP'] = hp, vp
+    # A species whose stats aren't filled in yet (Ragonair, Wrathini, Furionite: every ability score 0, no dice) came out
+    # at -48 max HP -- it started the battle down and rolling death saves (a 3v3 simulation, 2026-12-16). Never below 1/0.
+    combat['maxHP'], combat['maxVP'] = max(1, hp), max(0, vp)
     combat['initiative'] = pokemon['modifiers']['dexterity'] + (5 if 'Alert' in feats else 0)
     combat['proficiency'] = proficiency_for_level(level)
     combat['stab'] = stab_for_level(level)

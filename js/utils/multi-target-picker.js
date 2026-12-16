@@ -68,10 +68,10 @@ function _ensureDom() {
     <div class="combat-popup-content">
       <div class="combat-move-popup-header">
         <button id="mtpClose" class="combat-popup-close">×</button>
-        <h2>Who's Caught In It?</h2>
+        <h2 id="mtpTitle">Who's Caught In It?</h2>
       </div>
       <div class="combat-move-popup-body">
-        <div class="mtp-hint">Tap everyone this move actually hit, or mark the blast on the map and adjust from there.</div>
+        <div class="mtp-hint" id="mtpHint">Tap everyone this move actually hit, or mark the blast on the map and adjust from there.</div>
         <button type="button" class="mtp-map-btn" id="mtpMapBtn" hidden>🗺️ Select from the map</button>
         <div class="mtp-grid" id="mtpGrid"></div>
         <button class="combat-use-move-btn" id="mtpConfirm" disabled>Confirm Targets</button>
@@ -102,12 +102,20 @@ function _markEdge(card, on) {
 
 function _cardHtml(p) {
   const name = visibleToViewer(p, 'name') ? p.name : '???';
+  // (the name goes in with textContent afterwards -- _fillNames)
   return `
     <button type="button" class="mtp-card" data-target-id="${p.id}">
       <div class="mtp-check">✓</div>
       <div class="mtp-portrait">${spriteMediaHtml(p.image, name, '', '', { small: true })}</div>
-      <div class="mtp-name">${name}</div>
+      <div class="mtp-name"></div>
     </button>`;
+}
+
+function _fillNames(grid, participants) {
+  for (const p of participants) {
+    const el = grid.querySelector(`[data-target-id="${p.id}"] .mtp-name`);
+    if (el) el.textContent = visibleToViewer(p, 'name') ? p.name : '???';
+  }
 }
 
 /**
@@ -121,7 +129,7 @@ function _cardHtml(p) {
  * A line move's area is { lineFt } instead: the caster aims a 5ft-wide line on the map (line-area-picker.js); a cone
  * move's { coneFt }, a cone the same way. The ones only on the edge of either come back tagged, as the result's `edgeIds`.
  */
-export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false, enemiesOnly = false } = {}) {
+export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false, enemiesOnly = false, single = false } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -138,6 +146,13 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   _center = null;
   const grid = document.getElementById('mtpGrid');
   grid.innerHTML = participants.map(p => _cardHtml(p)).join('');
+  _fillNames(grid, participants);
+  // A move for ONE creature with no area (Heal Pulse, Soft-Boiled, Maintenance's "touch one target", Yawn...): one pick --
+  // a second tap moves it. It used to let every creature be ticked (a 3v3 simulation, 2026-12-16).
+  document.getElementById('mtpTitle').textContent = single ? 'Choose a Target' : "Who's Caught In It?";
+  document.getElementById('mtpHint').textContent = single
+    ? 'Tap the creature this move is used on.'
+    : 'Tap everyone this move actually hit, or mark the blast on the map and adjust from there.';
   markOutOfRange(grid, participants); // beyond the move's reach or behind full cover: greyed out, not pickable
   const confirmBtn = document.getElementById('mtpConfirm');
   confirmBtn.disabled = true;
@@ -154,6 +169,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   const toggle = (card, on) => {
     if (on && card.disabled) return; // out of range
     const id = card.dataset.targetId;
+    if (on && single) grid.querySelectorAll('.mtp-card.selected').forEach(c => { _selected.delete(c.dataset.targetId); c.classList.remove('selected'); });
     if (on) { _selected.add(id); card.classList.add('selected'); } else { _selected.delete(id); card.classList.remove('selected'); }
     confirmBtn.disabled = _selected.size === 0;
   };
@@ -176,8 +192,9 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   const partialCover = participants.partialCover || null;
   mapBtn.onclick = async () => {
     if (!area) {
-      const ids = await pickTargetOnMap({ session, casterId, title: moveName || "Who's caught in it?", multiple: true, selected: [..._selected], ...mapPickOptions(participants) });
-      if (!ids) return;
+      const picked = await pickTargetOnMap({ session, casterId, title: moveName || "Who's caught in it?", multiple: !single, selected: [..._selected], ...mapPickOptions(participants) });
+      if (!picked) return;
+      const ids = single ? [picked] : picked;
       grid.querySelectorAll('[data-target-id]').forEach(card => toggle(card, ids.includes(card.dataset.targetId)));
       return;
     }

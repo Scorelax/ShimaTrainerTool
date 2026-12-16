@@ -4881,6 +4881,8 @@ def _list_move_categories():
             marks['doubleDamageVsStates'] = m['doubleDamageVsStates']
         if m.get('repeatUse'):
             marks['repeatUse'] = m['repeatUse']  # migrate_effects_v99.py -- the Protect family's d20 after the first use
+        if m.get('areaFilter'):
+            marks['areaFilter'] = m['areaFilter']  # migrate_effects_v110.py -- who the area ticks (Magnetic Pulse: Steel types)
         if m.get('repeatAutoHit'):
             marks['repeatAutoHit'] = True  # migrate_effects_v108.py -- Petal Dance: used again on the following turn, it hits
         if m.get('twoStage'):

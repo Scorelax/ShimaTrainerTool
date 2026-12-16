@@ -2280,3 +2280,10 @@ window (`anchorIds`) where two or more anchors within the move's reach are on th
 `reactionFirstTurnOnly` (Quick Guard): `_eligible_reactors` offers it only in round 1 on turn index 0.
 Client side, an effects-only move for one creature with no area (`_singleTargetMove` in combat-wip.js: "a target",
 "one creature", "you or an ally", but not "all / each / any ... allies") opens multi-target-picker.js with `single`.
+
+## Update 2026-12-16: `areaFilter` (`migrate_effects_v110.py`)
+
+A top-level move field `{types?, notTypes?, abilities?}`, sent with the move flags. multi-target-picker.js `tickOnly`
+(combat-wip.js `_areaFilterFor`): a placed area ticks only the creatures it matches; with no area (Gear Up, Magnetic Flux)
+the matching ones in reach start ticked. Never a hard block: anyone can still be ticked by hand. Magnetic Pulse (Steel),
+Spore Cloud (not Grass), Flower Shield (Grass), Gear Up and Magnetic Flux (Plus / Minus).

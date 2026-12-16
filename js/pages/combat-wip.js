@@ -6652,7 +6652,7 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
   const targetIds = (pr && pr.anchorId === combatantId && pr.attackerId)
     ? [pr.attackerId]
     : await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: _alliesOnlyMove(moveName), enemiesOnly: _enemiesOnlyMove(moveName),
-      single: _singleTargetMove(moveName) });
+      single: _singleTargetMove(moveName), tickOnly: _areaFilterFor(moveName) });
   if (!targetIds || !targetIds.length) return;
   if (selfAfter) _healRolled = { casterId: combatantId, moveName, amounts: [] };
   for (const targetId of targetIds) {
@@ -6664,6 +6664,25 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
     await _offerMoveEffects({ attackerId: combatantId, moveName, computedData,
       ctx: { ...ctx, healRolled: amounts.length ? Math.max(...amounts) : null } });
   }
+}
+
+/** A move for only some of the creatures in its area (migrate_effects_v110.py `areaFilter`): Magnetic Pulse's Steel types,
+ * Spore Cloud's non-Grass ones, Flower Shield's Grass types, Gear Up and Magnetic Flux's Plus / Minus holders. The area
+ * ticks only those -- one in metal armor (Magnetic Pulse) is still ticked by hand. null when the move has no filter. */
+function _areaFilterFor(moveName) {
+  const f = moveFlagsFor(moveName)?.areaFilter;
+  if (!f) return null;
+  const low = (xs) => (xs || []).map(t => String(t).toLowerCase());
+  return (p) => {
+    const types = [p?.type1, p?.type2, ...(p?.types || [])].filter(Boolean).map(t => String(t).toLowerCase());
+    if (f.types && !low(f.types).some(t => types.includes(t))) return false;
+    if (f.notTypes && low(f.notTypes).some(t => types.includes(t))) return false;
+    if (f.abilities) {
+      const has = abilityList(p?.abilities).map(a => String(a?.name || a).toLowerCase());
+      if (!low(f.abilities).some(a => has.includes(a))) return false;
+    }
+    return true;
+  };
 }
 
 /** A move used on ONE creature, with no area: "a target in range", "touch one target", "a creature", "you or an ally"
@@ -6992,7 +7011,7 @@ async function _runAreaOnce({ combatantId, moveName, move, computedData, species
   // Partial cover: one step down for a save move or a sure hit; one that rolls to hit keeps disadvantage on the roll
   // (the attack popup's cover resolver), so the picker leaves its hits as they are.
   const rollsToHit = !moveCategoriesFor(moveName).includes('trigger_saving_throw') && !moveCategoriesFor(moveName).includes('guaranteed_hit');
-  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: impact ? impact.area : _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge', enemiesOnly: _enemiesOnlyMove(moveName) });
+  let targetIds = await pickMultipleTargets(combatantId, { moveName, area: impact ? impact.area : _aoeAreaFor(moveName), partialCoverAs: rollsToHit ? 'disadvantage' : 'edge', enemiesOnly: _enemiesOnlyMove(moveName), tickOnly: _areaFilterFor(moveName) });
   impact?.onCenter?.(targetIds?.center || null);
   // A wall (Smokescreen) stays on the map as a zone for the move's duration -- held up by its concentration if it has one.
   if (targetIds?.wall) await _placeWallZone(combatantId, moveName, targetIds.wall);
@@ -7096,7 +7115,7 @@ async function _runAreaOnce({ combatantId, moveName, move, computedData, species
   // just for allies. Gated on the move actually having a non-self heal
   // effect, so this extra prompt never shows for any other AoE move.
   if (isSaveTriggered && moveEffectsFor(moveName).some((e) => e.kind === 'heal' && e.target !== 'self')) {
-    const allyIds = await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: true });
+    const allyIds = await pickMultipleTargets(combatantId, { moveName, area: _aoeAreaFor(moveName), alliesOnly: true, tickOnly: _areaFilterFor(moveName) });
     if (allyIds && allyIds.length) {
       for (const allyId of allyIds) {
         await _offerMoveEffects({

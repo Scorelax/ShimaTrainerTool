@@ -129,7 +129,7 @@ function _fillNames(grid, participants) {
  * A line move's area is { lineFt } instead: the caster aims a 5ft-wide line on the map (line-area-picker.js); a cone
  * move's { coneFt }, a cone the same way. The ones only on the edge of either come back tagged, as the result's `edgeIds`.
  */
-export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false, enemiesOnly = false, single = false } = {}) {
+export async function pickMultipleTargets(casterId, { moveName = '', area = null, partialCoverAs = 'edge', alliesOnly = false, enemiesOnly = false, single = false, tickOnly = null } = {}) {
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -164,7 +164,7 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   // caster's own side isn't ticked -- it used to make Follow Me's user taunt its own allies (a 3v3 simulation, 2026-12-15).
   const areaTick = (card, on) => {
     const p = session.participants[card.dataset.targetId] || {};
-    toggle(card, on && !(alliesOnly && hostile(p)) && !(enemiesOnly && !hostile(p)));
+    toggle(card, on && !(alliesOnly && hostile(p)) && !(enemiesOnly && !hostile(p)) && !(tickOnly && !tickOnly(p)));
   };
   const toggle = (card, on) => {
     if (on && card.disabled) return; // out of range
@@ -176,6 +176,9 @@ export async function pickMultipleTargets(casterId, { moveName = '', area = null
   grid.querySelectorAll('[data-target-id]').forEach(card => {
     card.addEventListener('click', () => toggle(card, !_selected.has(card.dataset.targetId)));
   });
+  // A move for only some creatures (`areaFilter`: Gear Up and Magnetic Flux's Plus / Minus holders) with no area to place:
+  // the ones in reach that it's for start ticked -- the rest can still be ticked by hand.
+  if (tickOnly && !area && !single) grid.querySelectorAll('[data-target-id]').forEach(card => areaTick(card, true));
 
   const mapBtn = document.getElementById('mtpMapBtn');
   const hasBoard = !!session.board?.tokens?.[casterId] || Object.keys(session.board?.tokens || {}).length > 0;

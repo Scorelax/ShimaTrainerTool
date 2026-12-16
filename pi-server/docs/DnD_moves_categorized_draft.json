@@ -5745,7 +5745,13 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "areaFilter": {
+        "abilities": [
+          "Plus",
+          "Minus"
+        ]
+      }
     },
     {
       "name": "Magnetic Pulse",
@@ -5787,7 +5793,12 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "areaFilter": {
+        "types": [
+          "Steel"
+        ]
+      }
     },
     {
       "name": "Nuzzle",
@@ -7496,7 +7507,12 @@
           "note": "grass-type allies only"
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "areaFilter": {
+        "types": [
+          "Grass"
+        ]
+      }
     },
     {
       "name": "Forest Guardian",
@@ -16707,7 +16723,12 @@
       "moveStat": "DEX",
       "vpCost": "16",
       "scaling": "At level 10, add +2 to the DC of this move. At level 15, add +5.",
-      "attackRoll": false
+      "attackRoll": false,
+      "areaFilter": {
+        "notTypes": [
+          "Grass"
+        ]
+      }
     },
     {
       "name": "Spud Bomb",
@@ -31828,7 +31849,13 @@
           ]
         }
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "areaFilter": {
+        "abilities": [
+          "Plus",
+          "Minus"
+        ]
+      }
     },
     {
       "name": "Gold Rush",

@@ -112,6 +112,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   target picker ("Choose a Target"); "all allies in range" moves (Safeguard, Wing Command) still tick several. Wide Guard
   is only offered when an area move catches at least two creatures on the reactor's side within its 50ft; Quick Guard
   only on the very first turn of round 1.
+- Area moves for only some creatures tick only those (`areaFilter`): Magnetic Pulse Steel types (tick a trainer in
+  metal armor by hand), Spore Cloud everyone but Grass types, Flower Shield Grass types, Gear Up and Magnetic Flux the
+  Plus / Minus holders in range.
 - A species with no stats or dice in Admin › Pokédex entries (Wrathini, Ragonair, Furionite right now) gets at least
   1 max HP when it's built, instead of a negative number. Fill their numbers in before using them.
 - **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.

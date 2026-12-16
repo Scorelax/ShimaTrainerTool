@@ -24,7 +24,8 @@
 //
 // DM override (the user's ask, 2026-10-19): on the DM console's Map tab (`dmOverride`) the DM can pick ANY token -- a
 // player's trainer or Pokemon too, whoever's turn it is -- and move, turn or lift it, after "Confirm DM override"
-// (dm-place-token: no movement used, nothing in the way checked but the map's edge).
+// (dm-place-token: no movement used, nothing in the way checked but the map's edge). Since 2026-12-16 (the user's ask) a
+// popup asks first: every override move, and turning a token once per pick (_overrideApproved) -- see _approveOverride.
 //
 // Mirrors move-popup.js's overlay pattern (create the DOM once, reuse across calls) and target-picker.js's
 // self-contained-styles approach (injects its own copy of the shared .combat-popup-* base rules rather than
@@ -33,7 +34,7 @@ import { CombatAPI } from '../api.js';
 import { patchPortraitMedia } from './sprite-media.js';
 import { visibleToViewer } from './combat-visibility.js';
 import { gridCellsHtml, gridTemplateStyle, cellRect, footprintForSize, footprintCells, mapObjectsHtml } from './battle-map-grid.js';
-import { showCombatAlert } from './combat-alert.js';
+import { showCombatAlert, showCombatConfirm } from './combat-alert.js';
 import { waitForOpenWindow } from './reaction-window.js';
 import { moveCostFt, altitudeLimits, blockedCellOnPath, isLevitating, movementBudget } from './move-effects.js';
 import { injectBattleMapStyles, zoneKindsByCell, legendHtml, spriteTransform, unwrapAngle, activeTerrainSummary } from './battle-map-view.js';
@@ -322,10 +323,14 @@ function _stepAltitude(delta) {
 
 /** Turns the selected token by `delta` degrees (a multiple of 45). Applied locally right away so it feels instant;
  * the server's push confirms it, and a rejection puts it back. */
-function _rotate(delta) {
+async function _rotate(delta) {
   const id = _selectedTokenId;
   const token = id && _session?.board?.tokens?.[id];
   if (!token) return;
+  if (_overriding() && _overrideApproved !== id) {
+    if (!(await _approveOverride(id, 'turn'))) return;
+    _overrideApproved = id; // the rest of this token's turning while it stays picked needs no new question
+  }
   const before = token.facing || 0;
   const next = (((before + delta) % 360) + 360) % 360;
   token.facing = next;
@@ -477,16 +482,7 @@ function _renderOverridePanel(panel) {
       <button type="button" class="bmap-cancel-btn" id="bmapCancelStage">Cancel</button>
     </div>`;
   document.getElementById('bmapCancelStage').addEventListener('click', () => { _stagedDestination = null; _stagedAlt = null; _render(); });
-  document.getElementById('bmapConfirmOverride').addEventListener('click', (e) => {
-    const id = sel.id;
-    const { col, row } = _stagedDestination;
-    e.currentTarget.disabled = true;
-    e.currentTarget.textContent = 'Moving…';
-    CombatAPI.dmPlaceToken(id, { col, row, facing: sel.pos.facing || 0, z: z1 })
-      .then((res) => { if (res?.data?.participants) _session = res.data; })
-      .catch(err => showCombatAlert(err.message, { title: 'DM override' }))
-      .finally(() => { if (_selectedTokenId === id) { _stagedDestination = null; _stagedAlt = null; } _render(); });
-  });
+  document.getElementById('bmapConfirmOverride').addEventListener('click', (e) => _confirmOverrideMove(e.currentTarget));
 }
 
 /** Whether `pid` standing at (col, row), z ft up, would share space with another creature -- the same square at the same
@@ -530,6 +526,42 @@ function _ownMove(id) {
 /** The DM moving a token it couldn't move the normal way (someone else's, or not its turn) -- DM override. */
 function _overriding() {
   return _dmOverride && !!_selectedTokenId && !_ownMove(_selectedTokenId);
+}
+
+/** The token whose turning the DM has already approved (one question per pick, not one per 45 degrees). */
+let _overrideApproved = null;
+
+/** The DM override's popup (the user's ask, 2026-12-16): the DM may move or turn any token at any time, but out of its
+ * turn -- or a player's token -- only after saying yes. `what`: 'move' (with col / row / z) or 'turn'. -> Promise<bool> */
+function _approveOverride(id, what, dest = null) {
+  const p = _session?.participants?.[id];
+  const name = p?.name || 'this creature';
+  const reasons = [];
+  if (p?.owner && p.owner !== _ownerName) reasons.push(`${name} belongs to ${p.owner}`);
+  if (id !== _activeParticipantId(_session)) reasons.push(`it's not ${name}'s turn`);
+  const why = reasons.length ? `${reasons.join(', and ')}. `.replace(/^./, c => c.toUpperCase()) : '';
+  const ask = what === 'turn' ? `Turn ${name} anyway?`
+    : `Move ${name} to (${dest.col}, ${dest.row})${dest.alt ? `, ${dest.alt}` : ''} anyway? No movement is used.`;
+  return showCombatConfirm(why + ask, { title: 'DM override', yesLabel: what === 'turn' ? 'Yes, turn it' : 'Yes, move it', noLabel: 'Cancel' });
+}
+
+/** Asks (_approveOverride) and makes the staged override move. Cancel leaves it staged: another cell, a height, or the
+ * row's button again. */
+async function _confirmOverrideMove(btn = null) {
+  const sel = _selected();
+  if (!sel || !_stagedDestination) return;
+  const id = sel.id;
+  const { col, row } = _stagedDestination;
+  const z0 = sel.pos.z || 0;
+  const z1 = _stagedAlt ?? z0;
+  if (!(await _approveOverride(id, 'move', { col, row, alt: z1 !== z0 ? _altText(z1) : '' }))) return;
+  // Still the same staged move (a push or another click may have changed it while the popup was open)
+  if (_selectedTokenId !== id || _stagedDestination?.col !== col || _stagedDestination?.row !== row) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Moving…'; }
+  CombatAPI.dmPlaceToken(id, { col, row, facing: sel.pos.facing || 0, z: z1 })
+    .then((res) => { if (res?.data?.participants) _session = res.data; })
+    .catch(err => showCombatAlert(err.message, { title: 'DM override' }))
+    .finally(() => { if (_selectedTokenId === id) { _stagedDestination = null; _stagedAlt = null; } _render(); });
 }
 
 /** The selected token (if any) as { id, p, pos, size } -- the one thing the reach/cone overlays and toolbar key off. */
@@ -583,6 +615,7 @@ function _renderGrid() {
       }
       _stagedDestination = { col, row };
       _render();
+      if (_overriding()) _confirmOverrideMove(); // the DM's override: the popup right away (staged meanwhile)
     });
   });
 }
@@ -673,7 +706,7 @@ function _renderTokens() {
       el.addEventListener('click', () => {
         if ((_lineOn || _coneOn) && _selectedTokenId) return; // aiming -- a tap on the token is part of the drag
         _selectedTokenId = _selectedTokenId === id ? null : id;
-        _stagedDestination = null; _stagedAlt = null;
+        _stagedDestination = null; _stagedAlt = null; _overrideApproved = null;
         _render();
         if (_selectedTokenId) _selectListener?.(_selectedTokenId);
       });

@@ -117,6 +117,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   Plus / Minus holders in range.
 - A player's phone switches to their own creature's card when its turn starts (after a reaction it used to stay on the
   Pokémon that reacted). The DM console keeps its own focus.
+- DM override on the battle Map tab: the DM can move or turn any token, any time. Out of its turn, or a player's
+  token, a popup asks first (Cancel keeps the move staged). Turning asks once per picked token. The DM's own creatures'
+  actions out of turn ask "It's not X's turn. Are you sure?" the same way. Death saves are done at the table.
 - A species with no stats or dice in Admin › Pokédex entries (Wrathini, Ragonair, Furionite right now) gets at least
   1 max HP when it's built, instead of a negative number. Fill their numbers in before using them.
 - **Dash** (💨, beside Disengage on every card): spends the action, double movement for the rest of the turn.

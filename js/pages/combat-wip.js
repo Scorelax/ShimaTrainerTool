@@ -3142,6 +3142,24 @@ function _nextOwnedAfter(state, fromId) {
   return null;
 }
 
+/** A player's screen: when the turn moves on to one of their own creatures, its card is shown. A focus picked by hand
+ * (or by a reaction -- onReacted) used to stay put, so a trainer's turn after its Pokemon reacted showed the Pokemon's
+ * card with no End Turn for the trainer (a multi-screen simulation, 2026-12-16: a downed trainer's death-save turn).
+ * The DM console keeps its own focus (it owns most of the creatures). */
+let _lastSeenTurnKey = null;
+function _followMyTurn(state) {
+  if (_dmName || !state?.active || !Array.isArray(state.turnOrder)) return;
+  const curId = state.turnOrder[state.turnIndex];
+  const key = `${state.round}:${state.turnIndex}:${curId}`;
+  if (key === _lastSeenTurnKey) return;
+  const first = _lastSeenTurnKey === null;
+  _lastSeenTurnKey = key;
+  const cur = state.participants?.[curId];
+  if (first || !cur || cur.owner !== _currentTrainerName() || cur.status !== 'participating') return;
+  _focusedParticipantId = curId;
+  _focusManuallySet = true;
+}
+
 function _getDefaultFocusId(state) {
   const myName = _currentTrainerName();
   const mine = state.turnOrder.find(id => state.participants[id]?.owner === myName);
@@ -3761,6 +3779,7 @@ export function attachCombatWipListeners() {
       // body -- _syncMainFocus already knows how to do this correctly for
       // BOTH cases (the viewer's own combatant, preserving any open popup
       // like move details/inventory, or someone else's read-only info).
+      _followMyTurn(session);
       _syncMainFocus(session);
 
       _syncTurnOrderSidebar(session);

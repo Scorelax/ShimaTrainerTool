@@ -1,4 +1,5 @@
 // My Pokemon Page - Display trainer's Pokemon grid with pagination
+import { esc } from '../utils/html.js';
 import { PokemonAPI } from '../api.js';
 import { allCachedPokemon, cachedPokemon, knownMoveNames } from '../utils/owned-pokemon.js';
 import { showError, showSuccess } from '../utils/notifications.js';
@@ -1115,7 +1116,7 @@ function _renderTypingDetail(type, allPokemon, section, moveMap) {
         <div class="party-pokemon-row${isMove ? ' type-detail-expandable' : ''}">
           ${spriteMediaHtml(image, name, 'party-pokemon-avatar', '', { small: true })}
           <div class="party-pokemon-info">
-            <div class="party-pokemon-label">${displayName}</div>
+            <div class="party-pokemon-label">${esc(displayName)}</div>
             <div class="party-pokemon-sublabel">Lv. ${data.level || '?'} &nbsp;·&nbsp; ${data.types.primary || ''}${t2}</div>
           </div>
           ${isMove ? '<span class="type-detail-chevron">▼</span>' : ''}
@@ -1219,7 +1220,7 @@ function renderPartyModalList(pokemonFullData) {
       <div class="party-pokemon-row">
         ${spriteMediaHtml(image, name, 'party-pokemon-avatar', '', { small: true })}
         <div class="party-pokemon-info">
-          <div class="party-pokemon-label">${displayName}</div>
+          <div class="party-pokemon-label">${esc(displayName)}</div>
           <div class="party-pokemon-sublabel">${subLabel}</div>
         </div>
         ${typeBadges ? `<div class="party-type-badges">${typeBadges}</div>` : ''}

@@ -285,6 +285,13 @@ export function renderNewPokemon() {
         }
 
         @media (max-width: 480px) {
+          /* The heading clear of the ← button on a phone */
+          .new-pokemon-page h1 {
+            padding: 0 clamp(50px, 14vw, 64px);
+            text-align: center;
+            font-size: clamp(1.5rem, 7vw, 2rem);
+          }
+
           .register-container {
             flex-direction: column;
             gap: clamp(0.5rem, 1.5vw, 1rem);

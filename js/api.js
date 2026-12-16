@@ -136,7 +136,9 @@ class API {
     // have reached the server with only the answer lost (a retried advance-turn would skip a turn) -- and they give up
     // sooner, with a message that says what's wrong, instead of hanging a button for a minute.
     const isCombat = route === 'combat';
-    const { useCache = true, cacheKey, cacheTtl, timeout = isCombat ? 15000 : API_CONFIG.timeout, retries = isCombat ? 0 : 1, bypassCache = false } = options;
+    // post: the fields go in a JSON body instead of the address (main.py's POST /api) -- for a PIN or a whole trainer,
+    // which mustn't land in the Pi's request log (it writes every address out).
+    const { useCache = true, cacheKey, cacheTtl, timeout = isCombat ? 15000 : API_CONFIG.timeout, retries = isCombat ? 0 : 1, bypassCache = false, post = false } = options;
 
     // Check cache first -- bypassCache skips this read (forces a network
     // fetch) but the cache is still warmed below, so other callers still
@@ -154,9 +156,11 @@ class API {
     url.searchParams.append('route', route);
     url.searchParams.append('action', action);
 
+    const body = {};
     Object.entries(params).forEach(([key, value]) => {
       if (value !== undefined && value !== null) {
-        url.searchParams.append(key, value);
+        if (post) body[key] = String(value);
+        else url.searchParams.append(key, value);
       }
     });
     if (isCombat && _hideBattleLog) url.searchParams.append('hideLog', '1');
@@ -173,7 +177,12 @@ class API {
       const timeoutId = setTimeout(() => controller.abort(), timeout);
 
       try {
-        const response = await fetch(url.toString(), {
+        const response = await fetch(url.toString(), post ? {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        } : {
           signal: controller.signal,
           headers: {
             'Accept': 'application/json'
@@ -522,7 +531,7 @@ export class TrainerAPI {
 
   /** Whether `pin` is the trainer's PIN -- checked on the server, which never sends the PINs out. */
   static async checkPin(name, pin) {
-    return API.request('trainer', 'check-pin', { name, pin }, { useCache: false, retries: 0 });
+    return API.request('trainer', 'check-pin', { name, pin }, { useCache: false, retries: 0, post: true });
   }
 
   /**
@@ -557,7 +566,8 @@ export class TrainerAPI {
     const result = await API.request('trainer', 'create', {
       data: JSON.stringify(trainerData)
     }, {
-      useCache: false
+      useCache: false,
+      post: true
     });
 
     // Invalidate trainers list cache
@@ -573,7 +583,8 @@ export class TrainerAPI {
     const result = await API.request('trainer', 'update', {
       data: JSON.stringify(trainerData)
     }, {
-      useCache: false
+      useCache: false,
+      post: true
     });
 
     forgetCachedTrainer(trainerData.name);

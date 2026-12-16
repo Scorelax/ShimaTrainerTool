@@ -8,6 +8,8 @@
 // Allows a trailing cache-busting query string (e.g. `?t=<mtime>`, see
 // media.local_sprite_url) after the extension -- plain `\.mp4$` would stop
 // matching the moment one gets appended.
+import { esc } from './html.js';
+
 const IS_VIDEO = /\.mp4(\?|$)/i;
 
 // The Pi's small copies of the animated sprites (pi-server sprite_previews.py: 360 px instead of 1080, a fraction of
@@ -89,14 +91,14 @@ export function spriteMediaHtml(url, altText, className = '', id = '', { small =
     // pokemon-card.js's evolution-confirm trigger) listen on the *container*
     // instead -- the click still lands there since a pointer-events:none
     // child is skipped during hit-testing.
-    return `<video src="${url}"${idAttr}${classAttr} style="pointer-events:none" poster="${BLANK_POSTER}" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback onerror="window.__spriteFallback(this)"></video>`;
+    return `<video src="${esc(url)}"${idAttr}${classAttr} style="pointer-events:none" poster="${BLANK_POSTER}" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback onerror="window.__spriteFallback(this)"></video>`;
   }
   // No src attribute at all when url is empty -- src="" triggers a real
   // (failing) request in some browsers before any real src is set, which
   // caused a brief Pokeball flash before this was fixed elsewhere; a
   // missing src attribute never fires a request or an error.
-  const srcAttr = url ? ` src="${url}"` : '';
-  return `<img${srcAttr} alt="${altText || ''}"${idAttr}${classAttr} decoding="async" onerror="window.__spriteFallback(this)">`;
+  const srcAttr = url ? ` src="${esc(url)}"` : '';
+  return `<img${srcAttr} alt="${esc(altText || '')}"${idAttr}${classAttr} decoding="async" onerror="window.__spriteFallback(this)">`;
 }
 
 /**

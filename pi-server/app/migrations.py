@@ -12,6 +12,7 @@
     and everything the battle text lists cover (2026-10-19)
   - the players' Pokedex settings: evolution targets that aren't the species' own evolutions (the defaults' ones,
     copied in by old settings) dropped (2026-11-11, species.clean_evolution_targets)
+  - each trainer's proficiency and party size as its level gives them (2026-12-16 -- Kameo's proficiency at level 6)
 """
 import json
 import os
@@ -28,6 +29,7 @@ def run(conn):
     _localize_repo_pictures(conn)
     _battle_text_to_lists(conn)
     _clean_evolution_targets(conn)
+    _trainer_level_rules(conn)
 
 
 def _has_table(conn, name):
@@ -110,6 +112,21 @@ def _move_pokedex_config(conn):
     if _has_table(conn, 'image_cache'):
         conn.execute('DROP TABLE image_cache')
     conn.commit()
+
+
+def _trainer_level_rules(conn):
+    """Each trainer's proficiency and party size as its level gives them (trainers.level_rules) -- a level-up in Edit
+    Trainer never worked them out again before 2026-12-16 (Kameo: level 6 at +2) -- and the skill a specialization
+    gives, where it gives just the one (a Bird Keeper's Perception; it wasn't added by itself before then). Saved only
+    where something was off."""
+    from . import trainers
+    if not _has_table(conn, 'trainers') or 'json' not in _columns(conn, 'trainers'):
+        return
+    for tid, trainer in trainers.all_trainers(conn):
+        changed = trainers.level_rules(trainer)
+        changed = trainers.specialization_skills(trainer) or changed
+        if changed:
+            trainers.save(conn, tid, trainer)
 
 
 def _clean_evolution_targets(conn):

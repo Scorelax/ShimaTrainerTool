@@ -368,12 +368,22 @@ export function renderNewJourney() {
 
             <div class="form-group">
               <label for="hitDice">Hit Dice</label>
-              <input type="number" id="hitDice" name="hitDice" value="1" min="1" required />
+              <select id="hitDice" name="hitDice" required>
+                <option value="6">d6</option>
+                <option value="8" selected>d8</option>
+                <option value="10">d10</option>
+                <option value="12">d12</option>
+              </select>
             </div>
 
             <div class="form-group">
               <label for="vitalityDice">Vitality Dice</label>
-              <input type="number" id="vitalityDice" name="vitalityDice" value="1" min="1" required />
+              <select id="vitalityDice" name="vitalityDice" required>
+                <option value="6">d6</option>
+                <option value="8" selected>d8</option>
+                <option value="10">d10</option>
+                <option value="12">d12</option>
+              </select>
             </div>
           </div>
 
@@ -562,6 +572,19 @@ export function attachNewJourneyListeners() {
       detail: { route: 'index' }
     }));
   });
+
+  // AC follows DEX (10 + its modifier) until the player types an AC of their own -- the server keeps what's sent
+  const acInput = document.getElementById('ac');
+  const dexInput = document.getElementById('dexterity');
+  let acTyped = false;
+  const acFromDex = () => {
+    if (acTyped || !acInput || !dexInput) return;
+    const dex = parseInt(dexInput.value, 10);
+    acInput.value = 10 + (Number.isFinite(dex) ? Math.floor((dex - 10) / 2) : 0);
+  };
+  acInput?.addEventListener('input', () => { acTyped = true; });
+  dexInput?.addEventListener('input', acFromDex);
+  acFromDex();
 
   // Collapsible skills section
   const skillsHeader = document.getElementById('skillsHeader');

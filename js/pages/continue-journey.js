@@ -1,4 +1,5 @@
 // Continue Journey Page - Trainer Selection with PIN
+import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
 import { selectAndPreloadSplashImage } from '../utils/splash.js';
 import { showTapToContinue } from '../utils/idle-splash.js';
@@ -545,9 +546,9 @@ export async function renderContinueJourney() {
       <div class="trainer-list-container">
         <div class="trainer-container">
           ${trainers.map(trainer => `
-            <div class="trainer-box" data-trainer-id="${trainer.id}" data-trainer-name="${trainer.name}"${trainer.pinCode !== undefined ? ` data-trainer-pin="${trainer.pinCode}"` : ''}>
-              <img class="trainer-image" src="${trainer.image || 'assets/Pokeball.png'}" alt="${trainer.name}">
-              <div class="trainer-name">${trainer.name || 'Unnamed Trainer'}</div>
+            <div class="trainer-box" data-trainer-id="${esc(trainer.id)}" data-trainer-name="${esc(trainer.name)}">
+              <img class="trainer-image" src="${esc(trainer.image || 'assets/Pokeball.png')}" alt="${esc(trainer.name)}">
+              <div class="trainer-name">${esc(trainer.name || 'Unnamed Trainer')}</div>
             </div>
           `).join('')}
         </div>
@@ -592,8 +593,7 @@ export function attachContinueJourneyListeners() {
     box.addEventListener('click', () => {
       selectedTrainer = {
         id: box.dataset.trainerId,
-        name: box.dataset.trainerName,
-        pinCode: box.dataset.trainerPin
+        name: box.dataset.trainerName
       };
 
       // Show PIN modal
@@ -608,8 +608,7 @@ export function attachContinueJourneyListeners() {
     });
   });
 
-  // The server checks the PIN (it no longer sends them out). One from before that change doesn't know check-pin yet
-  // but still lists the PINs, so the PIN is compared here as it used to be.
+  // The server checks the PIN (it never sends them out; the PIN goes in the request's body, not its address).
   const pinIsRight = async (trainer, pin) => {
     try {
       const result = await TrainerAPI.checkPin(trainer.name, pin);
@@ -617,7 +616,7 @@ export function attachContinueJourneyListeners() {
     } catch (err) {
       console.warn('[Login] PIN check on the server failed:', err);
     }
-    return trainer.pinCode !== undefined && pin === String(trainer.pinCode);
+    return false;
   };
 
   // PIN submit

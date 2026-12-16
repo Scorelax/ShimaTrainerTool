@@ -1,8 +1,10 @@
 // Trainer Card Page - Hub with Trainer Image, Party Slots, and Utility Slot
 
+import { esc } from '../utils/html.js';
 import { showError } from '../utils/notifications.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { audioManager } from '../utils/audio.js';
+import { getMaxCharges } from '../utils/trainer-levels.js';
 import { spriteMediaHtml } from '../utils/sprite-media.js';
 import { currentHP as hpOfTrainer, currentVP as vpOfTrainer, loadTrainer, storeTrainer } from '../utils/trainer-data.js';
 import { currentHP as hpOfPokemon, currentVP as vpOfPokemon } from '../utils/owned-pokemon.js';
@@ -15,25 +17,7 @@ function earnedBadgesOf(trainerData) {
     .map(dbItem => ({ name: dbItem.name, description: dbItem.effect || dbItem.description || '' }));
 }
 
-// Helper function to get max charges for a buff based on trainer level
-function getMaxCharges(buffName, trainerLevel) {
-  switch (buffName) {
-    case 'Second Wind':
-      if (trainerLevel >= 7) return 5;
-      if (trainerLevel >= 3) return 2;
-      return 0;
-    case 'Rapid Orders':
-      return trainerLevel >= 6 ? 1 : 0;
-    case 'Unbreakable Bond':
-      return trainerLevel >= 13 ? 1 : 0;
-    case 'Elemental Synergy':
-      return trainerLevel >= 18 ? 1 : 0;
-    case 'Master Trainer':
-      return trainerLevel >= 20 ? 2 : 0;
-    default:
-      return 0;
-  }
-}
+// getMaxCharges: each buff's charges at a level (trainer-levels.js)
 
 // ============================================================================
 // RECHARGE HELPERS — for restoring move charges on short/long rest
@@ -737,6 +721,12 @@ export function renderTrainerCard() {
 
         /* Mobile phones - keep side-by-side layout */
         @media (max-width: 480px) {
+          /* Poké Center and Utility drop below the ← button (it sat on the POKÉ CENTER label on a phone) */
+          .pokecenter-container,
+          .utility-container {
+            top: clamp(48px, 14vw, 60px);
+          }
+
           .trainer-image-container {
             width: clamp(100px, 28vw, 150px);
             height: clamp(100px, 28vw, 150px);
@@ -926,9 +916,9 @@ export function renderTrainerCard() {
         <!-- Trainer Section -->
         <div class="trainer-section">
           <div class="trainer-image-container" id="trainerImageContainer">
-            <img src="${trainerImage}" alt="${trainerName}" class="trainer-image" onerror="this.src='assets/Pokeball.png'">
+            <img src="${trainerImage}" alt="${esc(trainerName)}" class="trainer-image" onerror="this.src='assets/Pokeball.png'">
           </div>
-          <div class="trainer-name">${trainerName}</div>
+          <div class="trainer-name">${esc(trainerName)}</div>
           <div class="trainer-level">Level ${trainerLevel}</div>
         </div>
 
@@ -946,7 +936,7 @@ export function renderTrainerCard() {
           ${utilityPokemon ? `
             <div class="utility-slot" data-pokemon-name="${utilityPokemon.name.toLowerCase()}">
               ${spriteMediaHtml(utilityPokemon.image, utilityPokemon.name, '', '', { small: true })}
-              <div class="pokemon-name">${utilityPokemon.nickname || utilityPokemon.name}</div>
+              <div class="pokemon-name">${esc(utilityPokemon.nickname || utilityPokemon.name)}</div>
               <div class="pokemon-level">Level ${utilityPokemon.level}</div>
             </div>
           ` : `
@@ -968,7 +958,7 @@ export function renderTrainerCard() {
               return `
                 <div class="pokemon-slot" data-pokemon-name="${pokemon.name.toLowerCase()}">
                   ${spriteMediaHtml(pokemon.image, pokemon.name, '', '', { small: true })}
-                  <div class="pokemon-name">${displayName}</div>
+                  <div class="pokemon-name">${esc(displayName)}</div>
                   <div class="pokemon-level">Level ${pokemon.level}</div>
                 </div>
               `;
@@ -1419,11 +1409,6 @@ function handleLongRest() {
   // Get all Pokemon for this trainer from session storage
   const allPokemonKeys = Object.keys(sessionStorage).filter(key => key.startsWith('pokemon_'));
 
-  if (allPokemonKeys.length === 0) {
-    showError('No Pokemon data found.');
-    return;
-  }
-
   // Filter for active party Pokemon
   const activePokemon = [];
   for (const key of allPokemonKeys) {
@@ -1439,12 +1424,7 @@ function handleLongRest() {
     }
   }
 
-  if (activePokemon.length === 0) {
-    showError('No Pokemon in active party.');
-    return;
-  }
-
-  // Show Pokemon selection popup for long rest
+  // Show Pokemon selection popup for long rest (with no Pokemon in the party, the trainer rests alone)
   showLongRestPokemonSelection(activePokemon);
 }
 
@@ -1489,7 +1469,7 @@ function showShortRestSelectionPopup() {
   trainerItem.innerHTML = `
     <input type="checkbox" value="trainer" style="width: 20px; height: 20px; cursor: pointer;">
     <div style="flex: 1;">
-      <div style="font-weight: 700;">${trainerName} (Trainer)</div>
+      <div style="font-weight: 700;">${esc(trainerName)} (Trainer)</div>
       <div style="font-size: 0.85rem; color: #666;">HP: ${trainerCurrentHP}/${trainerMaxHP} | VP: ${trainerCurrentVP}/${trainerMaxVP} | HD: ${trainerCurrentHD} | VD: ${trainerCurrentVD}</div>
     </div>
   `;
@@ -1512,7 +1492,7 @@ function showShortRestSelectionPopup() {
     pokemonItem.innerHTML = `
       <input type="checkbox" value="pokemon_${pokemonName.toLowerCase()}" style="width: 20px; height: 20px; cursor: pointer;">
       <div style="flex: 1;">
-        <div style="font-weight: 700;">${pokemonName}</div>
+        <div style="font-weight: 700;">${esc(pokemonName)}</div>
         <div style="font-size: 0.85rem; color: #666;">HP: ${currentHP}/${maxHP} | VP: ${currentVP}/${maxVP} | HD: ${currentHD} | VD: ${currentVD}</div>
       </div>
     `;
@@ -1782,13 +1762,25 @@ function showLongRestPokemonSelection(activePokemon) {
     item.dataset.pokemonName = pokemonName;
     item.innerHTML = `
       <div style="flex: 1;">
-        <div class="long-rest-row-name">${pokemonName}</div>
+        <div class="long-rest-row-name"></div>
         <div class="long-rest-row-stats">HP: ${currentHP}/${maxHP} | VP: ${currentVP}/${maxVP} | HD: ${currentHD} | VD: ${currentVD}</div>
       </div>
     `;
+    item.querySelector('.long-rest-row-name').textContent = pokemonName;
     item.onclick = () => selectLongRestPokemon(pokemon);
     pokemonGrid.appendChild(item);
   });
+
+  // No Pokemon in the party: the trainer rests alone (HP, VP, dice and buffs back all the same)
+  if (activePokemon.length === 0) {
+    const note = document.createElement('div');
+    note.className = 'long-rest-row-stats';
+    note.style.textAlign = 'center';
+    note.textContent = 'No Pokémon in your party -- only you rest.';
+    pokemonGrid.appendChild(note);
+    completeButton.disabled = false;
+    completeButton.onclick = () => completeLongRest(null);
+  }
 
   // Show the popup
   document.getElementById('shortRestPokemonSelectionPopup')?.classList.add('active');
@@ -1816,8 +1808,8 @@ function diceBackOnLongRest(maxDice) {
   return maxDice > 0 ? Math.max(1, Math.floor(maxDice / 2)) : 0;
 }
 
+/** selectedPokemon: the one that gets its HP / VP back in full -- null when the party is empty (the trainer alone). */
 async function completeLongRest(selectedPokemon) {
-  if (!selectedPokemon) return;
 
   const trainerDataRaw = sessionStorage.getItem('trainerData');
   if (!trainerDataRaw) {
@@ -1899,7 +1891,7 @@ async function completeLongRest(selectedPokemon) {
     pokemonData.current.vitalityDice = Math.min(pkCurrentVD + diceBackOnLongRest(pkMaxVD), pkMaxVD);
 
     // Restore full HP/VP only for the selected Pokemon
-    if (pokemonData.name === selectedPokemon.name) {
+    if (selectedPokemon && pokemonData.name === selectedPokemon.name) {
       pokemonData.current.hp = parseInt(pokemonData.combat.maxHP, 10);
       pokemonData.current.vp = parseInt(pokemonData.combat.maxVP, 10);
     }

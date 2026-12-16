@@ -1,60 +1,120 @@
 {
- "_about": "What a trainer chooses between and gains: specializations, trainer paths (with what each gives at levels 3 / 5 / 9 / 15), affinities (favoured types, with their improved form), the trainer skills every trainer gets by level, and nationalities (the region a trainer is from). Read by the Pi server (gamedata.py); edit here, commit, git pull on the Pi.",
+ "_about": "What a trainer chooses between and gains: specializations, trainer paths (with what each gives at levels 3 / 5 / 9 / 15), affinities (favoured types, with their improved form), the trainer skills every trainer gets by level, and nationalities (the region a trainer is from). Read by the Pi server (gamedata.py); edit here, commit, git pull on the Pi. A specialization's `bonus` is the ability score (+1) or skill proficiency it gives, added when it's chosen -- with more than one listed, the trainer picks one (trainer-levels.js).",
  "specializations": [
   {
    "name": "Bird Keeper",
    "shortEffect": "Proficiency: Perception +1 Skill checks for Flying types",
-   "effect": "You gain proficiency in Perception. Add a +1 bonus to all skill checks made by any of your flying Pokémon."
+   "effect": "You gain proficiency in Perception. Add a +1 bonus to all skill checks made by any of your flying Pokémon.",
+   "bonus": {
+    "skills": [
+     "Perception"
+    ]
+   }
   },
   {
    "name": "Bug Maniac",
    "shortEffect": "Proficiency: Nature +1 Skill checks for Bug types",
-   "effect": "You gain Proficiency in Nature. Add a +1 bonus to all skill checks made by any of your bug Pokémon."
+   "effect": "You gain Proficiency in Nature. Add a +1 bonus to all skill checks made by any of your bug Pokémon.",
+   "bonus": {
+    "skills": [
+     "Nature"
+    ]
+   }
   },
   {
    "name": "Camper",
    "shortEffect": "Proficiency: Survival +1 skill checks for Ground types",
-   "effect": "You gain proficiency in Survival. Add a +1 bonus to all skill checks made by any of your ground Pokémon."
+   "effect": "You gain proficiency in Survival. Add a +1 bonus to all skill checks made by any of your ground Pokémon.",
+   "bonus": {
+    "skills": [
+     "Survival"
+    ]
+   }
   },
   {
    "name": "Dragon Tamer",
    "shortEffect": "WIS +1 +1 Skill checks for Dragon types",
-   "effect": "Increase your Wis by +1. Add a +1 bonus to all skill checks made by any of your dragon Pokémon."
+   "effect": "Increase your Wis by +1. Add a +1 bonus to all skill checks made by any of your dragon Pokémon.",
+   "bonus": {
+    "stats": [
+     "WIS"
+    ]
+   }
   },
   {
    "name": "Engineer",
    "shortEffect": "INT +1 +1 Skill checks for Electric types",
-   "effect": "Increase your Int by +1. Add a +1 bonus to all skill checks made by any of your electric Pokémon."
+   "effect": "Increase your Int by +1. Add a +1 bonus to all skill checks made by any of your electric Pokémon.",
+   "bonus": {
+    "stats": [
+     "INT"
+    ]
+   }
   },
   {
    "name": "Pyromaniac",
    "shortEffect": "CON +1 +1 Skill checks for Fire types",
-   "effect": "Increase your Con by +1. Add a +1 bonus to all skill checks made by any of your fire Pokémon."
+   "effect": "Increase your Con by +1. Add a +1 bonus to all skill checks made by any of your fire Pokémon.",
+   "bonus": {
+    "stats": [
+     "CON"
+    ]
+   }
   },
   {
    "name": "Gardener",
    "shortEffect": "Proficiency: Nature +1 Skill checks for Grass types",
-   "effect": "You gain proficiency in Nature. Add a +1 bonus to all skill checks made by any of your grass Pokémon."
+   "effect": "You gain proficiency in Nature. Add a +1 bonus to all skill checks made by any of your grass Pokémon.",
+   "bonus": {
+    "skills": [
+     "Nature"
+    ]
+   }
   },
   {
    "name": "Martial Artist",
    "shortEffect": "STR / CON / DEX: +1 +1 Skill checks for Fighting types",
-   "effect": "Increase your Str, Con, or Dex by +1. Add a +1 bonus to all skill checks made by any of your fighting Pokémon."
+   "effect": "Increase your Str, Con, or Dex by +1. Add a +1 bonus to all skill checks made by any of your fighting Pokémon.",
+   "bonus": {
+    "stats": [
+     "STR",
+     "CON",
+     "DEX"
+    ]
+   }
   },
   {
    "name": "Mountaineer",
    "shortEffect": "STR / CON / DEX: +1 +1 Skill checks for Rock types",
-   "effect": "Increase your Str, Con, or Dex by +1. Add a +1 bonus to all skill checks made by any of your rock Pokémon."
+   "effect": "Increase your Str, Con, or Dex by +1. Add a +1 bonus to all skill checks made by any of your rock Pokémon.",
+   "bonus": {
+    "stats": [
+     "STR",
+     "CON",
+     "DEX"
+    ]
+   }
   },
   {
    "name": "Mystic",
    "shortEffect": "Proficiency: Arcana +1 Skill checks for Ghost types",
-   "effect": "You gain proficiency in Arcana. Add a +1 bonus to all skill checks made by any of your ghost Pokémon."
+   "effect": "You gain proficiency in Arcana. Add a +1 bonus to all skill checks made by any of your ghost Pokémon.",
+   "bonus": {
+    "skills": [
+     "Arcana"
+    ]
+   }
   },
   {
    "name": "Steel Worker",
    "shortEffect": "STR / CON: +1 +1 Skill cheks for Steel types",
-   "effect": "Increase your Str or Con by +1. Add a +1 bonus to all skill checks made by any of your steel Pokémon."
+   "effect": "Increase your Str or Con by +1. Add a +1 bonus to all skill checks made by any of your steel Pokémon.",
+   "bonus": {
+    "stats": [
+     "STR",
+     "CON"
+    ]
+   }
   },
   {
    "name": "Psychic",
@@ -69,27 +129,60 @@
   {
    "name": "Charmer",
    "shortEffect": "CHA: +1 +1 Skill checks for Fairy types",
-   "effect": "Increase your Cha by +1. Add a +1 bonus to all skill checks made by any of your fairy Pokémon."
+   "effect": "Increase your Cha by +1. Add a +1 bonus to all skill checks made by any of your fairy Pokémon.",
+   "bonus": {
+    "stats": [
+     "CHA"
+    ]
+   }
   },
   {
    "name": "Shadow",
    "shortEffect": "Proficiency: Deception / Stealth +1 Skill checks for Dark types",
-   "effect": "Gain proficiency in the Deception or Stealth skill. Add a +1 bonus to all skill checks made by any of your dark Pokémon."
+   "effect": "Gain proficiency in the Deception or Stealth skill. Add a +1 bonus to all skill checks made by any of your dark Pokémon.",
+   "bonus": {
+    "skills": [
+     "Deception",
+     "Stealth"
+    ]
+   }
   },
   {
    "name": "Alchemist",
    "shortEffect": "Proficiency: Medicine / Deception +1 Skill checks for Poison types",
-   "effect": "Gain proficiency in the Medicine or Deception skill. Add a +1 bonus to all skill checks made by any of your poison Pokémon."
+   "effect": "Gain proficiency in the Medicine or Deception skill. Add a +1 bonus to all skill checks made by any of your poison Pokémon.",
+   "bonus": {
+    "skills": [
+     "Medicine",
+     "Deception"
+    ]
+   }
   },
   {
    "name": "Team Player",
    "shortEffect": "Any ability score: +1 +1 Skill checks for Normal types",
-   "effect": "Increase any one of your ability scores by 1. Add a +1 bonus to all skill checks made by any of your normal Pokémon."
+   "effect": "Increase any one of your ability scores by 1. Add a +1 bonus to all skill checks made by any of your normal Pokémon.",
+   "bonus": {
+    "stats": [
+     "STR",
+     "DEX",
+     "CON",
+     "INT",
+     "WIS",
+     "CHA"
+    ]
+   }
   },
   {
    "name": "Ice Skater",
    "shortEffect": "Proficiency: Performance / Persuation +1 Skill checks for Ice types",
-   "effect": "Gain proficiency in the Performance or Persuasion skill. Add a +1 bonus to all skill checks made by any of your ice Pokémon."
+   "effect": "Gain proficiency in the Performance or Persuasion skill. Add a +1 bonus to all skill checks made by any of your ice Pokémon.",
+   "bonus": {
+    "skills": [
+     "Performance",
+     "Persuasion"
+    ]
+   }
   }
  ],
  "trainerPaths": [

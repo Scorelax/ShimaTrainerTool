@@ -221,6 +221,17 @@ Pokémon (click one for its full stat block), money and inventory.
   the trainer's team. A shiny without a shiny picture can get one uploaded here.
 - **XP** (only the DM sees it). XP never changes a level by itself — levelling up has choices the player makes in
   their app; the console shows who is ready.
+- What a level gives is worked out by the app: when a player levels up in Edit Trainer, their proficiency, party slots,
+  max HP / VP (current HP / VP go up by the same) and initiative follow, and a buff the new level unlocks (Second
+  Wind, Rapid Orders, battle dice, Surge Command, Rally Cry...) is full at once. The server also sets proficiency and
+  party slots from the level on every save.
+- A specialization's bonus is added when the player picks it: +1 to an ability score or a skill proficiency (Dragon
+  Tamer +1 WIS, Bird Keeper Perception...); with a choice (Alchemist, Shadow, Team Player, Martial Artist...) the app
+  asks. The second specialization (level 10) comes next to the first. The other half of each (+1 to skill checks for
+  Pokémon of that type) is already counted on the Pokémon's card.
+- A new trainer starts with d8 hit and vitality dice; their AC is 10 + DEX unless the player types another.
+- A Pokémon's level-up or evolution adds the max HP it gains to its current HP (a full one stays full).
+- Long rest with no Pokémon in the party: the trainer rests alone.
 
 ## Pokédex module
 Every species with everything the encyclopedia knows, and next to each piece a checkbox for whether the **players**

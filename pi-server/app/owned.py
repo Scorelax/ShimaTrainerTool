@@ -262,8 +262,25 @@ def evolve(conn, current, target, points, hidden_ability_shown):
         new[k] = current.get(k, new[k])
     apply_dice_bonus(new, current.get('diceBonus'))
     recalculate(new)
-    new['current'] = dict(current.get('current') or {})
+    new['current'] = _current_after_growth(current, new)
     return new
+
+
+def _current_after_growth(old, new):
+    """`old`'s current HP / VP for `new` (the same Pokemon, its max HP / VP changed -- evolved): what the max went up by is
+    added (a full 31/31 Bulbasaur is a full 38/38 Ivysaur, not 31/38), and nothing's ever over the new max. Not set
+    (None: at its max) stays so."""
+    current = dict(old.get('current') or {})
+    for key, max_key in (('hp', 'maxHP'), ('vp', 'maxVP')):
+        now = js_parse_int(current.get(key))
+        if now is None:
+            continue
+        old_max = js_parse_int((old.get('combat') or {}).get(max_key))
+        new_max = js_parse_int((new.get('combat') or {}).get(max_key))
+        if old_max is None or new_max is None:
+            continue
+        current[key] = min(new_max, now + max(0, new_max - old_max))
+    return current
 
 
 # ---------------------------------------------------------------------------

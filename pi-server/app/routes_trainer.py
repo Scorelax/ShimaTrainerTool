@@ -149,6 +149,7 @@ def update_trainer_data(conn, trainer):
     if tid is None:
         return {'status': 'error', 'message': 'Trainer not found.'}
     trainer = {**trainer, 'name': old['name'], 'image': old.get('image', ''), 'pinCode': old.get('pinCode', '')}
+    trainers.level_rules(trainer)
     trainers.save(conn, tid, trainer)
     return {'status': 'success'}
 

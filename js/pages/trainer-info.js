@@ -1,5 +1,6 @@
 // Trainer Info Page - Detailed Trainer Information Display
 
+import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
 import { allCachedPokemon, currentHP as currentHPOf, currentVP as currentVPOf, pokemonKey } from '../utils/owned-pokemon.js';
 import { showError, showSuccess } from '../utils/notifications.js';
@@ -7,6 +8,7 @@ import { audioManager } from '../utils/audio.js';
 import { showCombatAlert, showCombatConfirm } from '../utils/combat-alert.js';
 import { addItem, currentHP, currentVP, featEntries, listText, loadTrainer, storeTrainer } from '../utils/trainer-data.js';
 import { hasName } from '../utils/battle-lists.js';
+import { getMaxCharges, trainerBefore, recalcTrainer, specializationOptions, applySpecializationOption } from '../utils/trainer-levels.js';
 import { itemHeadHtml, itemPictureHtml, showItemHead } from '../utils/item-info.js';
 
 // Module-level variable to track selected inventory item
@@ -2021,12 +2023,12 @@ export function renderTrainerInfo() {
       <button id="pokedexButton" aria-label="Pokédex" title="Pokédex"><img src="assets/pokedex.png" alt=""></button>
 
       <!-- Trainer Name as Title -->
-      <h1>${trainerName}</h1>
+      <h1>${esc(trainerName)}</h1>
 
       <!-- Left Column: Image, Info List, and Buttons -->
       <div class="left-column">
         <div class="trainer-image-container" id="trainerImageButton">
-          <img id="trainerImage" src="${trainerImage}" alt="${trainerName}" onerror="this.src='assets/Pokeball.png'">
+          <img id="trainerImage" src="${esc(trainerImage)}" alt="${esc(trainerName)}" onerror="this.src='assets/Pokeball.png'">
         </div>
 
         <div class="trainer-info-list">
@@ -2762,7 +2764,7 @@ export function attachTrainerInfoListeners() {
           <div class="item-list">
             ${groupedItems[type].map(item => `
               <div class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>
-                ${item.name} (x${item.quantity})
+                ${esc(item.name)} (x${item.quantity})
               </div>
             `).join('')}
           </div>
@@ -2890,7 +2892,7 @@ export function attachTrainerInfoListeners() {
       }
 
       searchResults.innerHTML = matches.map(item =>
-        `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${item.name} (x${item.quantity})</li>`
+        `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${esc(item.name)} (x${item.quantity})</li>`
       ).join('');
 
       searchResults.querySelectorAll('.inventory-list-item').forEach(itemElement => {
@@ -2920,25 +2922,7 @@ export function attachTrainerInfoListeners() {
     openPopup('inventoryPopup');
   }
 
-  // Helper function to get max charges for a buff based on trainer level
-  function getMaxCharges(buffName, trainerLevel) {
-    switch (buffName) {
-      case 'Second Wind':
-        if (trainerLevel >= 7) return 5;
-        if (trainerLevel >= 3) return 2;
-        return 0;
-      case 'Rapid Orders':
-        return trainerLevel >= 6 ? 1 : 0;
-      case 'Unbreakable Bond':
-        return trainerLevel >= 13 ? 1 : 0;
-      case 'Elemental Synergy':
-        return trainerLevel >= 18 ? 1 : 0;
-      case 'Master Trainer':
-        return trainerLevel >= 20 ? 2 : 0;
-      default:
-        return 0;
-    }
-  }
+  // getMaxCharges: each buff's charges at a level (trainer-levels.js)
 
   // Helper function to create charge indicator dots
   function createChargeDots(currentCharges, maxCharges) {
@@ -4054,7 +4038,7 @@ export function attachTrainerInfoListeners() {
         } else {
           html += `
             <div class="popup-item">
-              <div class="popup-item-title">${gearName}</div>
+              <div class="popup-item-title">${esc(gearName)}</div>
             </div>
           `;
         }
@@ -4063,7 +4047,7 @@ export function attachTrainerInfoListeners() {
       gearList.forEach(gearName => {
         html += `
           <div class="popup-item">
-            <div class="popup-item-title">${gearName}</div>
+            <div class="popup-item-title">${esc(gearName)}</div>
           </div>
         `;
       });
@@ -4100,7 +4084,7 @@ export function attachTrainerInfoListeners() {
       // Show stored data for feats that have it (e.g. Linguist languages)
       if (name === 'Linguist' && data) {
         const languages = data.split('|').filter(l => l).join(', ');
-        extraHtml = `<div class="popup-item-effect" style="margin-top:0.4rem; color: #888; font-style: italic;">Languages: ${languages}</div>`;
+        extraHtml = `<div class="popup-item-effect" style="margin-top:0.4rem; color: #888; font-style: italic;">Languages: ${esc(languages)}</div>`;
       }
 
       html += `
@@ -4489,7 +4473,12 @@ function selectSpecialization(specialization) {
   });
 
   // Update effect box
-  specializationEffectBox.innerHTML = `<strong>${specialization.name}</strong><p>${specialization.effect || 'No effect description available.'}</p>`;
+  specializationEffectBox.replaceChildren();
+  const specTitle = document.createElement('strong');
+  specTitle.textContent = specialization.name;
+  const specEffect = document.createElement('p');
+  specEffect.textContent = specialization.effect || 'No effect description available.';
+  specializationEffectBox.append(specTitle, specEffect);
 
   // Enable choose button
   chooseButton.disabled = false;
@@ -4501,25 +4490,47 @@ async function saveSpecialization(specialization) {
 
   const trainerData = loadTrainer();
   const trainerName = trainerData.name;
+  const before = trainerBefore(trainerData);
 
-  trainerData.specializations = [specialization.name];
+  // Added after the ones chosen before (a second one comes at level 10, a third at 17)
+  const chosen = Array.isArray(trainerData.specializations) ? trainerData.specializations : [];
+  if (chosen.includes(specialization.name)) return;
+  trainerData.specializations = [...chosen, specialization.name];
+
+  // Its bonus (an ability score +1 or a skill proficiency) is added at once -- with more than one to pick from, the
+  // trainer picks (the user's call, 2026-12-16)
+  document.getElementById('specializationSelectionPopup')?.classList.remove('active');
+  const options = specializationOptions(trainerData, specialization);
+  let option = options[0];
+  if (options.length > 1) {
+    const { showFeatChoiceModal } = await import('./edit-trainer.js');
+    const value = await showFeatChoiceModal({
+      title: specialization.name,
+      description: 'Choose the bonus your specialization gives:',
+      type: 'radio',
+      options: options.map((o, i) => ({ value: String(i), label: o.label })),
+    });
+    option = options[parseInt(value, 10)] || options[0];
+  }
+  applySpecializationOption(trainerData, option);
+  recalcTrainer(trainerData, before);
 
   // Update session storage immediately
   storeTrainer(trainerData);
-
-  // Close selection popup immediately
-  document.getElementById('specializationSelectionPopup')?.classList.remove('active');
+  window.dispatchEvent(new CustomEvent('app:trainer-updated'));
 
   // Reopen specialization popup immediately to show the updated selection
   setTimeout(() => {
     document.getElementById('specializationButton')?.click();
   }, 100);
+  if (option) showSuccess(`${specialization.name}: ${option.label}`);
 
-  // Save to backend silently in the background
+  // Save to backend in the background: the whole trainer (the bonus changed its scores / skills), then the
+  // specializations once more, which tells the other screens (the DM console) the trainer changed
   (async () => {
     try {
-      const { TrainerAPI } = await import('../api.js');
-      const response = await TrainerAPI.updateSpecialization(trainerName, specialization.name);
+      await TrainerAPI.update(trainerData);
+      const response = await TrainerAPI.updateSpecialization(trainerName, JSON.stringify(trainerData.specializations));
       if (response.status === 'success') {
         console.log('Specialization saved to backend successfully');
       } else {
@@ -4527,6 +4538,7 @@ async function saveSpecialization(specialization) {
       }
     } catch (error) {
       console.error('Error saving specialization to backend:', error);
+      showError('Failed to save the specialization');
     }
   })();
 }
@@ -4601,6 +4613,12 @@ async function saveTrainerPath(trainerPath) {
   const trainerName = trainerData.name;
 
   trainerData.trainerPath = trainerPath.name;
+
+  // Ace Trainer: battle dice (1 + WIS modifier, from level 5) -- full from the start, like any buff just unlocked
+  if (trainerPath.name === 'Ace Trainer' && (parseInt(trainerData.level, 10) || 1) >= 5) {
+    const max = 1 + (parseInt(trainerData.modifiers?.wisdom, 10) || 0);
+    trainerData.battleDice = { max, current: max };
+  }
 
   // Initialize Tactician Points to trainer level
   if (trainerPath.name === 'Tactician') {

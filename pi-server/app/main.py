@@ -159,6 +159,20 @@ def api(request: Request):
     return JSONResponse(result, headers={'X-Data-Version': _data_version()})
 
 
+@app.post('/api')
+def api_post(request: Request, payload: dict):
+    """The same as GET /api, with the fields in a JSON body instead of the address -- for what mustn't land in the
+    request log (the access log writes every address out: a PIN, a whole trainer). Each value as the text it would be
+    in an address, so the route handlers read it the same."""
+    params = dict(request.query_params)
+    params.update({str(k): v if isinstance(v, str) else json.dumps(v) for k, v in payload.items() if v is not None})
+    try:
+        result = _dispatch(params)
+    except Exception as e:
+        result = {'error': str(e), 'status': 'error'}
+    return JSONResponse(result, headers={'X-Data-Version': _data_version()})
+
+
 @app.post('/api/dm/setup')
 def save_dm_setup(payload: dict):
     """The DM console's battle setup (map + creatures, see routes_dm.py) -- a POST body rather than the usual GET

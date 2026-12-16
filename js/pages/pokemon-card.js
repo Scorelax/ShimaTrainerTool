@@ -1,5 +1,6 @@
 // Pokemon Card Page - Detailed Pokemon Information Display with Info/Battle Pages
 
+import { esc } from '../utils/html.js';
 import { abilitiesOf, allCachedPokemon, cachedPokemon, currentHP as currentHPOf, currentVP as currentVPOf, knownMoveNames, pokemonKey, sensesList, storePokemon } from '../utils/owned-pokemon.js';
 import { PokemonAPI, TrainerAPI } from '../api.js';
 import { showSuccess, showError } from '../utils/notifications.js';
@@ -282,7 +283,7 @@ export function renderPokemonCard(pokemonName) {
   // Generate held items buttons HTML
   const heldItemsHTML = heldItems.length > 0
     ? heldItems.map((item, index) =>
-        `<button class="held-item-button" data-item-index="${index}" style="background-color: white; color: black; border: 2px solid #333; border-radius: 0.6vh; padding: 0.8vh 1.5vh; font-size: clamp(0.75rem, 1.5vw, 0.9rem); cursor: pointer; margin: 0 0.3vh; font-weight: bold; vertical-align: middle;">${item}</button>`
+        `<button class="held-item-button" data-item-index="${index}" style="background-color: white; color: black; border: 2px solid #333; border-radius: 0.6vh; padding: 0.8vh 1.5vh; font-size: clamp(0.75rem, 1.5vw, 0.9rem); cursor: pointer; margin: 0 0.3vh; font-weight: bold; vertical-align: middle;">${esc(item)}</button>`
       ).join(' ')
     : 'None';
 
@@ -2261,7 +2262,7 @@ export function renderPokemonCard(pokemonName) {
         }
       </style>
 
-      <h1>${displayName} #${dexEntry}</h1>
+      <h1>${esc(displayName)} #${dexEntry}</h1>
 
       <!-- Back Button -->
       <button class="back-button" id="backToTrainerCard">←</button>
@@ -2531,7 +2532,7 @@ export function renderPokemonCard(pokemonName) {
             <div class="combat-tracker-container">
               <!-- Pokemon Section -->
               <div style="margin-bottom: clamp(0.5rem, 1vh, 0.75rem);">
-                <div style="font-weight: 900; font-size: clamp(1rem, 2.2vw, 1.2rem); color: #FFDE00; text-transform: uppercase; margin-bottom: clamp(0.5rem, 1vh, 0.75rem); text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,0.8);">${displayName}</div>
+                <div style="font-weight: 900; font-size: clamp(1rem, 2.2vw, 1.2rem); color: #FFDE00; text-transform: uppercase; margin-bottom: clamp(0.5rem, 1vh, 0.75rem); text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,0.8);">${esc(displayName)}</div>
 
                 <!-- Type Effectiveness Buttons -->
                 ${weaknesses.length > 0 ? `
@@ -2628,7 +2629,7 @@ export function renderPokemonCard(pokemonName) {
             <div class="comments-list" id="commentsList">
               ${comments.length > 0 ? comments.map((comment, i) => `
                 <div class="comment-box" data-comment-index="${i}">
-                  <textarea class="comment-textarea">${comment}</textarea>
+                  <textarea class="comment-textarea">${esc(comment)}</textarea>
                   <button class="comment-delete-btn" data-comment-index="${i}">&times;</button>
                 </div>
               `).join('') : ''}

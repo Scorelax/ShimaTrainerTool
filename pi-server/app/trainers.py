@@ -117,6 +117,43 @@ def pokeslots_for(trainer_class, level):
     return 0 if 1 <= level <= 4 else 1 if 5 <= level <= 15 else 2 if 16 <= level <= 20 else 0
 
 
+def max_charges(level):
+    """Each trainer buff's charges at that level (trainer-card.js's getMaxCharges)."""
+    level = js_number(level) or 0
+    return {'secondWind': 5 if level >= 7 else 2 if level >= 3 else 0, 'rapidOrders': 1 if level >= 6 else 0,
+            'unbreakableBond': 1 if level >= 13 else 0, 'elementalSynergy': 1 if level >= 18 else 0,
+            'masterTrainer': 2 if level >= 20 else 0}
+
+
+def level_rules(trainer):
+    """Proficiency and party size as the trainer's level and class give them -- set on every save (an app that levels a
+    trainer up never worked them out again). Whether anything changed."""
+    combat = trainer.setdefault('combat', {})
+    prof, slots = proficiency_for(trainer.get('level')), pokeslots_for(trainer.get('trainerClass'), trainer.get('level'))
+    changed = combat.get('proficiency') != prof or trainer.get('pokeslots') != slots
+    combat['proficiency'], trainer['pokeslots'] = prof, slots
+    return changed
+
+
+def specialization_skills(trainer):
+    """The skill proficiency each of the trainer's specializations gives, where it gives only the one (its `bonus`,
+    DnD_trainer_options.json) -- one with a choice, or an ability score, can't be told from the trainer. Whether one was
+    added."""
+    from . import gamedata
+    skills = trainer.setdefault('skills', [])
+    have = {str(s).strip().lower() for s in skills}
+    added = False
+    for spec in gamedata.specializations():
+        if spec.get('name') not in (trainer.get('specializations') or []):
+            continue
+        given = (spec.get('bonus') or {}).get('skills') or []
+        if len(given) == 1 and given[0].lower() not in have:
+            skills.append(given[0])
+            have.add(given[0].lower())
+            added = True
+    return added
+
+
 def create(form):
     """The trainer the new-journey form describes (its fields as text: name, pinCode, level, hitDice, vitalityDice, the
     six ability scores, walkingSpeed, savingThrows, skills [list], money, inventory [JSON list of {name, quantity}],
@@ -126,7 +163,10 @@ def create(form):
     stats = {k: js_number(form.get(k)) for k in STATS}
     level = js_number(form.get('level'))
     modifiers = {k: floor_div2(v) for k, v in stats.items()}
-    hit_die, vitality_die = js_parse_int(form.get('hitDice')), js_parse_int(form.get('vitalityDice'))
+    # a trainer's dice are d8 unless the form says otherwise (it used to start them at 1: a 3.5 HP trainer)
+    hit_die = js_parse_int(form.get('hitDice')) or 8
+    vitality_die = js_parse_int(form.get('vitalityDice')) or 8
+    ac = js_parse_int(form.get('ac'))
     hp, vp = calculate_hp_vp(*(stats[k] for k in STATS), level, hit_die, vitality_die, 0)
     inventory = [{'name': str(i.get('name')), 'quantity': js_parse_int(i.get('quantity')) or 1}
                  for i in json.loads(form.get('inventory') or '[]') if i.get('name')]
@@ -136,7 +176,7 @@ def create(form):
         'image': '',
         'stats': stats, 'modifiers': modifiers,
         'combat': {'hitDie': hit_die, 'vitalityDie': vitality_die, 'maxHP': hp, 'maxVP': vp,
-                   'ac': 10 + modifiers['dexterity'], 'initiative': modifiers['dexterity'],
+                   'ac': ac if ac else 10 + modifiers['dexterity'], 'initiative': modifiers['dexterity'],
                    'proficiency': proficiency_for(level), 'walkingSpeed': js_parse_int(form.get('walkingSpeed')) or 30},
         'current': {'hp': None, 'vp': None, 'ac': None, 'hitDice': None, 'vitalityDice': None},
         'savingThrows': _split(form.get('savingThrows')),
@@ -148,7 +188,7 @@ def create(form):
         'inventory': inventory, 'customItems': [], 'gear': [],
         'affinities': [], 'specializations': [], 'trainerPath': '',
         'pokeslots': pokeslots_for(form.get('trainerClass'), level),
-        'charges': {k: 0 for k in CHARGES},
+        'charges': max_charges(level),
         'battleDice': None, 'maxPotential': '', 'tacticianPoints': None, 'surgeCommand': None, 'rallyCry': None,
     }
 

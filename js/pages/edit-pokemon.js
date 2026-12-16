@@ -1,5 +1,6 @@
 // Edit Pokemon Page - Modern form for editing Pokemon stats with pre-filled data
 
+import { esc } from '../utils/html.js';
 import { findSpecies } from '../utils/species.js';
 import { abilitiesOf, cachedPokemon, forgetPokemon, storePokemon } from '../utils/owned-pokemon.js';
 import { PokemonAPI } from '../api.js';
@@ -661,7 +662,7 @@ export function renderEditPokemon(pokemonName) {
         }
       </style>
 
-      <h1>Edit ${nickname || name}</h1>
+      <h1>Edit ${esc(nickname || name)}</h1>
 
       <div class="form-container">
         <form id="editPokemonForm">
@@ -725,8 +726,8 @@ export function renderEditPokemon(pokemonName) {
             <div class="chip-container" id="heldItemsContainer">
               ${heldItem ? heldItem.split(',').map(item => item.trim()).filter(i => i).map(item => `
                 <div class="chip">
-                  ${item}
-                  <span class="chip-remove" data-item="${item}">×</span>
+                  ${esc(item)}
+                  <span class="chip-remove" data-item="${esc(item)}">×</span>
                 </div>
               `).join('') : ''}
             </div>
@@ -745,8 +746,8 @@ export function renderEditPokemon(pokemonName) {
             <div class="chip-container" id="customMovesContainer">
               ${existingCustomMoves.map(move => `
                 <div class="chip">
-                  ${move}
-                  <span class="chip-remove" data-move="${move}">×</span>
+                  ${esc(move)}
+                  <span class="chip-remove" data-move="${esc(move)}">×</span>
                 </div>
               `).join('')}
             </div>
@@ -833,7 +834,7 @@ export function renderEditPokemon(pokemonName) {
           </div>
           <div class="modal-body">
             <div class="confirmation-text">
-              Would you really like to release <strong>${nickname || name}</strong>?
+              Would you really like to release <strong>${esc(nickname || name)}</strong>?
             </div>
           </div>
           <div class="modal-actions">
@@ -1073,8 +1074,8 @@ function addItemChip(itemName) {
   const chip = document.createElement('div');
   chip.className = 'chip';
   chip.innerHTML = `
-    ${itemName}
-    <span class="chip-remove" data-item="${itemName}">×</span>
+    ${esc(itemName)}
+    <span class="chip-remove" data-item="${esc(itemName)}">×</span>
   `;
 
   const removeBtn = chip.querySelector('.chip-remove');
@@ -1090,8 +1091,8 @@ function addMoveChip(moveName) {
   const chip = document.createElement('div');
   chip.className = 'chip';
   chip.innerHTML = `
-    ${moveName}
-    <span class="chip-remove" data-move="${moveName}">×</span>
+    ${esc(moveName)}
+    <span class="chip-remove" data-move="${esc(moveName)}">×</span>
   `;
 
   const removeBtn = chip.querySelector('.chip-remove');
@@ -1434,6 +1435,7 @@ async function handleFormSubmit(pokemonName, originalNature) {
     const needsRecalculation = featsChanged || levelChanged || conChanged || loyaltyChanged;
 
     if (needsRecalculation) {
+      const maxBefore = { hp: parseInt(pokemonData.combat?.maxHP, 10), vp: parseInt(pokemonData.combat?.maxVP, 10) };
       // Show loading screen with preloaded splash image from sessionStorage during recalculation
       const splashUrl = sessionStorage.getItem('preloadedSplashImage');
       showLoadingWithSplash(splashUrl);
@@ -1445,6 +1447,15 @@ async function handleFormSubmit(pokemonName, originalNature) {
         if (response.status === 'success' && response.newPokemonData) {
           // Use the recalculated data (including skills and HP/VP)
           Object.assign(pokemonData, response.newPokemonData);
+          // What the max HP / VP went up by is added to the current ones too (a level-up heals the HP it gives -- the
+          // trainer's Edit Trainer does the same), never over the new max; not set (at its max) stays so
+          pokemonData.current = { ...(pokemonData.current || {}) };
+          for (const [key, maxKey] of [['hp', 'maxHP'], ['vp', 'maxVP']]) {
+            const now = parseInt(pokemonData.current[key], 10);
+            const newMax = parseInt(pokemonData.combat?.[maxKey], 10);
+            if (Number.isNaN(now) || Number.isNaN(newMax) || Number.isNaN(maxBefore[key])) continue;
+            pokemonData.current[key] = Math.min(newMax, now + Math.max(0, newMax - maxBefore[key]));
+          }
         }
       } catch (error) {
         console.error('Error recalculating stats:', error);

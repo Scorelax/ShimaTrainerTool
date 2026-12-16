@@ -1,10 +1,12 @@
 // Edit Trainer Page - Form for editing trainer stats
 
+import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
 import { showToast, showSuccess, showError } from '../utils/notifications.js';
 import { showLoadingWithSplash, hideLoading } from '../utils/splash.js';
 import { audioManager } from '../utils/audio.js';
 import { loadTrainer, storeTrainer } from '../utils/trainer-data.js';
+import { trainerBefore, recalcTrainer } from '../utils/trainer-levels.js';
 import { hasName } from '../utils/battle-lists.js';
 
 // Tracks the gear-autocomplete outside-click handler across repeated visits
@@ -544,8 +546,8 @@ export function renderEditTrainer() {
             <div class="gear-container" id="gearContainer">
               ${gearArray.length > 0 ? gearArray.map(g => `
                 <div class="gear-chip">
-                  ${g}
-                  <span class="remove-gear" data-gear="${g}">×</span>
+                  ${esc(g)}
+                  <span class="remove-gear" data-gear="${esc(g)}">×</span>
                 </div>
               `).join('') : '<span style="color: #999; font-style: italic;">No gear items</span>'}
             </div>
@@ -725,8 +727,8 @@ function addGearChip(gearName) {
   const chip = document.createElement('div');
   chip.className = 'gear-chip';
   chip.innerHTML = `
-    ${gearName}
-    <span class="remove-gear" data-gear="${gearName}">×</span>
+    ${esc(gearName)}
+    <span class="remove-gear" data-gear="${esc(gearName)}">×</span>
   `;
 
   chip.querySelector('.remove-gear').addEventListener('click', () => {
@@ -748,6 +750,7 @@ async function handleFormSubmit() {
 
   const originalFeats = [...trainerData.feats];
   const originalLevel = parseInt(trainerData.level, 10);
+  const before = trainerBefore(trainerData);
 
   try {
     // Gather form data
@@ -791,90 +794,6 @@ async function handleFormSubmit() {
     const newFeatNames = selectedFeatNames.filter(name => !originalFeats.includes(name));
     trainerData.gear = gearItems;
 
-    // Calculate modifiers (D&D 5e rules)
-    const oldWisModifier = trainerData.modifiers.wisdom || 0;
-    const oldChaModifier = trainerData.modifiers.charisma || 0;
-    trainerData.modifiers.strength = Math.floor((str - 10) / 2);  // STR modifier
-    trainerData.modifiers.dexterity = Math.floor((dex - 10) / 2);  // DEX modifier
-    trainerData.modifiers.constitution = Math.floor((con - 10) / 2);  // CON modifier
-    trainerData.modifiers.intelligence = Math.floor((int - 10) / 2);  // INT modifier
-    trainerData.modifiers.wisdom = Math.floor((wis - 10) / 2);  // WIS modifier
-    trainerData.modifiers.charisma = Math.floor((cha - 10) / 2);  // CHA modifier
-
-    // Recalculate Battle Dice if WIS modifier changed for Ace Trainer
-    const trainerPath = trainerData.trainerPath || '';
-    const newWisModifier = trainerData.modifiers.wisdom;
-    if (trainerPath === 'Ace Trainer' && level >= 5 && oldWisModifier !== newWisModifier) {
-      let oldMax = 1 + oldWisModifier;
-      let oldCurrent = oldMax;
-      if (trainerData.battleDice) {
-        oldMax = parseInt(trainerData.battleDice.max, 10) || oldMax;
-        oldCurrent = parseInt(trainerData.battleDice.current, 10) || oldCurrent;
-      }
-
-      // Calculate how many were used
-      const used = oldMax - oldCurrent;
-
-      // Calculate new max and current
-      const newMax = 1 + newWisModifier;
-      const newCurrent = Math.max(0, newMax - used); // Ensure not negative
-
-      // Update battle dice
-      trainerData.battleDice = { max: newMax, current: newCurrent };
-
-      console.log(`Battle Dice updated: ${oldMax} - ${oldCurrent} -> ${newMax} - ${newCurrent}`);
-    }
-
-    // Recalculate Rally Cry max if CHA changed for Commander
-    const newChaModifier = trainerData.modifiers.charisma;
-    if (trainerPath === 'Commander' && level >= 15 && oldChaModifier !== newChaModifier) {
-      let oldRallyMax = Math.max(1, 1 + oldChaModifier);
-      let oldRallyCurrent = oldRallyMax;
-      if (trainerData.rallyCry) {
-        oldRallyMax = parseInt(trainerData.rallyCry.max, 10) || oldRallyMax;
-        oldRallyCurrent = parseInt(trainerData.rallyCry.current, 10) || oldRallyCurrent;
-      }
-
-      const used = oldRallyMax - oldRallyCurrent;
-      const newRallyMax = Math.max(1, 1 + newChaModifier);
-      const newRallyCurrent = Math.max(0, newRallyMax - used);
-
-      trainerData.rallyCry = { max: newRallyMax, current: newRallyCurrent };
-      console.log(`Rally Cry updated: ${oldRallyMax} - ${oldRallyCurrent} -> ${newRallyMax} - ${newRallyCurrent}`);
-    }
-
-    // Update Tactician Points if level changed
-    if (trainerPath === 'Tactician' && level !== originalLevel) {
-      const oldTP = parseInt(trainerData.tacticianPoints, 10) || 0;
-      const levelDiff = level - originalLevel;
-      const newTP = Math.max(0, oldTP + levelDiff);
-      trainerData.tacticianPoints = newTP;
-      console.log(`Tactician TP updated: ${oldTP} -> ${newTP} (level ${originalLevel} -> ${level})`);
-    }
-
-    // Recalculate max HP and VP based on updated stats/level
-    const hd = parseInt(trainerData.combat.hitDie) || 8;
-    const vd = parseInt(trainerData.combat.vitalityDie) || 6;
-    const conModifier = (con - 10) < 0 ? Math.ceil((con - 10) / 2) : Math.floor((con - 10) / 2);
-    const totalStats = str + dex + con + int + wis + cha;
-    const newMaxHP = hd + (level * ((hd / 2) + 1 + conModifier));
-    const newMaxVP = Math.floor(vd + level * ((vd / 2) + 2) + Math.floor((totalStats - 30) / 2));
-
-const oldMaxHP = parseInt(trainerData.combat.maxHP) || newMaxHP;
-    const oldMaxVP = parseInt(trainerData.combat.maxVP) || newMaxVP;
-    const hpDiff = newMaxHP - oldMaxHP;
-    const vpDiff = newMaxVP - oldMaxVP;
-
-    trainerData.combat.maxHP = newMaxHP;
-    trainerData.combat.maxVP = newMaxVP;
-
-    // Adjust current HP/VP by the same delta, capped at new max
-    const oldCurrentHP = (trainerData.current.hp !== '' && trainerData.current.hp !== undefined && trainerData.current.hp !== null)
-      ? parseInt(trainerData.current.hp) : oldMaxHP;
-    const oldCurrentVP = (trainerData.current.vp !== '' && trainerData.current.vp !== undefined && trainerData.current.vp !== null)
-      ? parseInt(trainerData.current.vp) : oldMaxVP;
-    trainerData.current.hp = Math.min(newMaxHP, Math.max(0, oldCurrentHP + hpDiff));
-    trainerData.current.vp = Math.min(newMaxVP, Math.max(0, oldCurrentVP + vpDiff));
 
     // Hide loading before feat choice popups
     hideLoading();
@@ -883,6 +802,10 @@ const oldMaxHP = parseInt(trainerData.combat.maxHP) || newMaxHP;
     if (newFeatNames.length > 0) {
       await processFeatChoices(newFeatNames, trainerData);
     }
+
+    // Everything the level and ability scores give, worked out again (a feat's +1 included): modifiers, initiative,
+    // max HP / VP (the current ones move with them), proficiency, party size, and a buff a level-up unlocked -- full
+    recalcTrainer(trainerData, before);
 
     // Save to session storage (including any feat choice results)
     storeTrainer(trainerData);
@@ -1026,7 +949,7 @@ function injectFeatModalStyles() {
   document.head.appendChild(style);
 }
 
-function showFeatChoiceModal({ title, description, type, options = [], maxSelect, fields = [] }) {
+export function showFeatChoiceModal({ title, description, type, options = [], maxSelect, fields = [] }) {
   injectFeatModalStyles();
   return new Promise(resolve => {
     const overlay = document.createElement('div');

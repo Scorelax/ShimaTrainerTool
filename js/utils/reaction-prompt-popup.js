@@ -77,9 +77,15 @@ async function _declineAll() {
 }
 
 async function _react(participantId, onReacted) {
+  // This screen's other creatures in the same offer haven't answered: theirs comes back once this reaction is done (a
+  // new popup-queue key, showReactionPromptIfEligible), their clock held till then -- the DM reacting with one of two
+  // creatures left the other "deciding" behind the attacker's wait until it ran out (the every-species test, Dec 17).
+  const windowId = _shownWindowId;
+  const others = [..._currentMine].filter(id => id !== participantId);
   _hide();
   try {
     await CombatAPI.reactionStart(participantId);
+    if (windowId && others.length) CombatAPI.reactionOfferSeen(windowId, others, false, true).catch(() => {});
     onReacted?.(participantId);
   } catch (err) {
     // Someone else's "yes" landed first, or the window already closed -- nothing
@@ -112,7 +118,8 @@ export function showReactionPromptIfEligible(session, myParticipantIds, { getNam
   _currentMine = new Set(mine);
   if (_shownWindowId === pr.id) return;
   const windowId = pr.id;
-  const queued = enqueuePopup(`reaction:${windowId}`, () => _showWindow(windowId), {
+  // (keyed by who's still deciding too: once one of them has reacted, the rest are offered again)
+  const queued = enqueuePopup(`reaction:${windowId}:${[...mine].sort().join(',')}`, () => _showWindow(windowId), {
     urgent: true, stillWanted: () => _latest.pr?.id === windowId && _latest.mine.length > 0,
   });
   // Waiting its turn behind another popup here: the server holds these creatures' clock until it's on screen (_showWindow).

@@ -1177,6 +1177,12 @@ function _moveFlow(handler) {
     _pendingAnimation = null;
     _moveFlowDepth++;
     try {
+      // Damage off a table (Magnitude's d100, Cyclone Charge's d6): that roll first -- the row's dice, times the level's
+      // multiplier, are the move's damage dice from here on (before this it did no damage at all: no dice in its text).
+      if (args?.computedData && !args.computedData.damageDice && moveFlagsFor(args.moveName).damageTable) {
+        const dice = await _tableDamageDice(args.combatantId, args.moveName);
+        if (dice) args = { ...args, computedData: { ...args.computedData, damageDice: dice } };
+      }
       if ((await _twoStageFlow(args, handler)) === 'handled') return;
       return await handler(args);
     } finally {
@@ -1189,6 +1195,26 @@ function _moveFlow(handler) {
       _flowAreaRadius = null;
     }
   };
+}
+
+/** A table-damage move's dice for this use (migrate_effects_v111.py's `damageTable`: { die, rows: [{min, max, dice}],
+ * scaling: {level: dice multiplier} }): the DM rolls the table's die, the row it lands on gives the dice, and the
+ * creature's level multiplies how many ("2x Dice at level 5..."). Logged. -> "4d12", or null (closed without a roll). */
+async function _tableDamageDice(combatantId, moveName) {
+  const table = moveFlagsFor(moveName).damageTable;
+  if (!table?.rows?.length) return null;
+  const die = Number(table.die) || 100;
+  const rolled = await promptValueRoll({ dice: `1d${die}`, moveName, description: `${moveName} -- roll a d${die} on its damage table.` });
+  if (!Number.isFinite(rolled)) return null;
+  const row = table.rows.find(r => rolled >= r.min && rolled <= r.max) || table.rows[rolled < table.rows[0].min ? 0 : table.rows.length - 1];
+  const me = session?.participants?.[combatantId];
+  const level = Number(me?.level) || 1;
+  const mult = Object.entries(table.scaling || {}).reduce((m, [lv, x]) => (level >= Number(lv) ? Math.max(m, Number(x) || 1) : m), 1);
+  const [n, size] = String(row.dice).toLowerCase().split('d').map(Number);
+  const dice = `${(n || 1) * mult}d${size}`;
+  CombatAPI.logEvent({ type: 'roll', actorId: combatantId, actorName: me?.name, move: moveName,
+    text: `${me?.name || '?'}'s ${moveName}: ${rolled} on the d${die} table -- ${row.dice}${mult > 1 ? `, x${mult} at level ${level}: ${dice}` : ''}` }).catch(() => {});
+  return dice;
 }
 
 // ---------------------------------------------------------------------------
@@ -5055,7 +5081,9 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const attacker = session?.participants?.[attackerId];
   const moveRow = findMoveRow(moveName);
   const effects = moveEffectsFor(moveName).map(e => _scaleEffectDice(applyWeatherVariants(e, userWeathers), moveRow, attacker?.level))
-    .filter(e => !e.env || e.env.includes(envKind));
+    // (set_environment's own `env` is the environment it makes -- not a condition: Chill, Superheat and Stormwind were
+    // dropped here and did nothing at all unless it was already that cold / hot / windy -- the every-species test, Dec 17)
+    .filter(e => e.kind === 'set_environment' || !e.env || e.env.includes(envKind));
   if (!effects.length) return;
   const target = targetId ? session?.participants?.[targetId] : null;
   const dc = computedData?.moveDC ?? 0;
@@ -5313,6 +5341,9 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
         // The attacker's save, when the move's own save step already asked it of this very creature (Spite's "pick who
         // saves" first): not asked a second time (playtest 2026-11-12, it was)
         save: ctx?.save && pick.targetId === targetId ? ctx.save : null,
+        // Grudge's own damage step (damage_vp: its level-scaled dice, into the VP) already drained it -- only the healing
+        // is left; it was drained twice before (the every-species test, Dec 17)
+        alreadyDrained: moveCategoriesFor(moveName).includes('damage_vp') && pick.targetId === targetId && Number.isFinite(ctx?.damageDealt) ? ctx.damageDealt : null,
       });
       continue;
     }
@@ -6449,7 +6480,7 @@ function _vpCostOfMoveUsed(pid, moveName) {
  * instead -- _vpCostOfMoveUsed) are mutually exclusive amount sources, only
  * one set per move. Grudge's own "subsequent uses this encounter need a
  * DC15 d20 roll for the healing to land" is `healRepeatMin` (migrate_effects_v108.py). */
-async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName, dc, dice, vpCostFromLog, healPool, healFraction, requireZeroHp, ability = 'WIS', vpCostMultiplierDice = null, save = null, healRepeatMin = null }) {
+async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName, dc, dice, vpCostFromLog, healPool, healFraction, requireZeroHp, ability = 'WIS', vpCostMultiplierDice = null, save = null, healRepeatMin = null, alreadyDrained = null }) {
   const reactor = session?.participants?.[reactorId];
   const originalAttacker = session?.participants?.[originalAttackerId];
   if (!reactor || !originalAttacker) return;
@@ -6475,7 +6506,9 @@ async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName,
   if (outcome.passed) return;
 
   let drained;
-  if (vpCostFromLog) {
+  if (Number.isFinite(alreadyDrained)) {
+    drained = Math.max(0, alreadyDrained); // the move's own damage step took it -- not again
+  } else if (vpCostFromLog) {
     drained = attackingMoveName ? _vpCostOfMoveUsed(originalAttackerId, attackingMoveName) : null;
     if (!Number.isFinite(drained)) {
       showCombatAlert(`Couldn't find how much VP ${originalAttacker.name}'s move cost -- apply ${moveName}'s drain by hand.`, { title: moveName });
@@ -6497,11 +6530,20 @@ async function _handleDrainAttackerVp({ reactorId, originalAttackerId, moveName,
   // Today's numbers -- the save took a while, and the battle moved on meanwhile
   const attackerNow = session?.participants?.[originalAttackerId] || originalAttacker;
   const reactorNow = session?.participants?.[reactorId] || reactor;
-  try {
-    await CombatAPI.updateStats(originalAttackerId, { currentVP: (Number(attackerNow.currentVP) || 0) - drained });
-  } catch (err) {
-    showCombatAlert(err.message, { title: 'Error' });
-    return;
+  if (!Number.isFinite(alreadyDrained)) {
+    // Only what it has can be drained -- Spite on a creature already at 0 VP took 12 it didn't have and gave them away
+    drained = Math.min(drained, Math.max(0, Number(attackerNow.currentVP) || 0));
+    if (drained <= 0) {
+      showCombatAlert(`${originalAttacker.name} has no VP left to drain.`, { title: moveName });
+      return;
+    }
+    try {
+      // (never below 0 VP -- Terratops was left on -2 by a drain bigger than what it had)
+      await CombatAPI.updateStats(originalAttackerId, { currentVP: Math.max(0, (Number(attackerNow.currentVP) || 0) - drained) });
+    } catch (err) {
+      showCombatAlert(err.message, { title: 'Error' });
+      return;
+    }
   }
   let healAmount = Math.floor(drained * healFraction);
   // Grudge: "on subsequent instances ... you must succeed a DC15 on a d20 roll for the healing to take effect" -- this use
@@ -8424,6 +8466,16 @@ function _mayBeSoftened(target) {
     && abilityEffectsOf(p).some(({ effect: e }) => e.kind === 'damage_taken_mod'));
 }
 
+/** True once an ability effect's per-battle use limit is spent -- routes_combat.py's _ability_use_ok counts the uses
+ * in the holder's `abilityUses` ("Ability:index", plus ":r<round>" for a once-per-round one). */
+function _abilityUsesSpent(holder, ability, index, effect) {
+  const uses = parseInt(effect?.limit?.uses, 10);
+  if (!uses) return false;
+  let key = `${ability}:${index}`;
+  if (['round', 'turn'].includes(effect.limit.per)) key += `:r${session?.round}`;
+  return (holder?.abilityUses?.[key] || 0) >= uses;
+}
+
 /** A hit about to land (previewed by the server, so `damageDealt` is its real size), softened by an ability (Sturdy, Fur
  * Coat, Void Shift, Chronoshift -- the target's own -- and an ally's Friend Guard within range): its die, or a "use it?"
  * for an optional / once-per-rest / reaction one, is asked here, BEFORE the hit -- so a knockout it prevents never fires
@@ -8444,6 +8496,7 @@ async function _abilityDamageReactions({ attacker, target, event, damageDealt })
   for (const { ability, index, effect: e, holder } of candidates) {
     if (e.kind !== 'damage_taken_mod' || e.ends?.length && e.ends[0].type !== 'instant') continue; // Water Compaction lasts -- a reminder
     if (e.reaction && holder.reactionUsed) continue;
+    if (_abilityUsesSpent(holder, ability, index, e)) continue; // Fur Coat's once per long rest, already used this battle
     const cut = Math.floor(damageDealt * (1 - (e.multiplier ?? 1)));
     if (!(cut > 0)) continue;
     const ko = event.hpBefore != null && event.hpBefore - damageDealt <= 0 ? ', which would knock it out' : '';

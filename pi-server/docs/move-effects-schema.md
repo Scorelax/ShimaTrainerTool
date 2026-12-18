@@ -2287,3 +2287,14 @@ A top-level move field `{types?, notTypes?, abilities?}`, sent with the move fla
 (combat-wip.js `_areaFilterFor`): a placed area ticks only the creatures it matches; with no area (Gear Up, Magnetic Flux)
 the matching ones in reach start ticked. Never a hard block: anyone can still be ticked by hand. Magnetic Pulse (Steel),
 Spore Cloud (not Grass), Flower Shield (Grass), Gear Up and Magnetic Flux (Plus / Minus).
+
+## Update 2026-12-17: damage tables and self-only reactions (`migrate_effects_v111.py`)
+
+From the every-species battle test (all 449 species in 3v3 battles). `damageTable` `{die, rows: [{min, max, dice}],
+scaling: {level: multiplier}}` (Magnitude d100, Cyclone Charge d6), sent with the move flags: combat-wip.js
+`_tableDamageDice` has the die rolled (and logged) before the move's flow, and the row's dice times the multiplier for
+the user's level become that use's damage dice. `reactionSelfOnly` (Torment, Spite, Grudge): `_eligible_reactors` offers
+it only to the anchor (the creature hit), with `reactionRange` measured to the attacker; `reactionAnchorAtZero` (Grudge)
+only once the anchor is at 0 HP or below. Grudge's `damage_vp` damage step is the drain -- the `drain_attacker_vp` effect
+gets `alreadyDrained` and only heals. A `set_environment` effect's `env` is what it sets, never a condition
+(`_offerMoveEffects` dropped Chill / Superheat / Stormwind).

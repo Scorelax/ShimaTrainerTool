@@ -106,7 +106,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   auto-hits and confuses its user; Yawn (drowsy, asleep at the end of its next turn), Light Spike (unconscious when the
   drowsiness ends), Flavor Savor (smaller targets only, swallowed on the user's next turn if it kept concentrating);
   Skyward Soar lifts its user 60ft if the attack misses. From the second use in a battle Skyward Soar needs a 15+ and
-  Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Guts ignores the poisoned / burned disadvantage; Dark Native
+  Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Spite, Grudge and Torment are only offered to the creature
+  that was hit or attacked (not its allies), with the attacker within the move's range; Grudge only once the hit has
+  left it at 0 HP, and it drains once. A VP drain takes at most what the attacker has left -- never below 0.
+- Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.
+- When two of the DM's creatures may react to the same attack, reacting with one brings the other's offer back right
+  after its reaction (its 10 seconds start again then). Guts ignores the poisoned / burned disadvantage; Dark Native
   doubles a Dark-type's proficiency (attack rolls of its own types' moves, and its DCs).
 - A move for one creature with no area (Heal Pulse, Soft-Boiled, Maintenance, Yawn, Helping Hand...) gets a one-pick
   target picker ("Choose a Target"); "all allies in range" moves (Safeguard, Wing Command) still tick several. Wide Guard
@@ -164,8 +169,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - Area moves whose range is just a size ("20ft. radius" -- Bug Buzz, Earthquake, Boomburst, Bulldoze, Diamond Storm...)
   are around the user, pre-filled on its square; only a range with a distance first ("50ft., 10ft. radius") is dropped
   at a point. Purgatory takes its full VP even on a passed save; Spike Protein asks a DEX save for the damage, then a
-  CON save for the infection; Release Spores' save is DC 10; Sonic Boom is a flat 20 with nothing added. Cyclone Charge
-  and Magnitude roll their damage table by hand (no damage step in the app).
+  CON save for the infection; Release Spores' save is DC 10; Sonic Boom is a flat 20 with nothing added. Magnitude
+  (d100) and Cyclone Charge (d6) ask for the table's die first; the row it lands on, times the user's level multiplier,
+  is the damage rolled for everyone (Magnitude 70 at level 18: 2d6 x4 = 8d6).
+- Chill, Superheat and Stormwind make the whole map cold, hot or windy for 5 rounds (Thermal Shock reads it).
 - An area around the user can't be moved: no Stamp or All map in its picker, only its own squares can be taken out (or
   put back) by hand -- the rest is greyed. Terrain and weather moves keep both.
 - **Smokescreen** is a line move: a 60ft line aimed from the user like any other line (range "Self (60ft. line)"), and

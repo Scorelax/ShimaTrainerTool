@@ -444,7 +444,8 @@ def _handle(conn, action, params):
         if not ids or not params.get('windowId'):
             raise ValueError('Missing ids or windowId')
         shown = str(params.get('shown', '')) in ('1', 'true')
-        return _mutate(conn, lambda s: _reaction_offer_seen(s, params['windowId'], ids, shown))
+        requeue = str(params.get('requeue', '')) in ('1', 'true')
+        return _mutate(conn, lambda s: _reaction_offer_seen(s, params['windowId'], ids, shown, requeue))
 
     if action == 'reaction-window-ready':
         # The attacker is done rolling: the window it opened while they prepared runs out the usual way from here.
@@ -2190,9 +2191,9 @@ def _apply_switch_heal(state, participant):
         participant['currentVP'] = participant['maxVP']
         note = 'fully healed and cured'
     else:
-        gained = source.get('hpBeforeFaint') or 0
-        participant['currentHP'] = min(participant['maxHP'], participant['currentHP'] + gained)
-        note = f'cured and healed for {gained} HP'
+        before = participant['currentHP']
+        participant['currentHP'] = min(participant['maxHP'], before + (source.get('hpBeforeFaint') or 0))
+        note = f"cured and healed for {participant['currentHP'] - before} HP"  # what it got, not what was on offer
     _log_event(state, 'switch-heal', text=f"{participant['name']} is {note} by {source.get('name', 'a fallen ally')}'s sacrifice",
                actorId=participant['id'], actorName=participant['name'])
 
@@ -2951,6 +2952,19 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
                 continue
             if move_name in ignored_reactions:
                 continue
+            # Torment, Spite, Grudge ("attacks you", "when hit"): only the one hit reacts, and its range is how far the
+            # attacker may be (migrate_effects_v111.py) -- they were offered when an ally in range was hit. Grudge also
+            # needs that hit to have taken it to 0 HP.
+            if m.get('reactionSelfOnly'):
+                if pid != anchor_id:
+                    continue
+                if m.get('reactionAnchorAtZero') and (anchor.get('currentHP') or 0) > 0:
+                    continue
+                to_attacker = _grid_distance_ft(state, pid, exclude_id) if exclude_id else None
+                if to_attacker is None or to_attacker > (m.get('reactionRange') or 0):
+                    continue
+                result.setdefault(pid, []).append(move_name)
+                continue
             dist = _grid_distance_ft(state, pid, anchor_id)
             if dist is None or dist > (m.get('reactionRange') or 0):
                 continue
@@ -3029,9 +3043,11 @@ def _close_reaction_window_if_due(state):
         _finish_pending_switch(state)
 
 
-def _reaction_offer_seen(state, window_id, ids, shown):
+def _reaction_offer_seen(state, window_id, ids, shown, requeue=False):
     """A reactor's screen reports its offer: waiting behind another popup there (the clock holds for those creatures) or
-    up on screen now (their 10 seconds start). For a window that's already gone, nothing to do."""
+    up on screen now (their 10 seconds start). For a window that's already gone, nothing to do. `requeue`: the offer
+    went away on that screen and comes back later (another of its creatures reacted first) -- the time it was up doesn't
+    count, their 10 seconds start over once it's shown again."""
     pr = state.get('pendingReaction')
     if not pr or pr.get('id') != window_id:
         return
@@ -3040,7 +3056,10 @@ def _reaction_offer_seen(state, window_id, ids, shown):
         e = pr['eligible'].get(pid)
         if not e or e.get('responded'):
             continue
-        if shown:
+        if requeue and not shown:
+            e.pop('shownAt', None)
+            e['queuedAt'] = now
+        elif shown:
             e['shownAt'] = e.get('shownAt') or now
         elif not e.get('shownAt'):
             e['queuedAt'] = e.get('queuedAt') or now
@@ -4702,10 +4721,16 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
     softened_note = ''
     if soften and actual_damage > 0:
         # Sturdy / Fur Coat... asked before the hit (the client previewed it): the share it takes away never lands.
-        soft_holder, soft_ab, soft_mult = _ability_soften(state, soften.get('holderId'), soften.get('ability'), soften.get('index'))
-        cut = max(0, int(actual_damage * (1 - soft_mult)))
-        actual_damage -= cut
-        softened_note = f" -- {soft_holder['name']}'s {soft_ab} softens it by {cut}"
+        # One that can't be used after all (its uses spent, the reaction gone) leaves the hit whole -- an error here
+        # dropped the whole hit: Fur Coat said yes with no uses left and the target took nothing (the every-species test).
+        try:
+            soft_holder, soft_ab, soft_mult = _ability_soften(state, soften.get('holderId'), soften.get('ability'), soften.get('index'))
+        except ValueError:
+            soft_holder = None
+        if soft_holder:
+            cut = max(0, int(actual_damage * (1 - soft_mult)))
+            actual_damage -= cut
+            softened_note = f" -- {soft_holder['name']}'s {soft_ab} softens it by {cut}"
     leftover = _absorb_temp_hp(state, target, actual_damage)
     hp_before = target['currentHP']
     target['currentHP'] -= leftover  # no floor, same reasoning as elsewhere in this module
@@ -4883,6 +4908,8 @@ def _list_move_categories():
             marks['repeatUse'] = m['repeatUse']  # migrate_effects_v99.py -- the Protect family's d20 after the first use
         if m.get('areaFilter'):
             marks['areaFilter'] = m['areaFilter']  # migrate_effects_v110.py -- who the area ticks (Magnetic Pulse: Steel types)
+        if m.get('damageTable'):
+            marks['damageTable'] = m['damageTable']  # migrate_effects_v111.py -- damage off a table (Magnitude's d100)
         if m.get('repeatAutoHit'):
             marks['repeatAutoHit'] = True  # migrate_effects_v108.py -- Petal Dance: used again on the following turn, it hits
         if m.get('twoStage'):

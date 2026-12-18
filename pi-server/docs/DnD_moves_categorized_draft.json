@@ -4399,7 +4399,8 @@
       ],
       "reactionTrigger": "damaged",
       "reactionRange": 30,
-      "attackRoll": false
+      "attackRoll": false,
+      "reactionSelfOnly": true
     },
     {
       "name": "Twilight Rush",
@@ -5200,7 +5201,37 @@
       "doubleDamageVsStates": [
         "airborne"
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "damageTable": {
+        "die": 6,
+        "rows": [
+          {
+            "min": 1,
+            "max": 1,
+            "dice": "2d6"
+          },
+          {
+            "min": 2,
+            "max": 3,
+            "dice": "3d6"
+          },
+          {
+            "min": 4,
+            "max": 5,
+            "dice": "4d6"
+          },
+          {
+            "min": 6,
+            "max": 6,
+            "dice": "5d6"
+          }
+        ],
+        "scaling": {
+          "5": 2,
+          "10": 4,
+          "17": 8
+        }
+      }
     },
     {
       "name": "Discharge",
@@ -14093,7 +14124,9 @@
       "reactionTrigger": "damaged",
       "reactionRange": 50,
       "attackRoll": false,
-      "baseDamageDice": "3d10"
+      "baseDamageDice": "3d10",
+      "reactionSelfOnly": true,
+      "reactionAnchorAtZero": true
     },
     {
       "name": "Hex",
@@ -14969,7 +15002,8 @@
       ],
       "reactionTrigger": "damaged",
       "reactionRange": 30,
-      "attackRoll": false
+      "attackRoll": false,
+      "reactionSelfOnly": true
     },
     {
       "name": "Trick-or-Treat",
@@ -17572,7 +17606,52 @@
       "doubleDamageVsStates": [
         "underground"
       ],
-      "attackRoll": false
+      "attackRoll": false,
+      "damageTable": {
+        "die": 100,
+        "rows": [
+          {
+            "min": 1,
+            "max": 5,
+            "dice": "1d4"
+          },
+          {
+            "min": 6,
+            "max": 15,
+            "dice": "1d8"
+          },
+          {
+            "min": 16,
+            "max": 35,
+            "dice": "1d10"
+          },
+          {
+            "min": 36,
+            "max": 65,
+            "dice": "1d12"
+          },
+          {
+            "min": 66,
+            "max": 85,
+            "dice": "2d6"
+          },
+          {
+            "min": 86,
+            "max": 95,
+            "dice": "2d8"
+          },
+          {
+            "min": 96,
+            "max": 100,
+            "dice": "2d12"
+          }
+        ],
+        "scaling": {
+          "5": 2,
+          "10": 3,
+          "17": 4
+        }
+      }
     },
     {
       "name": "Mud Bomb",

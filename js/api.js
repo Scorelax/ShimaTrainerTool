@@ -912,8 +912,9 @@ export class CombatAPI {
 
   /** The reactor's screen: its "React?" offer for window `windowId` is waiting behind another popup (shown false -- the
    * clock holds for these creatures) or is up now (shown true -- their 10 seconds start). */
-  static async reactionOfferSeen(windowId, ids, shown) {
-    return API.request('combat', 'reaction-offer-seen', { windowId, ids: [...ids].join(','), shown: shown ? 1 : 0 }, { useCache: false });
+  static async reactionOfferSeen(windowId, ids, shown, requeue = false) {
+    // requeue: offered again later on this screen (another of its creatures reacted first) -- their 10 seconds start over
+    return API.request('combat', 'reaction-offer-seen', { windowId, ids: [...ids].join(','), shown: shown ? 1 : 0, ...(requeue ? { requeue: 1 } : {}) }, { useCache: false });
   }
 
   /** The attacker finished rolling: the window opened with `preparing` runs out the usual way from now. */

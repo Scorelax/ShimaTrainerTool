@@ -890,6 +890,8 @@ def start_prepared_session(conn, setup):
                 continue
             data.update({'side': 'player' if creature.get('ally') else 'enemy', 'owner': DM_OWNER, 'id': creature.get('id') or None,
                          'status': 'spectating' if creature.get('heldBack') else 'participating'})
+            if creature.get('kind') == 'pokemon' and creature.get('trainerId'):
+                data['trainerId'] = creature['trainerId']  # one of an NPC trainer's party (not wild): it can be switched
             if js_parse_int(data.get('initiative')) is None:
                 data['initiative'] = random.randint(1, 20) + (js_parse_int(creature.get('initiativeBonus')) or 0)
             _fill_species_size(conn, data)
@@ -1682,6 +1684,8 @@ def _add_participant(state, data):
         'speciesName': data.get('speciesName', ''),
         'nature': str(data.get('nature') or ''),  # a DM Pokemon's -- registered with it when it's caught
         'npcId': str(data.get('npcId') or ''),  # an NPC trainer from the DM's NPC library (the adventure's "Start encounter")
+        # A DM Pokemon's NPC trainer (its participant id): the trainer's party -- they switch with each other (_trainer_of)
+        'trainerId': str(data.get('trainerId') or ''),
         # Moves the DM gave it mid-battle (battle-live.js's Edit) -- a player's device adds them to its own copy
         'dmAddedMoves': [str(m) for m in (data.get('dmAddedMoves') or []) if str(m).strip()],
         'ac': data.get('ac'), 'baseAc': data.get('baseAc'), 'critMod': data.get('critMod', 0),
@@ -1883,6 +1887,17 @@ def _note_faint(participant, old_hp):
 SWITCH_RANGE_CELLS = 4  # a Pokemon sent out lands within 20ft of its trainer
 
 
+def _trainer_of(state, p):
+    """The trainer participant a Pokemon belongs to: an NPC trainer's own (`trainerId`, the DM's), or the player's trainer
+    (same owner). None for a wild Pokemon, or a trainer who isn't in the battle."""
+    if p.get('trainerId'):
+        return state['participants'].get(p['trainerId'])
+    owner = p.get('owner') or ''
+    if not owner or owner == DM_OWNER:
+        return None
+    return next((x for x in state['participants'].values() if x.get('combatantType') == 'trainer' and (x.get('owner') or '') == owner), None)
+
+
 def _switch_placement(state, out, inn, col=None, row=None):
     """Where the incoming Pokemon appears on the map: a free tile within 20ft of its trainer (the trainer's own token), its whole
     footprint on the board and clear of every other token. `col`/`row` are the tile the player chose (validated here); without
@@ -1890,8 +1905,9 @@ def _switch_placement(state, out, inn, col=None, row=None):
     None when nothing is on the map at all (no tokens to place against)."""
     tokens = state['board']['tokens']
     out_token = tokens.get(out['id'])
-    trainer = next((p for p in state['participants'].values()
-                    if p.get('owner') == out.get('owner') and p.get('combatantType') == 'trainer' and p['id'] in tokens), None)
+    trainer = _trainer_of(state, out)  # (an NPC trainer's Pokemon: that trainer, not any of the DM's)
+    if trainer and trainer['id'] not in tokens:
+        trainer = None
     if not out_token and not trainer and col is None:
         return None
     cols, rows = state['board']['grid']['cols'], state['board']['grid']['rows']
@@ -1984,6 +2000,12 @@ def _switch_pokemon(state, out_id, in_id, pass_statuses=False, col=None, row=Non
     owner = out.get('owner')
     if not owner or inn.get('owner') != owner:
         raise ValueError('Both Pokemon must belong to the same trainer')
+    if owner == DM_OWNER:
+        # The DM's: only an NPC trainer's party switch, with each other -- a wild Pokemon has no one to switch with
+        if not out.get('trainerId'):
+            raise ValueError(f"{out['name']} is a wild Pokemon -- only a trainer's Pokemon can be switched")
+        if inn.get('trainerId') != out.get('trainerId'):
+            raise ValueError('Both Pokemon must belong to the same trainer')
     if out.get('combatantType') != 'pokemon' or inn.get('combatantType') != 'pokemon':
         raise ValueError('Only Pokemon can be switched')
     if out.get('status') != 'participating':
@@ -2016,7 +2038,7 @@ def _switch_pokemon(state, out_id, in_id, pass_statuses=False, col=None, row=Non
             _open_reaction_window(state, 'switch_out', out_id, out_id, '', only_ids=hostile)
             if state.get('pendingReaction'):
                 state['pendingSwitch'] = pending
-                _log_event(state, 'switch-attempt', text=f"{owner} is switching {out['name']} out -- a chance to react",
+                _log_event(state, 'switch-attempt', text=f"{(_trainer_of(state, out) or {}).get('name') or owner} is switching {out['name']} out -- a chance to react",
                            actorId=out_id, actorName=out['name'])
                 return
     _perform_switch(state, pending)
@@ -2026,9 +2048,10 @@ _SWITCHING_EFFECT_KINDS = ('switch_out', 'faint_pass_heal')  # Baton Pass, U-tur
 
 
 def _switch_turn_owner(state, out, active):
-    """Whether it's the turn of a trainer who sends out `out` -- its player's trainer, or any of the DM's trainers for a
-    DM creature (the server doesn't know which NPC trainer a DM Pokemon belongs to)."""
+    """Whether it's the turn of the trainer who sends out `out` -- its player's trainer, or its own NPC trainer (`trainerId`)."""
     ap = state['participants'].get(active) or {}
+    if out.get('trainerId'):
+        return active == out['trainerId']  # an NPC trainer's Pokemon: on that trainer's turn
     return ap.get('combatantType') == 'trainer' and (ap.get('owner') or '') == (out.get('owner') or '')
 
 
@@ -2044,17 +2067,15 @@ def _check_switch_turn(state, out, move_name=None):
     active = _active_participant_id(state)
     if _switch_turn_owner(state, out, active) or _dm_acting(state, out['id']):
         return
-    # The DM's creatures have no one trainer the server knows of (wild ones, and several NPC trainers' all owned by
-    # 'DM'), so on their own turn they switch freely; a player's Pokemon needs a switching move on its own turn.
-    dm_side = (out.get('owner') or '') in ('', DM_OWNER)
+    # An NPC trainer's Pokemon (`trainerId`) keeps the players' rules: its trainer's turn, or a switching move on its own.
+    dm_side = (out.get('owner') or '') in ('', DM_OWNER) and not out.get('trainerId')
     if active == out['id']:
         if dm_side:
             return
         record = next((m for m in _load_move_data_file().get('moves', []) if m['name'] == move_name), None) if move_name else None
         if record and any(e.get('kind') in _SWITCHING_EFFECT_KINDS for e in record.get('effects') or []):
             return
-    trainer = None if dm_side else next((p for p in state['participants'].values()
-                                         if p.get('combatantType') == 'trainer' and (p.get('owner') or '') == (out.get('owner') or '')), None)
+    trainer = None if dm_side else _trainer_of(state, out)
     who = trainer['name'] if trainer else out['name']
     raise ValueError(f"Switching is {who}'s action -- only on {who}'s turn (or with a move that switches, like U-turn or Baton Pass)")
 
@@ -2145,6 +2166,7 @@ def _perform_switch(state, pending):
     _end_source_leaves(state, out_id)
     if not state.get('started'):
         _rebuild_turn_order(state)
+    owner = (_trainer_of(state, out) or {}).get('name') or owner  # an NPC trainer by name, not "DM"
     _log_event(state, 'switch', text=f"{owner} withdraws {out['name']} and sends out {inn['name']}{' (passing along its effects)' if pending.get('pass') else ''}",
                actorId=in_id, actorName=inn['name'])
     if state.get('started'):
@@ -2161,6 +2183,11 @@ def _perform_switch(state, pending):
                 _open_reaction_window(state, 'switch_in', in_id, in_id, '', only_ids=hostile)
 
 
+def _party_key(p):
+    """Whose party a Pokemon is in: its NPC trainer's ('npc:<trainer id>') or its owner's (a player, or the DM's wild ones)."""
+    return f"npc:{p['trainerId']}" if p.get('trainerId') else (p.get('owner') or '')
+
+
 def _queue_switch_heal(state, pid, mode):
     """Lunar Dance ("the next creature released by its trainer is fully healed and cured of any status effects") and Healing Wish
     (cured, and recovers HP equal to what the user lost by fainting): remembered per trainer, applied to the next of their Pokemon
@@ -2171,7 +2198,7 @@ def _queue_switch_heal(state, pid, mode):
     owner = participant.get('owner')
     if not owner:
         raise ValueError('That Pokemon has no trainer to pass its sacrifice to')
-    state.setdefault('switchHeals', {})[owner] = {'mode': mode, 'sourceId': pid}
+    state.setdefault('switchHeals', {})[_party_key(participant)] = {'mode': mode, 'sourceId': pid}
     _log_event(state, 'switch-heal', text=f"{participant['name']} sacrifices itself -- {owner}'s next Pokemon will be {'fully healed' if mode == 'lunar' else 'healed'}",
                actorId=pid, actorName=participant['name'])
 
@@ -2180,10 +2207,11 @@ def _apply_switch_heal(state, participant):
     """If this participant's trainer has a pending Lunar Dance / Healing Wish and this is a different Pokemon entering the
     battle, applies it: every condition is cured, and HP (and, for Lunar Dance, VP) is restored -- Lunar Dance to full, Healing
     Wish by the HP the sacrificed Pokemon had when it fainted."""
-    pending = (state.get('switchHeals') or {}).get(participant.get('owner'))
+    key = _party_key(participant)
+    pending = (state.get('switchHeals') or {}).get(key)
     if not pending or participant.get('combatantType') != 'pokemon' or participant['id'] == pending['sourceId']:
         return
-    del state['switchHeals'][participant['owner']]
+    del state['switchHeals'][key]
     source = state['participants'].get(pending['sourceId']) or {}
     participant['statuses'] = [s for s in _statuses_of(participant) if s.get('kind') != 'condition']
     if pending['mode'] == 'lunar':
@@ -2861,6 +2889,33 @@ def _grid_distance_ft(state, id_a, id_b):
     return max(max(dc, dr) * _FT_PER_SQUARE, vertical)
 
 
+_BUFF_CONDITIONS = {'stab_doubled', 'guaranteed_next_crit'}  # Calm Mind / Tail Glow / Charge, Laser Focus
+
+
+def _beneficial_kinds(move_data):
+    """What a positive move does, for the 'beneficial' reactions that answer only some of them
+    (`reactionBeneficialKinds`, migrate_effects_v112.py): 'stat_boost' (a stat raised -- AC, speed, attack and damage
+    rolls, crit... -- by an effect or a stat-buff category) and 'heal' (HP recovered)."""
+    kinds = set()
+    cats = move_data.get('categories') or []
+    if any('stat_buff' in c for c in cats) or 'boosted_attack_rolls' in cats:
+        kinds.add('stat_boost')
+    # (a "heal" category on a status cure -- Refresh, Heal Bell, Aromatherapy, Scrub Down -- is no HP recovered)
+    if any('heal' in c for c in cats) and not any(e.get('kind') == 'stat_transfer' for e in move_data.get('effects') or []):
+        kinds.add('heal')
+    for e in move_data.get('effects') or []:
+        kind = e.get('kind')
+        if kind == 'stat':
+            amount = e.get('amount')
+            if not (isinstance(amount, (int, float)) and amount <= 0):
+                kinds.add('stat_boost')
+        elif kind == 'condition' and e.get('apply') in _BUFF_CONDITIONS:
+            kinds.add('stat_boost')
+        elif kind in ('heal', 'faint_pass_heal'):
+            kinds.add('heal')
+    return kinds
+
+
 def _has_block_attack_effect(move_data):
     """True if this move's own effects include a `block_attack` (Protect,
     King's Shield, ...) -- see move-effects-schema.md's own section. What
@@ -2951,6 +3006,11 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
             if ignores_protect and _has_block_attack_effect(m):
                 continue
             if move_name in ignored_reactions:
+                continue
+            # Strength Sap / Spectral Surge only answer a stat boost, Heal Block only a heal (migrate_effects_v112.py) --
+            # Strength Sap blocked Healing Wish (the every-species test, the user's call 2026-12-18)
+            wanted = m.get('reactionBeneficialKinds')
+            if trigger == 'beneficial' and wanted and not (attacking_move and set(wanted) & _beneficial_kinds(attacking_move)):
                 continue
             # Torment, Spite, Grudge ("attacks you", "when hit"): only the one hit reacts, and its range is how far the
             # attacker may be (migrate_effects_v111.py) -- they were offered when an ally in range was hit. Grudge also
@@ -5045,7 +5105,7 @@ def _request_forced_switch(state, pid, move_name='', source_id=None):
     p = state['participants'].get(pid)
     if not p or p.get('status') != 'participating':
         raise ValueError('That creature is not in the battle')
-    if not p.get('owner') or p.get('combatantType') != 'pokemon':
+    if not p.get('owner') or p.get('combatantType') != 'pokemon' or (p.get('owner') == DM_OWNER and not p.get('trainerId')):
         raise ValueError("Only a trainer's Pokemon can be forced to switch")
     state['pendingForcedSwitch'] = {'pokemonId': pid, 'owner': p['owner'], 'moveName': move_name, 'sourceId': source_id}
     _log_event(state, 'switch-attempt', text=f"{p['name']} must be switched out ({move_name or 'forced'})", targetId=pid, targetName=p['name'])

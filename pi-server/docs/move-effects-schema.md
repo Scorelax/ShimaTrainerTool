@@ -2298,3 +2298,12 @@ it only to the anchor (the creature hit), with `reactionRange` measured to the a
 only once the anchor is at 0 HP or below. Grudge's `damage_vp` damage step is the drain -- the `drain_attacker_vp` effect
 gets `alreadyDrained` and only heals. A `set_environment` effect's `env` is what it sets, never a condition
 (`_offerMoveEffects` dropped Chill / Superheat / Stormwind).
+
+## Update 2026-12-18: `reactionBeneficialKinds` (`migrate_effects_v112.py`)
+
+A 'beneficial' window opens for every move with only positive effects; a reaction with `reactionBeneficialKinds` is
+offered only when routes_combat.py `_beneficial_kinds` of the move being used shares one: `stat_boost` (a `stat` effect
+with a positive or non-numeric amount, a `stat_buff` category, Calm Mind's `stab_doubled`, Laser Focus's
+`guaranteed_next_crit`) or `heal` (a `heal` / `faint_pass_heal` effect, or a heal category on a move that isn't a status
+cure -- Refresh, Heal Bell, Aromatherapy, Scrub Down carry `stat_transfer`). Strength Sap and Spectral Surge:
+`stat_boost`; Heal Block: `heal`; Snatch has none (every positive move).

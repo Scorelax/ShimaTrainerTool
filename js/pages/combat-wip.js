@@ -1965,7 +1965,8 @@ function _environmentKind(state) {
 async function _handleForceSwitch({ casterId, targetId, effect, moveName }) {
   const target = session?.participants?.[targetId];
   if (!target) return;
-  if (!target.owner || target.combatantType !== 'pokemon') {
+  // (the DM's own Pokemon with no NPC trainer is wild too -- only a trainer's party can be switched)
+  if (!target.owner || target.combatantType !== 'pokemon' || (target.owner === DM_OWNER && !target.trainerId)) {
     await _handlePush({ casterId, targetId, moveName, effect: { ft: Math.floor((maxSpeed(target) || 0) / 2), direction: 'away',
       note: 'a wild creature lower level than the user flees outright' } });
     return;
@@ -1988,7 +1989,8 @@ function _maybePromptForcedSwitch(state) {
   if (_forcedSwitchPrompted.has(key)) return;
   _forcedSwitchPrompted.add(key);
   const name = state.participants?.[req.pokemonId]?.name || 'Your Pokémon';
-  const available = _benchFor(state, req.owner).filter(b => (b.currentHp ?? 1) > 0);
+  const dmMon = _dmName && req.owner === _dmName ? state.participants?.[req.pokemonId] : null;
+  const available = (dmMon ? _npcBench(state, dmMon.trainerId) : _benchFor(state, req.owner)).filter(b => (b.currentHp ?? 1) > 0);
   if (!available.length) {
     CombatAPI.clearForcedSwitch().catch(() => {});
     enqueuePopup(`forced-switch:${key}`, () => showCombatAlert(`${name} is hit by ${req.moveName || 'a forced switch'}, but you have no other Pokémon to send in -- it stays.`, { title: req.moveName || 'Switch' }));
@@ -1996,7 +1998,7 @@ function _maybePromptForcedSwitch(state) {
   }
   // In turn with the screen's other popups (popup-queue.js); the switch picker it opens then holds the next ones back
   enqueuePopup(`forced-switch:${key}`, () => showCombatAlert(`${name} is too frightened to stay in battle (${req.moveName || 'forced switch'}) -- choose who to send in.`, { title: 'Switch Pokémon' })
-    .then(() => openSwitchPopup({})), { stillWanted: () => session?.pendingForcedSwitch?.pokemonId === req.pokemonId });
+    .then(() => openSwitchPopup(dmMon ? { outId: req.pokemonId, bench: available } : { outId: req.pokemonId })), { stillWanted: () => session?.pendingForcedSwitch?.pokemonId === req.pokemonId });
 }
 
 /** Sing: "Roll 5d8 + MOVE; the total is how many hit points of creatures this move can affect. Creatures within 30 feet of you
@@ -2132,7 +2134,7 @@ function _lastMoveUsedBy(session, pid) {
  * or fainted) keeps its session record -- id, HP, VP, initiative -- so switching back resumes it instead of starting fresh;
  * one that hasn't has to roll initiative when it's first sent out (combat.js's switch popup asks for it). */
 function _benchFor(session, myName) {
-  if (!myName) return [];
+  if (!myName || (_dmName && myName === _dmName)) return []; // the DM's are per NPC trainer (_npcBench)
   const mine = Object.values(session.participants || {}).filter(p => p.owner === myName && p.combatantType === 'pokemon');
   const keys = [];
   for (const p of allCachedPokemon()) {
@@ -2154,6 +2156,28 @@ function _benchFor(session, myName) {
     }
     return bench;
   }).filter(Boolean);
+}
+
+/** An NPC trainer's party (the DM's Pokemon with that `trainerId`) that isn't out fighting -- what its switch offers.
+ * A wild Pokemon has no trainer, so nothing (the user's call, 2026-12-18: only a trainer's Pokemon switch). */
+function _npcBench(session, trainerId) {
+  if (!trainerId) return [];
+  return Object.values(session?.participants || {})
+    .filter(p => p.trainerId === trainerId && p.combatantType === 'pokemon' && p.status !== 'participating')
+    .map((p) => {
+      const c = _hasFullStatBlock(p) ? _richCombatantFromParticipant(p) : _standInCombatant(p);
+      return { ...c, id: p.id, name: p.name, image: p.image, level: p.level, types: c.types || [p.type1, p.type2].filter(Boolean),
+        currentHp: p.currentHP, maxHp: p.maxHP, currentVp: p.currentVP, maxVp: p.maxVP,
+        hasRolledInitiative: true, initiativeTotal: p.initiative ?? 0 };
+    });
+}
+
+/** What a switch for Pokemon `pokemonId` offers (U-turn, Baton Pass, Lunar Dance, Dragon Tail): the switch is for that one,
+ * and a DM Pokemon picks from its own NPC trainer's party. */
+function _switchArgsFor(pokemonId) {
+  const p = session?.participants?.[pokemonId];
+  if (_dmName && p?.owner === _dmName) return { outId: pokemonId, bench: _npcBench(session, p.trainerId) };
+  return { outId: pokemonId };
 }
 
 /** The adventure map's Switch Pokemon (adventure-map.js): this player's Pokemon on the map, and the party ones that
@@ -2189,7 +2213,10 @@ async function _adventureSwitch(outId, item) {
  * statuses -- see routes_combat.py's _switch_pokemon. */
 async function _switchPokemonShared(bench, options = {}) {
   const myName = _currentTrainerName();
-  const out = Object.values(session?.participants || {}).find(p => p.owner === myName && p.combatantType === 'pokemon' && p.status === 'participating');
+  // The one the switch is for (U-turn's user, an NPC trainer's Pokemon out there), else this player's Pokemon out there
+  const named = options.outId ? session?.participants?.[options.outId] : null;
+  const out = named?.status === 'participating' ? named
+    : Object.values(session?.participants || {}).find(p => p.owner === myName && p.combatantType === 'pokemon' && p.status === 'participating');
   if (!out) {
     showCombatAlert('You have no Pokémon in the battle to switch out.', { title: 'Switch' });
     return;
@@ -2197,7 +2224,8 @@ async function _switchPokemonShared(bench, options = {}) {
   try {
     // Where it appears: a free tile within 20ft of the trainer, picked on the map. (No trainer or no map tokens: the server places it.)
     let tile = null;
-    const trainer = Object.values(session.participants).find(p => p.owner === myName && p.combatantType === 'trainer' && session.board?.tokens?.[p.id]);
+    const trainer = out.trainerId ? (session.board?.tokens?.[out.trainerId] ? session.participants[out.trainerId] : null) // an NPC trainer's
+      : Object.values(session.participants).find(p => p.owner === myName && p.combatantType === 'trainer' && session.board?.tokens?.[p.id]);
     if (trainer && session.board?.tokens?.[out.id]) {
       tile = await pickSwitchTile({ session, trainerId: trainer.id, outId: out.id, incoming: { name: bench.name, image: bench.image, size: bench.size, speeds: bench.speeds, abilities: bench.abilities } });
       if (!tile) return; // cancelled -- nothing has changed yet
@@ -2310,6 +2338,12 @@ function _syncLocalCombatState(session) {
     const dmAnyTime = !!_dmName && p.owner === _dmName && p.status === 'participating';
     merged.hasFloor = p.id === activeId || dmAnyTime; // its turn, its reaction or its extra action -- combat.js's move popup only allows a move then
     merged.dmOutOfTurn = dmAnyTime && p.id !== activeId;
+    if (_dmName && p.combatantType === 'trainer') {
+      // An NPC trainer's own party: its "⇄ Switch Pokémon" swaps its Pokemon out there for one of these (combat.js)
+      merged.bench = _npcBench(session, p.id);
+      merged.switchOutId = session.turnOrder.find(id => session.participants[id]?.trainerId === p.id
+        && session.participants[id].combatantType === 'pokemon' && session.participants[id].status === 'participating') || null;
+    }
     merged.dashed = !!p.dashed; // Dash's "(on)" on its button
     merged.reacting = session.reactingParticipantId === p.id; // Protect / Wide Guard / Reflect only do anything then
     merged.actionUsed = !!p.actionUsed; // Disengage / a trainer's Attack spent it -- locks the card's Actions row
@@ -5195,7 +5229,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     }
     if (effect.kind === 'switch_out') {
       // Baton Pass, and U-turn / Volt Switch's "your trainer switches you out": the bench picker, then the server swap.
-      openSwitchPopup({ pass: !!effect.pass, move: moveName }); // the move is what allows a switch on the Pokemon's own turn
+      openSwitchPopup({ pass: !!effect.pass, move: moveName, ..._switchArgsFor(attackerId) }); // the move is what allows a switch on the Pokemon's own turn
       continue;
     }
     if (effect.kind === 'faint_pass_heal') {
@@ -5206,7 +5240,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
         showCombatAlert(err.message, { title: 'Error' });
         continue;
       }
-      openSwitchPopup({ pass: false, move: moveName });
+      openSwitchPopup({ pass: false, move: moveName, ..._switchArgsFor(attackerId) });
       continue;
     }
     if (effect.kind === 'recoil') {

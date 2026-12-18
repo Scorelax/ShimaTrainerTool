@@ -137,7 +137,7 @@ function renderList() {
   const wild = all.filter(c => c.kind === 'pokemon' && !trainers.some(t => t.id === c.trainerId));
   const row = (c, nested = false) => {
     const p = c.participant || {};
-    const where = c.heldBack ? (c.position ? '🙈 hidden · 📍 placed' : '🙈 hidden · joins later') : c.position ? '📍 placed' : '⚠ not placed';
+    const where = c.heldBack ? (c.position ? '🙈 hidden · 📍 placed' : c.trainerId ? '🎒 in the party' : '🙈 hidden · joins later') : c.position ? '📍 placed' : '⚠ not placed';
     return `
       <button class="dm-cs-row${nested ? ' nested' : ''}${_editing?.id === c.id ? ' selected' : ''}" data-creature="${c.id}">
         <span class="dm-cs-thumb" data-img="${escapeHtml(p.image || '')}"></span>
@@ -687,12 +687,13 @@ export async function addNpcToSetup(npc) {
     initiativeBonus: combatant.initiativeTotal || 0, heldBack: false, position: null,
   };
   const pokemon = [];
-  for (const m of (npc.team || []).filter(x => x.species)) {
+  // The first one goes out; the rest wait in the party, to be switched in (the user's call, 2026-12-18)
+  for (const [i, m] of (npc.team || []).filter(x => x.species).entries()) {
     const cfg = {
       level: Math.max(1, Math.min(20, Number(m.level) || 1)), nature: m.nature || '', abilities: m.abilities?.length ? m.abilities : [0],
       item: m.item || '', shiny: !!m.shiny, initiative: null, stats: m.stats || {}, overrides: {}, extraSkills: [],
     };
-    pokemon.push(await buildPokemonCreature(newId(), m.species, m.nickname || m.species, cfg, { trainerId: trainer.id, heldBack: false, position: null }));
+    pokemon.push(await buildPokemonCreature(newId(), m.species, m.nickname || m.species, cfg, { trainerId: trainer.id, heldBack: i > 0, position: null }));
   }
   updateSetup(s => { s.creatures.unshift(trainer); s.creatures.push(...pokemon); });
   await flushSetup();

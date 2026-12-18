@@ -1305,7 +1305,7 @@ function renderBattleCreaturePanel(panel, hint) {
   const trainers = all.filter(x => x.kind === 'trainer');
   const wild = all.filter(x => x.kind !== 'trainer' && !trainers.some(t => t.id === x.trainerId));
   const row = (x, nested = false) => {
-    const where = x.heldBack ? (x.position ? '🙈 hidden · 📍 on the map' : '🙈 hidden · joins later') : x.position ? '📍 on the map' : '⚠ not placed';
+    const where = x.heldBack ? (x.position ? '🙈 hidden · 📍 on the map' : x.trainerId ? '🎒 in the party' : '🙈 hidden · joins later') : x.position ? '📍 on the map' : '⚠ not placed';
     return `<button type="button" class="dm-cs-row${nested ? ' nested' : ''}${x.id === ed.creatureId ? ' selected' : ''}" data-bc="${escapeHtml(x.id)}">
       <span class="dm-cs-thumb" data-img="${escapeHtml(x.participant?.image || '')}"></span>
       <span class="dm-cs-main"><span class="dm-cs-name">${escapeHtml(x.name)}</span>

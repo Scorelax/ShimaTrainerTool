@@ -14842,7 +14842,10 @@
       ],
       "reactionTrigger": "beneficial",
       "reactionRange": 30,
-      "attackRoll": true
+      "attackRoll": true,
+      "reactionBeneficialKinds": [
+        "stat_boost"
+      ]
     },
     {
       "name": "Spectral Thief",
@@ -16860,7 +16863,10 @@
       "reactionTrigger": "beneficial",
       "reactionRange": 15,
       "noCastDamage": true,
-      "attackRoll": false
+      "attackRoll": false,
+      "reactionBeneficialKinds": [
+        "stat_boost"
+      ]
     },
     {
       "name": "Stun Spore",
@@ -28544,7 +28550,10 @@
       ],
       "reactionTrigger": "beneficial",
       "reactionRange": 40,
-      "attackRoll": false
+      "attackRoll": false,
+      "reactionBeneficialKinds": [
+        "heal"
+      ]
     },
     {
       "name": "Heal Pulse",

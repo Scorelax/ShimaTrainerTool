@@ -35,7 +35,12 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   its level, nature, held item, Shiny and Hidden boxes, and buttons **Info** (everything the Pokédex knows about its
   species, including how hard it is to catch), **⚙ Customize** (abilities, stat bonuses…), **Save** (into the saved
   Pokémon list), **Duplicate**, **Remove**.
-- **NPC trainers**: **From the library** (the NPC module's NPCs) or **Random trainer**. Their Pokémon come with them.
+- **NPC trainers**: **From the library** (the NPC module's NPCs) or **Random trainer**. Their Pokémon come with them:
+  the first one goes out, the rest wait in the trainer's party (**🎒 in the party**; untick Hidden to send one out at the
+  start too). In the battle an NPC trainer switches like a player's trainer: **⇄ Switch Pokémon** on the trainer's card
+  (its turn), U-turn / Volt Switch / Baton Pass / Healing Wish / Lunar Dance on the Pokémon's own turn, and Dragon Tail
+  makes the DM pick who comes in -- always from that trainer's own party, placed within 20ft of the trainer. Wild
+  Pokémon (no trainer) can't switch; Dragon Tail pushes a wild one away instead.
 - **Events** (**＋ Event**): shown beside the running battle, with a reminder when one is due (reinforcements, a
   collapsing cave, a timer…) — e.g. a countdown that fires on round 3.
 - **Notes** with **＋ Note category**, under the encounter list. **Exclusions** (bottom left): species the random
@@ -106,7 +111,8 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   auto-hits and confuses its user; Yawn (drowsy, asleep at the end of its next turn), Light Spike (unconscious when the
   drowsiness ends), Flavor Savor (smaller targets only, swallowed on the user's next turn if it kept concentrating);
   Skyward Soar lifts its user 60ft if the attack misses. From the second use in a battle Skyward Soar needs a 15+ and
-  Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Spite, Grudge and Torment are only offered to the creature
+  Wide Guard a 16+ on a d20; Grudge's healing needs a 15+. Strength Sap and Spectral Surge are only offered against a
+  move that raises stats, Heal Block only against one that heals HP (Snatch against any positive move). Spite, Grudge and Torment are only offered to the creature
   that was hit or attacked (not its allies), with the attacker within the move's range; Grudge only once the hit has
   left it at 0 HP, and it drains once. A VP drain takes at most what the attacker has left -- never below 0.
 - Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.

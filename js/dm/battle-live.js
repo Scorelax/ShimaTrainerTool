@@ -1309,7 +1309,7 @@ function renderCreatures() {
     patchPortraitMedia(row.querySelector('.dm-creature-portrait'), p.image, p.name);
     const pct = (cur, max) => (max > 0 ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0);
     const placed = !!session.board?.tokens?.[p.id];
-    const where = p.status === 'spectating' ? '🙈 hidden' : placed ? 'on the map' : 'not on the map';
+    const where = p.status === 'spectating' ? (p.trainerId ? '🎒 in the party' : '🙈 hidden') : placed ? 'on the map' : 'not on the map';
     row.querySelector('.dm-creature-info').innerHTML = `
       <div class="dm-creature-name">${escapeHtml(p.name)}</div>
       <div class="dm-creature-sub">Lv ${p.level ?? '?'} · HP ${p.currentHP}/${p.maxHP} · VP ${p.currentVP}/${p.maxVP} · init ${p.initiative ?? '-'} · ${where}</div>

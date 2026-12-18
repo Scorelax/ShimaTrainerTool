@@ -458,7 +458,8 @@ function _okOutOfTurn(c) {
 /** Opens the bench picker for a move-driven switch (Baton Pass, U-turn / Volt Switch's trainer switch, Lunar Dance, Healing
  * Wish). The normal "⇄ Switch Pokémon" button opens the same picker with no options. */
 export function openSwitchPopup(options = {}) {
-  _switchOptions = { pass: !!options.pass, move: options.move || null }; // move: the switching move (U-turn...), if any
+  _switchOptions = { pass: !!options.pass, move: options.move || null, // move: the switching move (U-turn...), if any
+    outId: options.outId || null, bench: options.bench || null }; // the one switching out; its own party (an NPC trainer's)
   if (_battleState) showSwitchPopup(_battleState);
 }
 
@@ -1123,7 +1124,7 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
     </div>` : '';
 
   // --- Trainer action buttons (trainer only) ---
-  const hasBenchPokemon = (_battleState?.bench ?? []).length > 0;
+  const hasBenchPokemon = (c.bench ?? _battleState?.bench ?? []).length > 0; // (c.bench: an NPC trainer's own party)
   const ingrainLocked = (_battleState?.combatants ?? []).some(x =>
     x.type === 'pokemon' && x.currentHp > 0 &&
     x.statusEffects.some(se => se.name === 'Ingrain' && se.duration > 0)
@@ -2182,6 +2183,8 @@ export function attachBattleListeners(state, { onDamageResolved, onSaveTriggered
       }
       if (e.target.closest('.combat-switch-open-btn')) {
         const sc = state.combatants.find(x => x.id === e.target.closest('.combat-card')?.dataset.combatantId);
+        // An NPC trainer (the DM console): its own party, for its Pokemon out there
+        _switchOptions = { pass: false, move: null, bench: sc?.bench || null, outId: sc?.switchOutId || null };
         _okOutOfTurn(sc).then(ok => { if (ok) showSwitchPopup(state); });
         return;
       }
@@ -2346,7 +2349,7 @@ function showDiceRechargePopup(moveName, combatantId, range, state) {
 // ============================================================================
 
 function showSwitchPopup(state) {
-  const bench = state.bench || [];
+  const bench = _switchOptions.bench || state.bench || [];
   const popup = document.getElementById('combatSwitchPopup');
   const body = document.getElementById('combatSwitchPopupBody');
   if (!popup || !body) return;

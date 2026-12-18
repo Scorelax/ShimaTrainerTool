@@ -83,6 +83,8 @@ export const PATCH_NOTES = [
         "🔋 Draining VP never takes more than the attacker has left, and never pushes it below 0.",
         "🛡️ Fur Coat, Void Shift and other once-per-rest abilities aren't offered after they're used up. Saying yes to a used-up one used to make the whole hit disappear.",
         "💫 Healing Wish and Lunar Dance show how much the new Pokémon actually got healed.",
+        "🧛 Strength Sap and Spectral Surge only pop up when someone raises their stats, and Heal Block only when someone heals. Strength Sap used to be able to stop Healing Wish.",
+        "🔁 Enemy trainers switch Pokémon like you do: with ⇄ Switch Pokémon, U-turn, Baton Pass and the rest, and Dragon Tail can force their Pokémon out. Wild Pokémon can't switch.",
       ],
     },
     dm: {
@@ -131,6 +133,7 @@ export const PATCH_NOTES = [
         "🧮 Trainers' proficiency and party slots follow their level on every save. Kameo was level 6 with +2. Now +3, and Perception from Bird Keeper was added too. The server fixes this by itself when it starts.",
         "🎓 A specialization's bonus (+1 to a score or a skill) is added when the player picks it, and they choose when there's a choice.",
         "🧪 Every Pokémon in the Pokédex (all 449) fought in test battles, about 6500 moves in all. The fixes are in the players' list.",
+        "🎒 NPC trainers bring a real party: their first Pokémon goes out and the rest wait in the party (🎒). Switch with ⇄ Switch Pokémon on the trainer's card, or with U-turn, Baton Pass and the rest. Dragon Tail makes you pick who comes in. Wild Pokémon can't switch, and Dragon Tail pushes them away instead.",
         "🙋 When two of your creatures can react to the same attack, reacting with one brings the other one's offer back right after. It used to time out quietly while the attack waited about 40 seconds.",
       ],
     },

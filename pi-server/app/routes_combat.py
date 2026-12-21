@@ -2396,6 +2396,30 @@ def _apply_condition_turn_damage(state, pid, point):
                    actorId=pid, actorName=participant['name'], amount=amount)
 
 
+PERISH_SONG_ROUNDS = 3
+
+
+def _perish_song_due(state, pid):
+    """Perish Song: a creature that failed the save faints on its own turn 3 rounds later ("faints in 3 rounds, on their
+    turn, unless fleeing or switched out") -- at the start of its turn in the round it was sung + 3. A normal switch-out
+    already ends it (_SWITCH_PERSISTENT_CONDITIONS); Baton Pass hands it on. Before 2026-12-21 it was only a label: the
+    long-battle test had creatures carry it for 4+ rounds."""
+    p = state['participants'].get(pid)
+    if not p:
+        return
+    for s in [s for s in _statuses_of(p) if s.get('kind') == 'condition' and s.get('apply') == 'perish_song']:
+        if state['round'] < (s.get('appliedRound') or state['round']) + PERISH_SONG_ROUNDS:
+            continue
+        _remove_status(state, pid, s['id'], 'its count ran out')
+        if (p.get('currentHP') or 0) > 0:
+            hp_before = p['currentHP']
+            p['currentHP'] = 0
+            _note_faint(p, hp_before)
+            _log_event(state, 'faint', text=f"{p['name']} faints -- the Perish Song from {s.get('sourceName') or '?'} ran out",
+                       targetId=pid, targetName=p['name'])
+        break
+
+
 def _advance_turn(state, after_departure=None):
     """End Turn: the next one in the order starts its turn (a new round after the last). `after_departure` = (index,
     new_round): the one whose turn it was has just left the fight (_rebuild_turn_order) -- its turn ends with nothing to
@@ -2486,6 +2510,7 @@ def _advance_turn(state, after_departure=None):
         _ability_start_of_round(state)  # Primordial Shift, Prankster
     starting_id = state['turnOrder'][state['turnIndex']]
     _custom_status_point(state, 'turn_start', starting_id)
+    _perish_song_due(state, starting_id)
     _ability_auto(state, starting_id, 'start_of_turn')  # Chlorophyll, Psychic Barrier, Energy Intensive, Cosmic Slumber
     _ability_turn_auras(state, starting_id, 'start')  # Frigid Aura, Time Warp
     _expire_fields(state, starting_id)

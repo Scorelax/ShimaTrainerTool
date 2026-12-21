@@ -88,6 +88,7 @@ export const PATCH_NOTES = [
         "🎲 Raising a Pokémon's STR, DEX or CHA in Edit Pokémon updates its modifier and initiative too. Before, they only changed with a level-up, so a few Pokémon rolled initiative one point off. Those are fixed now.",
         "📱 Reloading the battle page during your Pokémon's turn shows that Pokémon's card, with its moves and End Turn. Before, it showed your trainer and you had to tap your Pokémon first.",
         "⏳ Starting another move while a save waits on someone else's phone doesn't break the first move anymore. Before, the first one never finished and that screen stopped showing reaction offers and save requests until it was reloaded.",
+        "🎵 Perish Song really counts down now: a creature that failed the save faints at the start of its own turn 3 rounds later, unless it's switched out first. Before, it was only a label and nobody ever fainted from it.",
       ],
     },
     dm: {

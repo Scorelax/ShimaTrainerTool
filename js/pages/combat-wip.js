@@ -3222,6 +3222,11 @@ function _followMyTurn(state) {
 
 function _getDefaultFocusId(state) {
   const myName = _currentTrainerName();
+  // One of the viewer's own creatures holds the floor (its turn, or it's reacting): that one. A page opened mid-turn (a
+  // reload, a phone that dropped the app) otherwise showed the first one in turn order -- the trainer's card while it was
+  // their Pokemon's turn, with no moves or End Turn on screen (the multi-device test, 2026-12-21).
+  const holder = state.reactingParticipantId || state.turnOrder[state.turnIndex];
+  if (holder && state.participants[holder]?.owner === myName && state.participants[holder]?.status === 'participating') return holder;
   const mine = state.turnOrder.find(id => state.participants[id]?.owner === myName);
   // A spectator (or anyone else who owns nothing in this session) has no
   // "own combatant" to default to -- fall back to whoever's first in turn

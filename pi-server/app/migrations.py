@@ -13,6 +13,8 @@
   - the players' Pokedex settings: evolution targets that aren't the species' own evolutions (the defaults' ones,
     copied in by old settings) dropped (2026-11-11, species.clean_evolution_targets)
   - each trainer's proficiency and party size as its level gives them (2026-12-16 -- Kameo's proficiency at level 6)
+  - each player Pokemon's modifiers and initiative as its ability scores give them (2026-12-21 -- Edit Pokemon never
+    worked them out again when only STR / DEX / CHA... changed)
 """
 import json
 import os
@@ -30,6 +32,7 @@ def run(conn):
     _battle_text_to_lists(conn)
     _clean_evolution_targets(conn)
     _trainer_level_rules(conn)
+    _pokemon_score_rules(conn)
 
 
 def _has_table(conn, name):
@@ -127,6 +130,21 @@ def _trainer_level_rules(conn):
         changed = trainers.specialization_skills(trainer) or changed
         if changed:
             trainers.save(conn, tid, trainer)
+
+
+def _pokemon_score_rules(conn):
+    """Each player Pokemon's modifiers and initiative from its ability scores (owned.score_rules), saved only where they
+    were off -- so it does nothing the second time."""
+    from . import owned
+    if not _has_table(conn, 'owned_pokemon'):
+        return
+    for pid, text in conn.execute('SELECT id, json FROM owned_pokemon').fetchall():
+        try:
+            pokemon = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(pokemon, dict) and owned.score_rules(pokemon):
+            owned.save(conn, pid, pokemon)
 
 
 def _clean_evolution_targets(conn):

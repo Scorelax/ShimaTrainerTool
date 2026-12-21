@@ -100,7 +100,23 @@ def _stored(pokemon):
     out = {k: v for k, v in pokemon.items() if k != 'image'}
     out['trainer'] = str(out.get('trainer') or '')
     out['name'] = str(out.get('name') or '')
+    score_rules(out)
     return out
+
+
+def score_rules(pokemon):
+    """The modifiers and initiative as its ability scores give them, in place; True when something changed. Every save
+    goes through this: Edit Pokemon only recalculated when the level, CON, feats or loyalty changed, so a STR / DEX / CHA
+    raised on its own kept its old modifier and initiative -- and the battle card reads the stored initiative (eight of
+    the players' Pokemon a point off, the data check of 2026-12-21)."""
+    st = pokemon.get('stats')
+    if not isinstance(st, dict) or not any(js_parse_int(st.get(k)) is not None for k in STATS):
+        return False
+    before = (dict(pokemon.get('modifiers') or {}), (pokemon.get('combat') or {}).get('initiative'))
+    pokemon['modifiers'] = {k: floor_div2(js_parse_int(st.get(k)) or 0) for k in STATS}
+    combat = pokemon.setdefault('combat', {})
+    combat['initiative'] = pokemon['modifiers']['dexterity'] + (5 if 'Alert' in feat_names(pokemon) else 0)
+    return before != (pokemon['modifiers'], combat['initiative'])
 
 
 def with_image(pokemon, animated=True):

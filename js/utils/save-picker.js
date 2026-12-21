@@ -224,7 +224,35 @@ export function isSavePickerBusy() { return !!_resolve; }
 
 /** Closes the save / damage roll popup if one is up, as its × would (combat-wip.js: an area move cancelled after a
  * reaction drops what it was still asking here). */
-export function closeSavePicker() { if (_resolve) _close(null); }
+export function closeSavePicker() {
+  if (_resolve) _close(null);
+  _handedOff.splice(0).forEach(h => { h.cancelled = true; h.state?._resolve?.(null); }); // a save still out on another screen goes too
+}
+
+// A save handed to another player's screen (_showStep2) frees this popup while it waits: everything this use of the popup
+// holds is put aside, so another move or a queued popup (a save someone asks of this screen meanwhile) can use it, and
+// it's brought back once the answer is in and the popup is free again. Before, the next use took the popup over and the
+// waiting move never finished -- its flow stayed open for good, and the screen counted as busy, so no reaction offer,
+// save or concentration check could open there any more (the multi-device test, 2026-12-21: the DM started a second
+// move while a sleeping phone held the first one's save).
+const _handedOff = []; // { state, cancelled }
+function _takeState() {
+  const state = { _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _diceBonusExtra, _diceBonusConsume,
+    _pendingSave, _dc, _manualDc, _damageModifier, _speciesName, _hasDamage, _damageOnPass, _halfOn, _saveNote, _pendingPassed,
+    _selectedTargetId, _selectedTarget, _selectedTargetName, _saveTitle, _askHere, _areaNote, _damageDiceExtra, _abilityDice,
+    _damageDice, _damageBattleDice };
+  _resolve = null;
+  return state;
+}
+function _putStateBack(st) {
+  ({ _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _diceBonusExtra, _diceBonusConsume,
+    _pendingSave, _dc, _manualDc, _damageModifier, _speciesName, _hasDamage, _damageOnPass, _halfOn, _saveNote, _pendingPassed,
+    _selectedTargetId, _selectedTarget, _selectedTargetName, _saveTitle, _askHere, _areaNote, _damageDiceExtra, _abilityDice,
+    _damageDice, _damageBattleDice } = st);
+}
+async function _whenFree() {
+  while (_resolve) await new Promise(r => setTimeout(r, 150));
+}
 let _saveTitle = null; // confirmSecondarySave's own title for the save step
 let _askHere = false; // confirmSecondarySave's `askHere`: made on this screen even for another player's creature
 let _areaNote = ''; // promptAreaDamageRoll's line on the damage step (no single target to show there)
@@ -238,9 +266,20 @@ function _showStep2(p, name) {
   if (remote) {
     const wasShown = _overlay.style.display;
     _overlay.style.display = 'none'; // the "Waiting for ..." banner shows instead
-    const targetId = _selectedTargetId;
-    remote.then((out) => {
-      if (_selectedTargetId !== targetId) return; // the picker moved on meanwhile
+    // The save is under way on their screen: the move is paid for now (move-commit.js holds one move at a time -- another
+    // started here meanwhile would drop this one unpaid), and the popup is free for others till the answer is in.
+    commitMove();
+    // (taken a beat later: confirmSecondarySave sets its own _resolve only after this returns)
+    const handed = { state: null, cancelled: false };
+    _handedOff.push(handed);
+    queueMicrotask(() => { handed.state = _takeState(); });
+    remote.then(async (out) => {
+      await new Promise(r => setTimeout(r, 0));
+      await _whenFree();
+      const at = _handedOff.indexOf(handed);
+      if (at >= 0) _handedOff.splice(at, 1);
+      if (handed.cancelled) return; // closeSavePicker -- its move was called off meanwhile
+      _putStateBack(handed.state);
       _overlay.style.display = wasShown && wasShown !== 'none' ? wasShown : 'flex';
       if (!out) { _renderStep2(); return; }
       _pendingSave = { saveRoll: out.saveRoll ?? null, saveTotal: out.saveTotal ?? null, failBy: out.failBy ?? null,

@@ -87,6 +87,7 @@ export const PATCH_NOTES = [
         "🔁 Enemy trainers switch Pokémon like you do: with ⇄ Switch Pokémon, U-turn, Baton Pass and the rest, and Dragon Tail can force their Pokémon out. Wild Pokémon can't switch.",
         "🎲 Raising a Pokémon's STR, DEX or CHA in Edit Pokémon updates its modifier and initiative too. Before, they only changed with a level-up, so a few Pokémon rolled initiative one point off. Those are fixed now.",
         "📱 Reloading the battle page during your Pokémon's turn shows that Pokémon's card, with its moves and End Turn. Before, it showed your trainer and you had to tap your Pokémon first.",
+        "⏳ Starting another move while a save waits on someone else's phone doesn't break the first move anymore. Before, the first one never finished and that screen stopped showing reaction offers and save requests until it was reloaded.",
       ],
     },
     dm: {
@@ -137,7 +138,7 @@ export const PATCH_NOTES = [
         "🧪 Every Pokémon in the Pokédex (all 449) fought in test battles, about 6500 moves in all. The fixes are in the players' list.",
         "🎒 NPC trainers bring a real party: their first Pokémon goes out and the rest wait in the party (🎒). Switch with ⇄ Switch Pokémon on the trainer's card, or with U-turn, Baton Pass and the rest. Dragon Tail makes you pick who comes in. Wild Pokémon can't switch, and Dragon Tail pushes them away instead.",
         "🙋 When two of your creatures can react to the same attack, reacting with one brings the other one's offer back right after. It used to time out quietly while the attack waited about 40 seconds.",
-        "📱 Tested a battle with three phones that go to sleep, lose their connection and get reloaded in the middle of turns. Every phone caught up with the battle by itself.",
+        "📱 Tested a battle with three phones that go to sleep, lose their connection and get reloaded in the middle of turns. Every phone caught up with the battle by itself. Fixed: if you started a second move while the first one's save was waiting on a sleeping phone, your screen stopped showing reaction offers and saves (players waited up to 2 minutes on you). A reload fixed it, and now it doesn't happen at all.",
       ],
     },
   },

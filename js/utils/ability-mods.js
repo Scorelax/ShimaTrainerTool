@@ -185,6 +185,8 @@ export function gateHolds(p, gate, target = null) {
     case 'self_status': return (gate.any || []).some(c => _conds(p).has(c));
     case 'self_negative_status': return [..._conds(p)].some(c => NEGATIVE.has(c));
     case 'self_weather_contains':
+      if (weatherAbilitiesOff()) return false; // Air Lock / Cloud Nine
+      // falls through
     case 'self_terrain_contains': {
       const names = _fields(p, t === 'self_weather_contains' ? 'weather' : 'terrain').map(f => String(f.name || '').toLowerCase());
       return (gate.any || []).some(k => names.some(n => n.includes(k.toLowerCase())));
@@ -209,6 +211,28 @@ export function gateHolds(p, gate, target = null) {
     case 'ally_adjacent_to_target': return _allyAdjacentTo(p, target);
     default: return null;
   }
+}
+
+/** Air Lock / Cloud Nine: "while this Pokemon is in battle, weather-related abilities have no effect" -- the ability
+ * name while one is in the battle, else null. Weather gates then never hold (abilities.py's weather_abilities_off). */
+export function weatherAbilitiesOff() {
+  for (const p of Object.values(_session?.participants || {})) {
+    if (p.status !== 'participating') continue;
+    const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'suppress_weather_abilities' && (e.when?.type || 'passive') === 'passive');
+    if (hit) return hit.ability;
+  }
+  return null;
+}
+
+/** Truant: "cannot use the same move in back to back rounds" -- { ability, moves: [the moves it used last round] },
+ * or null (no Truant, or nothing used last round). */
+export function repeatBlocked(p) {
+  const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'no_repeat_move' && _gatesHold(p, e, null));
+  if (!hit || !_session || !p?.id) return null;
+  const last = (Number(_session.round) || 1) - 1;
+  const moves = [...new Set((_session.log || [])
+    .filter(e => e.type === 'move-used' && e.actorId === p.id && e.round === last && e.move).map(e => e.move))];
+  return moves.length ? { ability: hit.ability, moves } : null;
 }
 
 const _gatesHold = (p, e, target) => (e.while || []).every(g => gateHolds(p, g, target) === true);
@@ -282,6 +306,33 @@ export function saveConditionHints(saver) {
     }
   }
   return out;
+}
+
+/** Aroma Veil: "any ally within 15 feet of this Pokemon automatically passes any WIS save" -- "Aroma Veil (Florges)" when
+ * an ally's ability passes this save of `saver`'s outright, else null. */
+export function saveAutoPasses(saver, ability) {
+  if (!ability) return null;
+  const hit = _allyAuras(saver, ['auto_save']).find(({ effect: e }) => !e.ability || String(e.ability).toUpperCase() === String(ability).toUpperCase());
+  return hit ? `${hit.ability} (${hit.holder.name})` : null;
+}
+
+/** Mystical Presence: "may use its Charisma modifier instead of the regular modifier for all saving throws" -- the save
+ * modifier with the better of the two ability modifiers (proficiency stays the save's own). `base` is move-effects.js's
+ * saveModifierFor. Returns { modifier, note }. */
+export function saveModifierOverride(saver, ability, base) {
+  if (base == null || !ability) return { modifier: base, note: '' };
+  const hit = abilityEffectsOf(saver).find(({ effect: e }) => e.kind === 'save_ability_override' && _isPassiveSelf(e) && _gatesHold(saver, e, null));
+  if (!hit) return { modifier: base, note: '' };
+  const use = String(hit.effect.use || '').toLowerCase();
+  const own = Number(saver?.[`${String(ability).toLowerCase()}Mod`]);
+  const alt = Number(saver?.[`${use}Mod`]);
+  if (!Number.isFinite(own) || !Number.isFinite(alt) || alt <= own) return { modifier: base, note: '' };
+  return { modifier: base - own + alt, note: `${hit.ability}: uses its ${use.toUpperCase()} modifier (${alt >= 0 ? '+' : ''}${alt}) instead of ${String(ability).toUpperCase()}` };
+}
+
+/** Steadfast's effect (`when.type` save_failed, vsNegativeCondition) -- { ability, index, effect } or null. */
+export function saveFailRescueEffect(p) {
+  return abilityEffectsOf(p).find(({ effect: e }) => e.when?.type === 'save_failed' && e.kind === 'pass_save' && _gatesHold(p, e, null)) || null;
 }
 
 /** Extra melee reach from the creature's ability (Long Reach: +5ft on melee attacks), for move-range.js's moveReachFt. */

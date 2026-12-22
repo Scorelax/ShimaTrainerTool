@@ -16,7 +16,7 @@ import { enqueuePopup, setPopupBusyCheck, waitingOnOthersCount, whileWaitingOnOt
 import { setSaveAbilityResolver } from '../utils/save-picker.js';
 import { pickSwitchTile } from '../utils/token-placement-picker.js';
 import { waitForOpenWindow, playerOf, openPreparationWindow } from '../utils/reaction-window.js';
-import { pickSaveTarget, confirmSecondarySave, pickManualSaveTarget, setRemoteSaveHandler, promptAreaDamageRoll, closeSavePicker } from '../utils/save-picker.js';
+import { pickSaveTarget, confirmSecondarySave, pickManualSaveTarget, setRemoteSaveHandler, setSaveFailRescue, promptAreaDamageRoll, closeSavePicker } from '../utils/save-picker.js';
 import { pickMultipleTargets } from '../utils/multi-target-picker.js';
 import { computeMoveDC, bestMoveStatModifier, scaledDiceAtLevel } from '../utils/pokemon-types.js';
 import { showBattleMap, updateBattleMap } from '../utils/battle-map-popup.js';
@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods } from '../utils/ability-mods.js';
+import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -1028,6 +1028,7 @@ function _enterBattleSync() {
   setNoTargetHandler(_onTargetCheck); // a move with nobody in reach costs nothing
   setOnMovePaid(_onMovePaid); // a concentration move starts concentrating once it's paid for
   setRemoteSaveHandler(_remoteSaveFor); // a save is made on the screen of whoever controls the saver
+  setSaveFailRescue(_saveFailRescue); // Steadfast
 }
 
 /** main.js's leavePage for this route: leaving the battle page by any way at all (a Back swipe too) disconnects it from
@@ -1055,6 +1056,7 @@ function _exitBattleSync() {
   setNoTargetHandler(null);
   setOnMovePaid(null);
   setRemoteSaveHandler(null);
+  setSaveFailRescue(null);
   _focusedParticipantId = null;
   _focusManuallySet = false;
 }
@@ -2330,6 +2332,10 @@ function _syncLocalCombatState(session) {
     merged.activeTerrains = terrainsAffecting(session, p.id); // only the terrains this combatant is standing in
     merged.itemsEmbargoed = (p.statuses || []).some((s) => s.kind === 'condition' && s.apply === 'embargo'); // Embargo: held items do nothing
     merged.activeWeathers = weathersAffecting(session, p.id); // ...and the weather (Solar Beam's "in harsh sunlight" reads this)
+    // Forecast: the type its ability gives it in this weather is its type for STAB too (the server's chart reads it already).
+    const abilityType = (p.statuses || []).find(s => s.kind === 'condition' && s.apply === 'type_changed' && s.fromAbility && s.value);
+    if (abilityType) merged.types = [abilityType.value, abilityType.value2].filter(Boolean);
+    merged.repeatBlocked = repeatBlocked(p); // Truant: last round's moves can't be used again this round
     const psychic = merged.activeTerrains.find(t => terrainKindOf(t) === 'psychic');
     merged.bonusActionBlockedBy = psychic && isGroundedIn(p, merged.activeTerrains) ? psychic.name : '';
     merged.bonusActionUsed = !!p.bonusActionUsed; // one bonus action per round -- see combat.js's _isBonusActionMove
@@ -4301,6 +4307,33 @@ function _saveRollNote(outcome) {
 
 /** The ability of the first save-based effect on `moveName` ("WIS", ...), so the
  * save popup can add the target's modifier for it. null when the move has none. */
+/** Steadfast: does failing the save against this move bring a negative status condition (Poison Powder, Glare...)? */
+function _saveVsCondition(moveName) {
+  return moveEffectsFor(moveName).some(e => e.kind === 'condition' && e.target !== 'self' && e.when?.type === 'save_fail'
+    && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase()));
+}
+
+/** Steadfast ("once per long rest, when this Pokemon fails a saving throw against a negative status condition, it can
+ * choose to pass instead"): asked on the screen making the save; the server counts the use (once per battle, like every
+ * per-rest ability). Resolves to the ability's name when it's used, else false -- save-picker.js turns the failure into a pass. */
+async function _saveFailRescue(saver) {
+  const live = session?.participants?.[saver?.id] || saver;
+  const hit = live ? saveFailRescueEffect(live) : null;
+  if (!hit || _abilityUsesSpent(live, hit.ability, hit.index, hit.effect)) return false;
+  const lim = hit.effect.limit;
+  const uses = lim ? ` (${lim.uses}× per ${String(lim.per).replace('_', ' ')})` : '';
+  const ok = await showCombatConfirm(`${live.name} failed a saving throw against a status condition. Use ${hit.ability}${uses} to pass it instead?`,
+    { title: hit.ability, yesLabel: `Use ${hit.ability}`, noLabel: 'Not now' });
+  if (!ok) return false;
+  try {
+    await CombatAPI.abilityTrigger(live.id, hit.ability, hit.index, live.id);
+  } catch (err) {
+    showCombatAlert(err.message, { title: hit.ability });
+    return false;
+  }
+  return hit.ability;
+}
+
 function _saveAbilityFor(moveName) {
   // Spike Protein: the damage hangs on a DEX save, its infection on a CON one (_offerMoveEffects asks that one after)
   if (moveFlagsFor(moveName).saveAbility) return moveFlagsFor(moveName).saveAbility;
@@ -5161,7 +5194,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   const waiting = target ? verdicts.find(v => v.verdict === 'needs_save') : null;
   if (waiting) {
     const outcome = await confirmSecondarySave(target, target.name, {
-      dc, ability: waiting.effect.when.ability || null, title: 'Saving Throw', moveUser: attacker,
+      dc, ability: waiting.effect.when.ability || null, title: 'Saving Throw', moveUser: attacker, vsCondition: _saveVsCondition(moveName),
     });
     // Closing without declaring counts as no save result: nothing that hinges on one is offered.
     const made = outcome ? { passed: outcome.passed, failBy: outcome.failBy ?? null, saveRoll: outcome.saveRoll ?? null } : { passed: true, failBy: null };
@@ -7254,7 +7287,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
   }));
   const nameOf = id => session?.participants?.[id]?.name || '?';
   const opts = e => ({
-    dc, ability, title: `Saving Throw: ${moveName}`,
+    dc, ability, title: `Saving Throw: ${moveName}`, vsCondition: _saveVsCondition(moveName),
     note: e.edge ? `${edgeNote(e.id)}: a success means it misses ${nameOf(e.id)} entirely; a failure means ${hasDamage ? 'half damage and ' : ''}its effects.` : '',
   });
 
@@ -7543,7 +7576,7 @@ async function _handleSecondarySave(combatantId, targetId, moveName, computedDat
   if (!target) return null;
   const attackerName = session?.participants?.[combatantId]?.name || '?';
   const dc = computedData.moveDC ?? 0;
-  const outcome = await confirmSecondarySave(target, target.name, { dc, ability: _saveAbilityFor(moveName), moveUser: session?.participants?.[combatantId] });
+  const outcome = await confirmSecondarySave(target, target.name, { dc, ability: _saveAbilityFor(moveName), moveUser: session?.participants?.[combatantId], vsCondition: _saveVsCondition(moveName) });
   if (!outcome) return null; // closed without declaring
   // Effects are offered (and applied) right after this returns, so the log no
   // longer tells someone to apply it by hand when the move has structured effects.
@@ -7643,7 +7676,7 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
   const hasDamage = !!computedData.damageDice;
   // A move's own "half as much on a success" (Psybeam, Rock Slide...): a passed save still asks for the damage roll, halved.
   const halvesOnSave = hasDamage && _halvesOnSave(moveName);
-  const picked = await pickSaveTarget(combatantId, { dc, damageModifier, speciesName, hasDamage, ability: _saveAbilityFor(moveName), moveName, abilityDice: computedData.abilityDice, damageDice: computedData.damageDice, halfOn: halvesOnSave ? 'pass' : null });
+  const picked = await pickSaveTarget(combatantId, { dc, damageModifier, speciesName, hasDamage, ability: _saveAbilityFor(moveName), moveName, abilityDice: computedData.abilityDice, damageDice: computedData.damageDice, halfOn: halvesOnSave ? 'pass' : null, vsCondition: _saveVsCondition(moveName) });
   if (!picked) return; // "no target" / closed -- move's own cost still applied, nothing more to do
 
   const attackerName = session?.participants?.[combatantId]?.name || '?';
@@ -7709,6 +7742,7 @@ async function _rollStatusSave(holder, status, title) {
   const outcome = await confirmSecondarySave(holder, holder.name, {
     dc: status.dc || 0, ability: saveEnd.ability, title: title || `${statusLabel(status)} — saving throw`,
     moveUser: status.sourceId ? session?.participants?.[status.sourceId] : null,
+    vsCondition: status.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(status.apply || '').toLowerCase()), // Steadfast
   });
   if (!outcome) return null;
   const note = _saveRollNote(outcome);
@@ -8241,7 +8275,7 @@ async function _useActivatedAbility(participantId) {
       }
       if (e.save) {
         const outcome = await confirmSecondarySave(t, t.name, { dc: Number(e.save.dc) || 0, ability: e.save.ability,
-          title: `${p.name}'s ${ability} -- ${e.save.ability} save`, moveUser: p });
+          title: `${p.name}'s ${ability} -- ${e.save.ability} save`, moveUser: p, vsCondition: e.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase()) });
         if (!outcome) return;
         if (outcome.passed) continue;
       }
@@ -8396,10 +8430,10 @@ function _askRemote(participant, kind, args, label) {
 /** save-picker.js's remote-save hook: a saving throw by a creature another player controls is made on their screen --
  * every move save (single target, area, the secondary save after a hit) and every ability save. The save step only;
  * the damage roll after it stays with the attacker. */
-function _remoteSaveFor(target, { dc, ability, title, moveUserId, note }) {
+function _remoteSaveFor(target, { dc, ability, title, moveUserId, note, vsCondition }) {
   const mover = session?.participants?.[moveUserId];
   const label = `${target.name}'s ${ability ? `${ability} ` : ''}save${mover ? ` against ${mover.name}` : ''} (DC ${dc})`;
-  const remote = _askRemote(target, 'save', { affectedId: target.id, moveUserId, opts: { dc, ability, title, note } }, label);
+  const remote = _askRemote(target, 'save', { affectedId: target.id, moveUserId, opts: { dc, ability, title, note, vsCondition } }, label);
   return remote ? remote.then(r => (r?.answered && r.answer ? r.answer : null)) : null;
 }
 
@@ -8622,6 +8656,7 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
         // Made on the screen of whoever controls the saver -- save-picker.js hands it over (_remoteSaveFor).
         const outcome = await confirmSecondarySave(affected, affected.name, {
           dc: Number(e.save.dc) || 0, ability: e.save.ability, title: `${holder.name}'s ${ability} -- ${e.save.ability} save`, moveUser: holder,
+          vsCondition: e.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase()),
         });
         ok = !!outcome && !outcome.passed;
       }

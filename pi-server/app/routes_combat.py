@@ -1261,7 +1261,33 @@ def _mutate(conn, fn):
     before = _concentrators_health(state)
     fn(state)
     _check_concentration_after_damage(state, before)
+    _sync_weather_types(state)
     return _save_and_publish(conn, state)
+
+
+def _sync_weather_types(state):
+    """Forecast: "in rain it becomes water-type, in harsh sunlight fire-type, in cold and snowy conditions ice-type, in
+    all other conditions normal-type" -- kept in step after every change (weather set or gone, the holder moving into a
+    weather zone, Air Lock / Cloud Nine joining) as a `type_changed` status of its own (`forecast`), which the type chart,
+    STAB and the card's badge all read. Its species' own type needs no status."""
+    for pid, p in state['participants'].items():
+        statuses = p.setdefault('statuses', [])
+        mine = [s for s in statuses if s.get('kind') == 'condition' and s.get('apply') == 'type_changed' and s.get('forecast')]
+        hit = abilities.weather_type(state, pid, p) if p.get('status') == 'participating' else None
+        want, ab = None, hit[0] if hit else (mine[0].get('moveName') if mine else '')
+        if hit:
+            base = {str(p.get(k) or '').lower() for k in ('type1', 'type2')} - {''}
+            want = hit[1] if base != {hit[1].lower()} else None
+        if want == (mine[0].get('value') if mine else None):
+            continue
+        for s in mine:
+            statuses.remove(s)
+        if want:
+            statuses.append({'id': uuid.uuid4().hex[:8], 'kind': 'condition', 'apply': 'type_changed', 'value': want,
+                             'forecast': True, 'fromAbility': True, 'moveName': ab, 'sourceId': pid, 'sourceName': p.get('name'),
+                             'ends': [], 'appliedRound': state.get('round')})
+        if hit:
+            _log_event(state, 'ability', text=f"{p.get('name')}'s {ab}: it's {want or hit[1]}-type now", actorId=pid, actorName=p.get('name'))
 
 
 # ---------------------------------------------------------------------------
@@ -2328,7 +2354,7 @@ def _rebuild_turn_order(state):
         reverse=True,
     )
     unrolled = [pid for pid in live_ids if state['participants'][pid].get('initiative') is None]
-    state['turnOrder'] = list(reversed(rolled + unrolled)) if state.get('trickRoom') else rolled + unrolled
+    state['turnOrder'] = _stall_to_back(state, list(reversed(rolled + unrolled)) if state.get('trickRoom') else rolled + unrolled)
 
     state['turnIndex'] = state['turnOrder'].index(current_id) if current_id in state['turnOrder'] else 0
     # Whoever holds the floor mid-reaction must still be in the fight: one who left, or was benched/fainted out to spectating
@@ -2390,6 +2416,11 @@ def _apply_condition_turn_damage(state, pid, point):
     if not participant:
         return
     for apply_name, amount in condition_turn_damage(participant, point):
+        healer = abilities.heals_from_condition(state, pid, participant, apply_name)
+        if healer:
+            # Poison Heal: "the amount of damage dealt by the poison heals the Pokemon instead".
+            _ability_heal(state, participant, amount, healer)
+            continue
         leftover = _absorb_temp_hp(state, participant, amount)
         participant['currentHP'] -= leftover
         _log_event(state, 'status-damage', text=f"{participant['name']} takes {amount} damage from being {apply_name}",
@@ -2418,6 +2449,13 @@ def _perish_song_due(state, pid):
             _log_event(state, 'faint', text=f"{p['name']} faints -- the Perish Song from {s.get('sourceName') or '?'} ran out",
                        targetId=pid, targetName=p['name'])
         break
+
+
+def _stall_to_back(state, order):
+    """Stall: "this Pokemon is always last in initiative order" -- every holder moved behind everyone else (in their own
+    order among themselves), whatever the sort or Trick Room said."""
+    last = [pid for pid in order if abilities.goes_last(state, pid, state['participants'].get(pid) or {})]
+    return [pid for pid in order if pid not in last] + last
 
 
 def _advance_turn(state, after_departure=None):
@@ -2463,7 +2501,7 @@ def _advance_turn(state, after_departure=None):
         # (used again, it reverses back). Reversing the live order is the same as rebuilding it sorted the other way.
         state['trickRoom'] = not state.get('trickRoom')
         state['trickRoomFlip'] = False
-        state['turnOrder'] = list(reversed(state['turnOrder']))
+        state['turnOrder'] = _stall_to_back(state, list(reversed(state['turnOrder'])))
         state['turnIndex'] = 0
         _log_event(state, 'trick-room', text='Trick Room ' + ('twists the turn order -- initiative is reversed' if state['trickRoom'] else 'ends -- initiative is back to normal'))
     # Only the combatant whose normal turn is now starting gets their
@@ -2988,6 +3026,9 @@ def _eligible_reactors(state, moves_data, trigger, anchor_id, exclude_id, attack
     ignores_protect = bool(attacking_move and attacking_move.get('ignoresProtect'))
     # Psychic Fangs: "ends Light Screen, bypasses Reflect" -- those reaction moves are never offered against it.
     ignored_reactions = set((attacking_move or {}).get('ignoresReactionMoves') or ())
+    # Infiltrator: "bypasses Light Screen and Reflect" -- the attacker's ability, the same way.
+    if exclude_id:
+        ignored_reactions |= set(abilities.ignored_reaction_moves(state, exclude_id))
     result = {}
     for pid, p in state['participants'].items():
         if pid == exclude_id or p.get('status') != 'participating':
@@ -3563,6 +3604,7 @@ def _apply_status(state, target_id, spec):
         raise ValueError('Unknown participant: ' + target_id)
     if spec.get('kind') not in _STATUS_KINDS:
         raise ValueError('status kind must be condition, stat, roll, temp_hp or heal')
+    spec = _contrary_spec(state, target_id, target, spec)  # before Mist & co. judge whether it lowers a stat
     shield = blocking_shield(target, target_id, spec)
     if shield:
         # Mist/Safeguard -- a standing protection blocks THIS apply outright,
@@ -3678,6 +3720,33 @@ def _apply_status(state, target_id, spec):
     _mirror_magic_coat(state, target, target_id, source, source_id, spec, new)
     if not existing and not spec.get('fromSynchronize'):
         _ability_condition_gained(state, target_id, new, source_id)  # Synchronize, Defiant, Shield Dust...
+
+
+def _contrary_spec(state, target_id, target, spec):
+    """Contrary: "moves that affect this Pokemon's stats have the opposite effect" (Growl raises its attack, Defense
+    Curl lowers its AC). A move's `stat` change on the holder comes back flipped: a number negated, a 'proficiency'
+    amount as minus its proficiency bonus, a speed multiplier turned over (x2 -> x0.5). A `set` (Superpower's STR 10)
+    isn't a change and a dice bonus (Aromatic Mist's 1d4, the holder's choice to add) stays as it is; an ability's own
+    stat effects aren't moves."""
+    if spec.get('kind') != 'stat' or spec.get('set') is not None or not _move_record(spec.get('moveName')):
+        return spec
+    ab = abilities.inverts_stat_changes(state, target_id, target)
+    if not ab:
+        return spec
+    amount = spec.get('amount')
+    if isinstance(amount, (int, float)) and not isinstance(amount, bool):
+        flipped = -amount
+    elif amount == 'proficiency':
+        flipped = -(js_parse_int(target.get('proficiency')) or 0)
+    elif isinstance(amount, dict) and isinstance(amount.get('multiplier'), (int, float)) and amount['multiplier']:
+        flipped = {**amount, 'multiplier': 1 / amount['multiplier']}
+    else:
+        return spec
+    if flipped == amount:
+        return spec
+    _log_event(state, 'ability', text=f"{target['name']}'s {ab}: {spec.get('moveName')} has the opposite effect on it",
+               actorId=target_id, actorName=target['name'])
+    return {**spec, 'amount': flipped}
 
 
 def _mirror_magic_coat(state, target, target_id, source, source_id, spec, new):
@@ -4623,6 +4692,11 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
         if holder.get('reactionUsed'):
             raise ValueError(f"{holder['name']} has already used their reaction")
         holder['reactionUsed'] = True
+    if kind == 'pass_save':
+        # Steadfast: a failed save against a status condition becomes a pass (save-picker.js asked; the use is counted above).
+        _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: it passes the saving throw instead",
+                   actorId=holder_id, actorName=holder['name'])
+        return
     if kind == 'damage_taken_mod':
         # A reaction to a hit that already landed (Sturdy, Fur Coat, Void Shift, Chronoshift, Friend Guard): the part
         # of it the ability takes away comes back as HP -- the client works out how much (`amount`).

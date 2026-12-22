@@ -192,6 +192,8 @@ def gate_holds(state, pid, p, gate, target=None):
         return (state.get('round') or 1) <= gate.get('n', 0)  # Slow Start: the first two rounds
     if t == 'environment' and set(gate.get('any') or []) == {'outside'}:
         return True  # "enters an outside battle": nearly every battle map is outdoors -- the log says so, the DM can clear it
+    if t == 'self_weather_contains' and weather_abilities_off(state):
+        return False  # Air Lock / Cloud Nine: weather-related abilities do nothing while it's in the battle
     if t in ('self_weather_contains', 'self_terrain_contains'):
         fields = weathers_affecting(state, pid) if t == 'self_weather_contains' else terrains_affecting(state, pid)
         names = [str(f.get('name') or '').lower() for f in fields]
@@ -212,6 +214,73 @@ def passive_effects(state, pid, p, kinds):
     return [(name, e) for name, e in ability_effects(p)
             if e.get('kind') in kinds and (e.get('when') or {}).get('type') == 'passive'
             and e.get('target', 'self') == 'self' and gates_hold(state, pid, p, e)]
+
+
+def _passive_any(p, kind):
+    """The participant's always-on effects of this kind, gates not checked (for gate code itself -- no recursion)."""
+    return [(name, e) for name, e in ability_effects(p)
+            if e.get('kind') == kind and (e.get('when') or {}).get('type', 'passive') == 'passive']
+
+
+def weather_abilities_off(state):
+    """The Air Lock / Cloud Nine holder in the battle ("while this Pokemon is in battle, weather-related abilities have
+    no effect"), or None. Weather gates then never hold (Swift Swim, Chlorophyll, Rain Dish...) and Forecast stays
+    Normal; the weather itself (and what a weather-setting ability started) carries on."""
+    for p in state['participants'].values():
+        if p.get('status') == 'participating':
+            hit = _passive_any(p, 'suppress_weather_abilities')
+            if hit:
+                return hit[0][0]
+    return None
+
+
+def goes_last(state, pid, p):
+    """Stall: "always last in initiative order" -- the ability name, or None."""
+    return next((ab for ab, e in passive_effects(state, pid, p, {'initiative_position'}) if e.get('position') == 'last'), None)
+
+
+def picks_own_turn(state, pid, p):
+    """Mischief Maker: "each new round of initiative, it may take its turn whenever it wants" -- the ability name, or None."""
+    return next((ab for ab, e in passive_effects(state, pid, p, {'initiative_position'}) if e.get('position') == 'any'), None)
+
+
+def ignored_reaction_moves(state, pid):
+    """Infiltrator: the protection moves (Light Screen, Reflect) its attacks go straight through -- never offered as a
+    reaction against them. {move name: ability}."""
+    p = state['participants'].get(pid) or {}
+    return {n: ab for ab, e in passive_effects(state, pid, p, {'ignore_protections'}) for n in e.get('names') or []}
+
+
+def heals_from_condition(state, pid, p, condition):
+    """Poison Heal: the ability that turns this condition's turn damage into healing, or None."""
+    return next((ab for ab, e in passive_effects(state, pid, p, {'invert_condition_damage'})
+                 if condition in (e.get('conditions') or [])), None)
+
+
+def weather_type(state, pid, p):
+    """Forecast: (ability, the type it takes in the weather it stands in), or None when it has no such ability. The
+    first weather affecting it that the map names wins; anything else (or Air Lock / Cloud Nine) is the default."""
+    hit = passive_effects(state, pid, p, {'type_by_weather'})
+    if not hit:
+        return None
+    ab, e = hit[0]
+    if not weather_abilities_off(state):
+        for w in weathers_affecting(state, pid):
+            name = str(w.get('name') or '').lower()
+            for key, typ in (e.get('map') or {}).items():
+                if key.lower() in name:
+                    return ab, typ
+    return ab, e.get('default') or 'Normal'
+
+
+def inverts_stat_changes(state, pid, p):
+    """Contrary: "moves that affect this Pokemon's stats have the opposite effect" -- the ability name, or None."""
+    return next((ab for ab, _ in passive_effects(state, pid, p, {'invert_stat_changes'})), None)
+
+
+def no_repeat_move(state, pid, p):
+    """Truant: "cannot use the same move in back to back rounds" -- the ability name, or None."""
+    return next((ab for ab, _ in passive_effects(state, pid, p, {'no_repeat_move'})), None)
 
 
 _SPEED_SCOPES = {'speed': 'all', 'swim_speed': 'swimming', 'flying_speed': 'flying'}

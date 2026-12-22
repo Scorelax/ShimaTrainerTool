@@ -1328,7 +1328,8 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
           // Shared combat only (bonusActionUsed is bridged from the session) -- the one bonus action
           // per round is spent, so every bonus-action move waits until this combatant's next turn.
           const bonusSpent = (!!c.bonusActionUsed || !!c.bonusActionBlockedBy) && _isBonusActionMove(moveName);
-          const label = `${moveName}${chargeText}${bonusSpent ? (c.bonusActionBlockedBy ? ' (no bonus actions)' : ' (bonus action used)') : ''}`;
+          const label = `${moveName}${chargeText}${bonusSpent ? (c.bonusActionBlockedBy ? ' (no bonus actions)' : ' (bonus action used)') : ''}`
+            + (c.repeatBlocked?.moves?.includes(moveName) ? ` (${c.repeatBlocked.ability}: used last round)` : '');
           // A foreign card (see readOnly, above): no move-use flow, but tapping a move opens its popup to read, with
           // Use Move off (combat-wip.js -> showMoveDetailsReadOnly). The owner's move handler only listens inside #battleList, which a foreign card is never in.
           if (readOnly) {
@@ -3300,6 +3301,8 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     : c.reacting === false && moveEffectsFor(moveName).some(e => e.kind === 'block_attack' || e.kind === 'damage_multiplier')
       ? `${moveName} only works as a reaction -- press React when an attack comes`
     : (c.disabledMoves || []).includes(moveName) ? `${moveName} is disabled right now`
+    // Truant: "cannot use the same move in back to back rounds" (combat-wip.js bridges last round's moves).
+    : c.repeatBlocked?.moves?.includes(moveName) ? `${c.repeatBlocked.ability}: ${c.name} used ${moveName} last round -- not twice in a row`
     : c.lockedMove && c.lockedMove !== moveName ? `Only ${c.lockedMove} can be used right now`
     : c.burrowed && moveFlagsFor(moveName).semiInvulnerable !== 'underground' && String(move.range || '').trim().toLowerCase() !== 'self'
       ? 'Burrowed underground -- come up to the surface first (only a move like Dig, or one on itself, works from down there)'

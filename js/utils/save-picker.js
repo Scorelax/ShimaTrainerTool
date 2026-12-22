@@ -22,7 +22,7 @@ import { filterTargetable, markOutOfRange } from './targetability.js';
 import { saveModifierFor, saveRollContext, rollModeText, diceBonusOptionsFor, saveAutoFails } from './move-effects.js';
 import { battleDieButtonHtml, spendBattleDie } from './battle-dice.js';
 import { renderAbilityDiceInputs, abilityDiceSum } from './ability-dice-inputs.js';
-import { noDamageOnPassedSave } from './ability-mods.js';
+import { noDamageOnPassedSave, saveAutoPasses, saveModifierOverride } from './ability-mods.js';
 import { commitMove } from './move-commit.js';
 
 function _injectStyles() {
@@ -101,6 +101,8 @@ let _saveAbility = null;   // "STR".."CHA" when the caller knows which save this
 let _saveModifier = null;  // the target's save modifier for that ability, null when their sheet has no data
 let _moveUser = null;      // the participant whose move this is (their "saves against its moves" statuses apply)
 let _saveCtx = null;       // live-status modifiers for the selected target's save (see move-effects.js's saveRollContext)
+let _saveAutoPass = null;  // Aroma Veil: the ally's ability that passes this save outright ("Aroma Veil (Florges)"), else null
+let _vsCondition = false;  // the save is against a negative status condition (Steadfast may turn a failure into a pass)
 let _saveAutoFail = false; // true when a held condition auto-fails this exact save (see move-effects.js's saveAutoFails) -- pre-suggests Fail regardless of the typed roll
 // Dice-based bonuses (Growth, Aromatic Mist, Helping Hand -- see diceBonusOptionsFor)
 // the saver chose to spend on THIS save: the running total added in, and which of
@@ -222,6 +224,11 @@ export function setRemoteSaveHandler(fn) { _remoteSave = typeof fn === 'function
 /** True while a save is being asked here (shown, or waiting on another screen) -- the popup is single-use. */
 export function isSavePickerBusy() { return !!_resolve; }
 
+// Steadfast: `fn(saver)` -> a promise of true when the saver's ability turns this failed save against a status condition
+// into a pass (asked and spent by combat-wip.js), false otherwise.
+let _failRescue = null;
+export function setSaveFailRescue(fn) { _failRescue = typeof fn === 'function' ? fn : null; }
+
 /** Closes the save / damage roll popup if one is up, as its × would (combat-wip.js: an area move cancelled after a
  * reaction drops what it was still asking here). */
 export function closeSavePicker() {
@@ -237,7 +244,7 @@ export function closeSavePicker() {
 // move while a sleeping phone held the first one's save).
 const _handedOff = []; // { state, cancelled }
 function _takeState() {
-  const state = { _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _diceBonusExtra, _diceBonusConsume,
+  const state = { _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _saveAutoPass, _vsCondition, _diceBonusExtra, _diceBonusConsume,
     _pendingSave, _dc, _manualDc, _damageModifier, _speciesName, _hasDamage, _damageOnPass, _halfOn, _saveNote, _pendingPassed,
     _selectedTargetId, _selectedTarget, _selectedTargetName, _saveTitle, _askHere, _areaNote, _damageDiceExtra, _abilityDice,
     _damageDice, _damageBattleDice };
@@ -245,7 +252,7 @@ function _takeState() {
   return state;
 }
 function _putStateBack(st) {
-  ({ _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _diceBonusExtra, _diceBonusConsume,
+  ({ _resolve, _saveAbility, _saveModifier, _moveUser, _saveCtx, _saveAutoFail, _saveAutoPass, _vsCondition, _diceBonusExtra, _diceBonusConsume,
     _pendingSave, _dc, _manualDc, _damageModifier, _speciesName, _hasDamage, _damageOnPass, _halfOn, _saveNote, _pendingPassed,
     _selectedTargetId, _selectedTarget, _selectedTargetName, _saveTitle, _askHere, _areaNote, _damageDiceExtra, _abilityDice,
     _damageDice, _damageBattleDice } = st);
@@ -261,7 +268,7 @@ function _showStep2(p, name) {
   if (p) { _selectedTarget = p; _selectedTargetName = name; }
   // Not a typed-in DC (the reactor's own save against whoever hit them, on their own screen anyway).
   const remote = !_manualDc && _remoteSave && !_askHere
-    ? _remoteSave(_selectedTarget, { dc: _dc, ability: _saveAbility, title: _saveTitle || 'Saving Throw', moveUserId: _moveUser?.id || null, note: _saveNote })
+    ? _remoteSave(_selectedTarget, { dc: _dc, ability: _saveAbility, title: _saveTitle || 'Saving Throw', moveUserId: _moveUser?.id || null, note: _saveNote, vsCondition: _vsCondition })
     : null;
   if (remote) {
     const wasShown = _overlay.style.display;
@@ -299,14 +306,19 @@ function _renderStep2() {
   const ability = _saveAbility ? _saveAbilityResolver(_saveAbility, _selectedTarget) : _saveAbility;
   _saveCtx = saveRollContext(_selectedTarget, _moveUser, ability);
   _saveAutoFail = saveAutoFails(_selectedTarget, ability);
-  const baseModifier = saveModifierFor(_selectedTarget, ability);
+  _saveAutoPass = _saveAutoFail ? null : saveAutoPasses(_selectedTarget, ability);
+  // Mystical Presence: its CHA modifier instead of the usual one, when that's better.
+  const override = saveModifierOverride(_selectedTarget, ability, saveModifierFor(_selectedTarget, ability));
+  const baseModifier = override.modifier;
+  if (override.note) _saveCtx.notes.push(override.note);
   // Live changes only mean something on top of a known modifier; with no sheet data the human types the total.
   _saveModifier = baseModifier === null ? null : baseModifier + _saveCtx.modifierDelta;
   _diceBonusExtra = 0;
   _diceBonusConsume = [];
   _renderDiceRow();
   const modeText = rollModeText(_saveCtx.mode);
-  const autoFailNote = _saveAutoFail ? `<div class="mode disadvantage">Automatically fails this save</div>` : '';
+  const autoFailNote = _saveAutoFail ? `<div class="mode disadvantage">Automatically fails this save</div>`
+    : _saveAutoPass ? `<div class="mode advantage">${_saveAutoPass}: passes this save automatically</div>` : '';
   document.getElementById('savePickerRollNotes').innerHTML =
     `${_saveNote ? `<div class="note">${_saveNote}</div>` : ''}${autoFailNote}${modeText ? `<div class="mode ${_saveCtx.mode}">${modeText}</div>` : ''}${_saveCtx.notes.map(n => `<div class="note">${n}</div>`).join('')}`;
   const abilityText = ability ? ` (${ability}${ability !== _saveAbility ? `, swapped from ${_saveAbility} by Wonder Room` : ''})` : '';
@@ -417,6 +429,7 @@ function _updateSaveTotal() {
   // still has to click the button (same trust-the-human pattern as
   // everywhere else in this app).
   if (_saveAutoFail) failBtn.classList.add('save-picker-suggested');
+  if (_saveAutoPass) { passBtn.classList.add('save-picker-suggested'); totalEl.innerHTML = `Passes automatically (${_saveAutoPass})`; return; }
   const raw = _currentSaveRoll();
   const dc = _currentDc();
   if (raw === null) { totalEl.innerHTML = _saveAutoFail ? 'Auto-fails regardless of the roll' : ''; return; }
@@ -493,9 +506,19 @@ function _afterSave(passed) {
  * status/effect move (no damage) has no step 3 to play it in at all, so it just
  * closes right away -- see combat-wip.js's _handleSaveTriggered for how those
  * get logged instead. */
-function _confirmFail() {
+async function _confirmFail() {
   _pendingSave = { ..._captureSave(false), dc: _currentDc(), rollMode: _saveCtx?.mode || 'normal' };
   _consume();
+  // Steadfast: "when this Pokemon fails a saving throw against a negative status condition, it can choose to pass instead".
+  if (_vsCondition && _failRescue && _selectedTarget) {
+    const saver = _selectedTarget;
+    const rescued = await Promise.resolve(_failRescue(saver)).catch(() => false);
+    if (rescued && _selectedTarget === saver) {
+      _pendingSave = { ..._pendingSave, failBy: null, rescuedBy: rescued === true ? 'ability' : rescued };
+      _afterSave(true);
+      return;
+    }
+  }
   _afterSave(false);
 }
 
@@ -643,8 +666,9 @@ function _cardHtml(p) {
  * save bonuses), folds the numeric ones into the total, uses up "next roll"
  * effects once Success/Fail is chosen, and reports the net rollMode.
  */
-export async function confirmSecondarySave(target, targetName, { dc = 0, hasDamage = false, damageModifier = 0, speciesName = '', ability = null, title = 'Secondary Saving Throw', moveUser = null, damageOnPass = false, abilityDice = [], damageDice = '', halfOn = null, note = '', askHere = false } = {}) {
+export async function confirmSecondarySave(target, targetName, { dc = 0, hasDamage = false, damageModifier = 0, speciesName = '', ability = null, title = 'Secondary Saving Throw', moveUser = null, damageOnPass = false, abilityDice = [], damageDice = '', halfOn = null, note = '', askHere = false, vsCondition = false } = {}) {
   _askHere = !!askHere;
+  _vsCondition = !!vsCondition;
   _areaNote = '';
   _abilityDice = abilityDice || [];
   _damageDice = damageDice || '';
@@ -680,9 +704,10 @@ export async function confirmSecondarySave(target, targetName, { dc = 0, hasDama
  * {targetId, passed:false, rawRoll} (has one), or null if closed/no target. `halfOn: 'pass'` (a move's own "half as
  * much on a success") asks for the damage roll on a pass too: {targetId, passed:true, rawRoll, halved:true}.
  */
-export async function pickSaveTarget(casterId, { dc = 0, damageModifier = 0, speciesName = '', hasDamage = false, ability = null, moveName = '', abilityDice = [], damageDice = '', halfOn = null } = {}) {
+export async function pickSaveTarget(casterId, { dc = 0, damageModifier = 0, speciesName = '', hasDamage = false, ability = null, moveName = '', abilityDice = [], damageDice = '', halfOn = null, vsCondition = false } = {}) {
   _abilityDice = abilityDice || [];
   _damageDice = damageDice || '';
+  _vsCondition = !!vsCondition;
   const result = await CombatAPI.getState();
   const session = result.status === 'success' ? result.data : null;
   if (!session || !session.active) return null;
@@ -745,6 +770,7 @@ export async function pickManualSaveTarget(casterId, { speciesName = '' } = {}) 
   _ensureDom();
   _dc = 0;
   _manualDc = true;
+  _vsCondition = false;
   _askHere = false;
   _areaNote = '';
   _hasDamage = false;

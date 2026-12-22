@@ -114,6 +114,7 @@ export const PATCH_NOTES = [
           "Molten Armor: a Fire hit superheats it for a round, and its own melee attacks deal extra fire damage meanwhile.",
           "Reality Ripper: moves with \"slash\" in the name ignore resistances and immunities.",
         ] },
+        "🔒 When Arena Trap or Shadow Tag holds your Pokémon, ⇄ Switch Pokémon is greyed out with a line saying who's holding it. No more rolling initiative just to be told no.",
         "⏳ A start-of-turn popup that waits on another screen (the DM rolling Time Warp's damage on you) doesn't hang anymore. Before, the DM answered and nothing happened.",
       ],
     },

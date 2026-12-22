@@ -16,6 +16,7 @@ import { footprintCells, footprintForSize } from './battle-map-grid.js';
 import { creatureDistanceFt } from './move-range.js';
 import { coneHits } from './cone-area.js';
 import { abilityEntry, abilityList } from './battle-lists.js';
+import { isGrounded } from './move-effects.js'; // (used at call time only -- move-effects.js imports this file too)
 
 let _data = {};       // ability name (lower case) -> { name, effects }
 let _abilityText = {}; // ability name -> rulebook text (reminders quote it)
@@ -404,6 +405,29 @@ export function presenceSlowCheck(mover) {
   }
   if (!areas.length) return null;
   return (col, row) => areas.some(a => Math.min(...a.cells.map(c => Math.max(Math.abs(c.col - col), Math.abs(c.row - row)))) * 5 <= a.ft);
+}
+
+/** Arena Trap / Shadow Tag: what keeps `pid` from being switched out -- { ability, holder } or null. Mirrors abilities.py's
+ * switch_lock (the server refuses the switch the same way): only the holder's enemies, within its radius; Arena Trap's
+ * grounded filter lets a flyer, a levitating creature or a raised token go. A move (U-turn...) still switches -- this is
+ * for the card's ⇄ Switch button. */
+export function switchLockOf(pid) {
+  const me = _session?.participants?.[pid];
+  if (!me) return null;
+  for (const h of Object.values(_session.participants || {})) {
+    if (h.id === pid || h.status !== 'participating') continue;
+    for (const { ability, effect: e } of abilityEffectsOf(h)) {
+      if (e.kind !== 'condition' || e.apply !== 'switch_locked' || (e.when?.type || 'passive') !== 'passive') continue;
+      if (e.target === 'enemies' && _allied(h, me)) continue;
+      if (e.targetFilter?.grounded && !(isGrounded(me) && !((Number(_session.board?.tokens?.[pid]?.z) || 0) > 0))) continue;
+      if (e.radiusFt != null) {
+        const ft = _feetBetween(h, me);
+        if (ft == null || ft > e.radiusFt) continue;
+      }
+      if (_gatesHold(h, e, null)) return { ability, holder: h };
+    }
+  }
+  return null;
 }
 
 /** Negating Cone: a switched-on cone (the beholder's `negation_cone` status, facing where its token faces) that covers

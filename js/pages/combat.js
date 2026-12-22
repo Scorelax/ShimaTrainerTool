@@ -1146,6 +1146,10 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
       ? `<button class="combat-trainer-action-btn combat-switch-open-btn" disabled title="Switching is ${c.name}'s action -- only on ${c.name}'s turn" style="opacity:0.4;cursor:not-allowed;">⇄ Switch Pokémon</button>`
     : ingrainLocked
       ? `<button class="combat-trainer-action-btn combat-switch-open-btn" disabled title="Cannot switch: a Pokémon is rooted by Ingrain" style="opacity:0.4;cursor:not-allowed;">⇄ Switch Pokémon</button>`
+    // Arena Trap / Shadow Tag (combat-wip.js's switchLock): the reason under the button too -- a phone shows no title
+    : c.switchLock
+      ? `<button class="combat-trainer-action-btn combat-switch-open-btn" disabled title="${c.switchLock}" style="opacity:0.4;cursor:not-allowed;">⇄ Switch Pokémon</button>
+         <div class="combat-switch-lock-note" style="flex-basis:100%;font-size:0.8rem;opacity:0.8;">🔒 ${c.switchLock}</div>`
       : `<button class="combat-trainer-action-btn combat-switch-open-btn">⇄ Switch Pokémon</button>`;
   // Own-actions only (open your own bag/buffs, switch YOUR bench) -- meaningless
   // for a participant that isn't the viewer's own, so skipped in readOnly.

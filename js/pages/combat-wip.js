@@ -25,7 +25,7 @@ import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
 import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
-  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves } from '../utils/ability-mods.js';
+  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves, switchLockOf } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -2360,6 +2360,14 @@ function _syncLocalCombatState(session) {
       merged.bench = _npcBench(session, p.id);
       merged.switchOutId = session.turnOrder.find(id => session.participants[id]?.trainerId === p.id
         && session.participants[id].combatantType === 'pokemon' && session.participants[id].status === 'participating') || null;
+    }
+    if (p.combatantType === 'trainer') {
+      // Arena Trap / Shadow Tag: the one ⇄ Switch would call back (as _switchPokemonShared picks it) can't go -- the
+      // button is greyed out with the reason, before any initiative is rolled or tile picked.
+      const outMon = merged.switchOutId ? session.participants[merged.switchOutId]
+        : Object.values(session.participants).find(q => q.owner === p.owner && q.combatantType === 'pokemon' && q.status === 'participating');
+      const lock = outMon ? switchLockOf(outMon.id) : null;
+      merged.switchLock = lock ? `${outMon.name} can't be switched out: ${lock.holder.name}'s ${lock.ability} holds it` : '';
     }
     merged.dashed = !!p.dashed; // Dash's "(on)" on its button
     merged.reacting = session.reactingParticipantId === p.id; // Protect / Wide Guard / Reflect only do anything then

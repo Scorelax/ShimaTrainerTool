@@ -24,7 +24,8 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed } from '../utils/ability-mods.js';
+import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
+  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -60,6 +61,7 @@ import {
 } from './combat.js';
 import { loadTrainer, storeTrainer } from '../utils/trainer-data.js';
 import { abilityList, nameList, skillLists } from '../utils/battle-lists.js';
+import { setRerollCheck } from '../utils/reroll-check.js';
 
 const WIP_CSS = `
   /* Breaks out of the SPA shell's own centered/padded ".app" container
@@ -1029,6 +1031,7 @@ function _enterBattleSync() {
   setOnMovePaid(_onMovePaid); // a concentration move starts concentrating once it's paid for
   setRemoteSaveHandler(_remoteSaveFor); // a save is made on the screen of whoever controls the saver
   setSaveFailRescue(_saveFailRescue); // Steadfast
+  setRerollCheck(_rerollCheck); // Fortune's Favor, Reality Weaver
 }
 
 /** main.js's leavePage for this route: leaving the battle page by any way at all (a Back swipe too) disconnects it from
@@ -1057,6 +1060,7 @@ function _exitBattleSync() {
   setOnMovePaid(null);
   setRemoteSaveHandler(null);
   setSaveFailRescue(null);
+  setRerollCheck(null);
   _focusedParticipantId = null;
   _focusManuallySet = false;
 }
@@ -1740,9 +1744,15 @@ function _hiddenState(participant, hitsStates = []) {
 
 // Semi-invulnerable targets (underground, airborne, ...) are hidden from every picker unless the move
 // lists their state in `hitsStates`.
-setTargetabilityResolver((participant, moveName) => {
+setTargetabilityResolver((participant, moveName, casterId) => {
   const hidden = _hiddenState(participant, moveFlagsFor(moveName).hitsStates || []);
   if (hidden) return hidden;
+  // Negating Cone: a non-normal move doesn't work on a creature inside a beholder's cone (the beholder's own moves do).
+  const caster = session?.participants?.[casterId];
+  const row = findMoveRow(moveName);
+  const type = row ? (caster ? moveAbilityMods(caster, row).type : row.type) : '';
+  const cone = type && type !== 'Normal' ? negatingConeOver(participant.id, casterId || null) : null;
+  if (cone) return `inside ${cone}`;
   // Earthquake, Bulldoze, Land's Wrath, ...: "each grounded creature" -- a flyer (or anything up in the air) isn't hit.
   if (moveFlagsFor(moveName).affectsGroundedOnly && !_groundedNow(participant.id)) return 'not grounded';
   // Dream Eater, Dream Rush, Dream Seal, Nightmare, Cerulean Haunt: only a sleeping creature.
@@ -2336,6 +2346,7 @@ function _syncLocalCombatState(session) {
     const abilityType = (p.statuses || []).find(s => s.kind === 'condition' && s.apply === 'type_changed' && s.fromAbility && s.value);
     if (abilityType) merged.types = [abilityType.value, abilityType.value2].filter(Boolean);
     merged.repeatBlocked = repeatBlocked(p); // Truant: last round's moves can't be used again this round
+    merged.mischief = _mischiefOptions(p); // Mischief Maker: its "Go next" / "Go last" buttons
     const psychic = merged.activeTerrains.find(t => terrainKindOf(t) === 'psychic');
     merged.bonusActionBlockedBy = psychic && isGroundedIn(p, merged.activeTerrains) ? psychic.name : '';
     merged.bonusActionUsed = !!p.bonusActionUsed; // one bonus action per round -- see combat.js's _isBonusActionMove
@@ -4318,6 +4329,38 @@ function _saveRollNote(outcome) {
 
 /** The ability of the first save-based effect on `moveName` ("WIS", ...), so the
  * save popup can add the target's modifier for it. null when the move has none. */
+/** A d20 roll just entered for `roller` (an attack roll or a saving throw -- reroll-check.js): Fortune's Favor offers a
+ * Luck Point on a 1 (the roller's own, or its Pokemon's when it's a trainer -- asked right here), and a Reality Weaver in
+ * range with its third eye open and its reaction free may force a reroll (asked on its controller's screen). The server
+ * spends the point or the reaction. Resolves to the line to show when it's rolled again, else null. */
+async function _rerollCheck(roller, roll, kind) {
+  const live = session?.participants?.[roller?.id] || roller;
+  if (!live?.id) return null;
+  const what = kind === 'save' ? 'saving throw' : 'attack roll';
+  if (Number(roll) === 1) {
+    const luck = luckReroll(live);
+    if (luck && await showCombatConfirm(`${live.name} rolled a 1 on its ${what}. Spend one of ${luck.holder.name}'s Luck Points (${luck.left} left) to roll it again?`,
+      { title: luck.ability, yesLabel: 'Roll again', noLabel: 'Keep the 1' })) {
+      try {
+        await CombatAPI.abilityTrigger(luck.holder.id, luck.ability, luck.index, live.id);
+        return `${luck.ability}: roll the d20 again`;
+      } catch (err) { showCombatAlert(err.message, { title: luck.ability }); }
+    }
+  }
+  for (const w of realityWeavers(live)) {
+    const ok = await _askOwnerOf(w.holder, 'confirm', {
+      text: `${live.name} rolled ${roll} on its ${what}. Use ${w.holder.name}'s ${w.ability} -- its reaction -- to make it roll again?`,
+      opts: { title: w.ability, yesLabel: 'Roll again', noLabel: 'Let it stand' },
+    }, `${w.holder.name}'s ${w.ability}?`);
+    if (!ok) continue;
+    try {
+      await CombatAPI.abilityTrigger(w.holder.id, w.ability, w.index, live.id);
+      return `${w.holder.name}'s ${w.ability}: roll the d20 again`;
+    } catch (err) { showCombatAlert(err.message, { title: w.ability }); }
+  }
+  return null;
+}
+
 /** Steadfast: does failing the save against this move bring a negative status condition (Poison Powder, Glare...)? */
 function _saveVsCondition(moveName) {
   return moveEffectsFor(moveName).some(e => e.kind === 'condition' && e.target !== 'self' && e.when?.type === 'save_fail'
@@ -6754,6 +6797,12 @@ async function _handleApplyHeal({ targetId, effect, moveName, casterId, casterNa
     type: 'heal', actorId: casterId, actorName: casterName || '?', targetId, targetName: target.name,
     text: `${target.name} healed ${actualHealed} ${pool} from ${casterName || '?'}'s ${moveName} (${note})`,
   }).catch(() => {});
+  // Winter Roots: an ally within 30ft gets half of a heal that came from damage dealt (a drain move).
+  if (effect.amount?.fractionOfDamage && pool === 'HP' && actualHealed > 0) {
+    for (const w of allyDrainHealers(target, actualHealed)) {
+      await CombatAPI.abilityTrigger(w.holder.id, w.ability, w.index, w.holder.id, w.amount).catch(err => showCombatAlert(err.message, { title: w.ability }));
+    }
+  }
 }
 
 /** Wired into combat.js's move-popup flow as onEffectsOnly -- for a move that has
@@ -8284,6 +8333,8 @@ async function _useActivatedAbility(participantId) {
     }
     for (const t of targets) {
       let amount = null, value = null;
+      // Negating Cone: the bonus action switches it on (facing where the token faces) or off again.
+      if (e.kind === 'negation_zone') value = (p.statuses || []).some(s => s.apply === 'negation_cone') ? 'off' : 'on';
       if (e.kind === 'heal' && e.amount?.dice) {
         // "2d4 + WIS", scaling with level ({ "5": "2d6", ... })
         let dice = e.amount.dice;
@@ -8793,8 +8844,33 @@ async function _rapidOrders(trainer, pokemon, closePopup) {
 }
 
 /** combat.js's setOnBasicAction hook -- Disengage: spend the action, then straight onto the map to move. */
+/** Mischief Maker ("each new round of initiative, it may take its turn whenever it wants"): { ability, next, last } for its
+ * card's buttons -- `next` is the button's text ("Go next" before its turn, "First next round" once it's had it), `last`
+ * whether "Go last" makes sense. null without the ability, or during its own turn. */
+function _mischiefOptions(p) {
+  const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'initiative_position' && e.position === 'any');
+  if (!hit || p.status !== 'participating') return null;
+  const order = session?.turnOrder || [];
+  const idx = order.indexOf(p.id), cur = session?.turnIndex ?? 0;
+  if (idx < 0 || idx === cur) return null;
+  const next = idx > cur ? (idx > cur + 1 ? 'Go next' : null) : (p.mischiefFirstRound === (session?.round || 0) + 1 ? null : 'First next round');
+  const last = idx > cur && idx !== order.length - 1;
+  return next || last ? { ability: hit.ability, next, last } : null;
+}
+
 async function _onBasicAction(action, participantId) {
   if (action === 'ability') return _useActivatedAbility(participantId);
+  if (action.startsWith('ability-gate:')) {
+    // Reality Weaver's "third eye is open" (an ability's DM-confirmed condition): switched on / off.
+    const p = session?.participants?.[participantId];
+    const gate = p ? abilityGateToggles(p)[Number(action.split(':')[1])] : null;
+    if (gate) await CombatAPI.setAbilityGate(participantId, gate.text, !gate.on).catch(err => showCombatAlert(err.message, { title: gate.ability }));
+    return;
+  }
+  if (action === 'mischief-next' || action === 'mischief-last') {
+    await CombatAPI.mischiefMove(participantId, action === 'mischief-last' ? 'last' : 'next').catch(err => showCombatAlert(err.message, { title: 'Mischief Maker' }));
+    return;
+  }
   if (action !== 'disengage' && action !== 'dash') return;
   const p = session?.participants?.[participantId];
   if (!p) return;

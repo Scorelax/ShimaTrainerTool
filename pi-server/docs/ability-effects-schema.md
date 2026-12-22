@@ -89,9 +89,34 @@ Status 2026-10-09: all 348 abilities done -- 305 with effects, 43 `unknown`, 18 
     Synchronize's `ignoreImmunity` skips ability immunities. Allies vs enemies everywhere use routes_combat's
     `_hostile` (same side, and the same trainer in PvP) -- `ally_has_ability` (Plus / Minus) also needs the ally in
     the battle.
-- Not modelled at all yet: item-driven triggers (berry_eaten, enemy_used_consumable_item), ally_drain_heal,
-  save_failed (Steadfast); environment gates other than `outside` (water, desert, arctic... -- only the weather half
-  of those `any_of` gates works); `dm_confirms` gates (always off).
+- Always-on abilities (2026-12-22, three batches):
+  - Initiative: `initiative_position` last (Stall -- routes_combat `_stall_to_back`, Trick Room too); `any`
+    (Mischief Maker -- 🎭 card buttons, action `mischief-move`: Go next / Go last before its turn, First next round
+    after it; the order comes back next round like Quash's, `quashRestoreOrder`).
+  - Costs: `action_cost_override` / Dazzling-style "bonus actions cost an action" (ability-mods `abilityActionCost`,
+    combat.js `_isBonusActionMove` + the popup's action text).
+  - Server: `suppress_weather_abilities` (Air Lock / Cloud Nine switch `self_weather_contains` off, both sides),
+    `ignore_protections` (Infiltrator: those reactions aren't offered against it), `heal_from_condition` (Poison
+    Heal), `weather_type` (Forecast -- a `type_changed` status with `forecast`/`fromAbility`, re-synced after every
+    action; STAB follows it), `invert_stat_changes` (Contrary, numbers / proficiency / multipliers from real moves,
+    before Mist judges it), `ability-trigger` kinds `pass_save` (Steadfast), `negation_zone` (Negating Cone on/off ->
+    a `negation_cone` status), `reroll_ones` (Fortune's Favor: level/2 Luck Points per battle), `force_reroll`
+    (Reality Weaver, spends the reaction), `difficult_terrain` in `_move_cost_ft` (Abyssal Presence: the holder's
+    enemies within `radiusFt`, flying too -- `abilities.presence_areas`).
+  - `dm_confirms` gates: switched on/off from the card's 👁 button (action `set-ability-gate` ->
+    `p.abilityGates[text]`), judged by both engines. Reality Weaver's third eye is the only one so far.
+  - Client: Truant (`repeatBlocked`, from the log's move-used lines), Aroma Veil (`auto_save` ally aura: Pass
+    suggested), Mystical Presence (`saveModifierOverride`), Steadfast (`save_failed` against a negative condition:
+    save-picker's `setSaveFailRescue`), Keen Eye (blinded + invisible-target disadvantage ignored), Unaware (the
+    target's AC boosts / the saver's save boosts ignored), Skill Link (d4 multi-hits hit at least twice),
+    Pure Waters (secondary effects skipped within its radius), Negating Cone (`negatingConeOver`: the cone from the
+    holder's token facing -- non-Normal moves blocked for users in it and targets in it, the holder's own excepted),
+    Winter Roots (`allyDrainHealers` after a fractionOfDamage heal), Fortune's Favor + Reality Weaver through
+    `js/utils/reroll-check.js` (the attack roll in target-picker and the save popup ask before the roll counts).
+- Not modelled at all yet: item-driven triggers (berry_eaten, enemy_used_consumable_item -- Klutz, Unnerve, Multitype,
+  RKS System, Pickup, Cheek Pouch, Gluttony, Harvest wait for the items work); environment gates other than `outside`
+  (water, desert, arctic... -- only the weather half of those `any_of` gates works); Abyssal Presence's "dim light is
+  darkness" (the table's).
 
 `DnD_abilities.json` -- one entry per ability (built from the Pi's cached dex by
 `build_abilities_list.py`; the rebuild only refreshes `description` and `pokemon`, so

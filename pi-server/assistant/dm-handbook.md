@@ -83,6 +83,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   or bonus action, Transformer's form) and who it's for: one creature picked from a list (Forest Blessing, Healer), or
   everyone it covers (enemies, allies in range, Formation Leader's formation). An effect the app can't play out (Royal
   Decree, which has no save DC yet) goes into the log as a reminder.
+  Two more card buttons: 👁 switches Reality Weaver's "third eye is open" on or off (while it's on, the app offers its
+  reaction to make a d20 roll within 60ft be rolled again), and 🎭 lets a Mischief Maker Pokémon go next, go last, or
+  take the first turn of the next round. Negating Cone (a bonus action) points where its token faces, so turn the token
+  to aim it. Abilities tied to held items (Klutz, Unnerve, Pickup, Gluttony, Harvest...) are still up to the table.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
   button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
   work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.

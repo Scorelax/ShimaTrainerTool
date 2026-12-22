@@ -1145,6 +1145,16 @@ export class CombatAPI {
     }, { useCache: false });
   }
 
+  /** An ability's DM-confirmed condition switched on / off from the card (Reality Weaver's third eye -- _set_ability_gate). */
+  static async setAbilityGate(id, text, on) {
+    return API.request('combat', 'set-ability-gate', { id, text, on: on ? 1 : 0 }, { useCache: false });
+  }
+
+  /** Mischief Maker: take its turn `where` = 'next' or 'last' this round (or first next round, once it's had it). */
+  static async mischiefMove(id, where) {
+    return API.request('combat', 'mischief-move', { id, where }, { useCache: false });
+  }
+
   /** The type multiplier a hit would get (chart + live type changes + abilities) -- read-only (routes_combat.py's _type_preview). */
   static async typePreview(attackerId, targetId, moveType, moveName = '') {
     return API.request('combat', 'type-preview', { id: attackerId, targetId, moveType, moveName }, { useCache: false });

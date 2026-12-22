@@ -24,6 +24,7 @@ import { battleDieButtonHtml, spendBattleDie } from './battle-dice.js';
 import { renderAbilityDiceInputs, abilityDiceSum } from './ability-dice-inputs.js';
 import { noDamageOnPassedSave, saveAutoPasses, saveModifierOverride } from './ability-mods.js';
 import { commitMove } from './move-commit.js';
+import { rerollCheck } from './reroll-check.js';
 
 function _injectStyles() {
   if (document.getElementById('save-picker-styles')) return;
@@ -467,7 +468,26 @@ function _consume() {
   _diceBonusConsume = [];
 }
 
-function _confirmPass() {
+/** Fortune's Favor / Reality Weaver (reroll-check.js): true when the typed roll has to be made again -- the box is
+ * cleared for it. */
+let _rerollAsking = false;
+async function _mustReroll() {
+  const raw = _currentSaveRoll();
+  if (raw === null || !_selectedTarget) return false;
+  if (_rerollAsking) return true;
+  _rerollAsking = true;
+  const again = await rerollCheck(_selectedTarget, raw, 'save').finally(() => { _rerollAsking = false; });
+  if (!again) return false;
+  const input = document.getElementById('savePickerSaveInput');
+  input.value = '';
+  _updateSaveTotal();
+  document.getElementById('savePickerSaveTotal').innerHTML = `🎲 ${again}`;
+  input.focus();
+  return true;
+}
+
+async function _confirmPass() {
+  if (await _mustReroll()) return;
   _pendingSave = { ..._captureSave(true), dc: _currentDc(), rollMode: _saveCtx?.mode || 'normal' };
   _consume();
   _afterSave(true);
@@ -507,6 +527,7 @@ function _afterSave(passed) {
  * closes right away -- see combat-wip.js's _handleSaveTriggered for how those
  * get logged instead. */
 async function _confirmFail() {
+  if (await _mustReroll()) return;
   _pendingSave = { ..._captureSave(false), dc: _currentDc(), rollMode: _saveCtx?.mode || 'normal' };
   _consume();
   // Steadfast: "when this Pokemon fails a saving throw against a negative status condition, it can choose to pass instead".

@@ -479,6 +479,17 @@ def _handle(conn, action, params):
             raise ValueError('Missing participant id, or mode must be lunar/wish')
         return _mutate(conn, lambda s: _queue_switch_heal(s, params['id'], params['mode']))
 
+    if action == 'set-ability-gate':
+        # Reality Weaver's "third eye is open" (any ability's DM-confirmed gate): switched on / off from the card.
+        if not params.get('id') or not params.get('text'):
+            raise ValueError('Missing participant id or gate text')
+        return _mutate(conn, lambda s: _set_ability_gate(s, params['id'], params['text'], str(params.get('on', '')) in ('1', 'true')))
+
+    if action == 'mischief-move':
+        if not params.get('id') or params.get('where') not in ('next', 'last'):
+            raise ValueError("Missing participant id, or where must be 'next' or 'last'")
+        return _mutate(conn, lambda s: _mischief_move(s, params['id'], params['where']))
+
     if action == 'quash':
         if not params.get('id'):
             raise ValueError('Missing participant id')
@@ -2504,6 +2515,15 @@ def _advance_turn(state, after_departure=None):
         state['turnOrder'] = _stall_to_back(state, list(reversed(state['turnOrder'])))
         state['turnIndex'] = 0
         _log_event(state, 'trick-room', text='Trick Room ' + ('twists the turn order -- initiative is reversed' if state['trickRoom'] else 'ends -- initiative is back to normal'))
+    if new_round:
+        # Mischief Maker's "first next round" (_mischief_move): at the top for this round, the usual order after it.
+        firsts = [pid for pid in state['turnOrder']
+                  if (state['participants'].get(pid) or {}).get('mischiefFirstRound') == state['round']]
+        if firsts:
+            if not state.get('quashRestoreOrder'):
+                state['quashRestoreOrder'] = list(state['turnOrder'])
+            state['turnOrder'] = firsts + [pid for pid in state['turnOrder'] if pid not in firsts]
+            state['turnIndex'] = 0
     # Only the combatant whose normal turn is now starting gets their
     # reaction refreshed -- "usable again once their next turn comes up",
     # not a blanket reset for the whole table every lap.
@@ -2816,6 +2836,56 @@ def _quash(state, target_id):
     order.append(target_id)
     _log_event(state, 'quash', text=f"{target['name']} is moved to the bottom of the initiative order for this round",
                targetId=target_id, targetName=target['name'])
+
+
+def _set_ability_gate(state, pid, text, on):
+    """A DM-confirmed gate on the creature's ability (abilities.gate_texts), switched on or off -- its effects follow."""
+    p = state['participants'].get(pid)
+    if not p:
+        raise ValueError('Unknown participant: ' + pid)
+    ab = abilities.gate_texts(p).get(text)
+    if not ab:
+        raise ValueError(f"{p['name']}'s ability has no such condition")
+    gates = p.setdefault('abilityGates', {})
+    if bool(gates.get(text)) == on:
+        return
+    gates[text] = on
+    _log_event(state, 'ability', text=f"{p['name']}'s {ab}: {text} -- {'yes' if on else 'not any more'}",
+               actorId=pid, actorName=p['name'])
+
+
+def _mischief_move(state, pid, where):
+    """Mischief Maker: "each new round of initiative, this Pokemon may take its turn whenever it wants". Before its turn
+    this round it can go `next` (right after the turn running now) or `last`; once it has had it, `next` makes it first in
+    the next round. Like Quash, the order comes back as it was when the next round begins."""
+    p = state['participants'].get(pid)
+    if not p:
+        raise ValueError('Unknown participant: ' + pid)
+    ab = abilities.picks_own_turn(state, pid, p)
+    if not ab:
+        raise ValueError(f"{p['name']} can't choose when it takes its turn")
+    order = state['turnOrder']
+    if pid not in order:
+        raise ValueError(f"{p['name']} isn't in the turn order")
+    idx, cur = order.index(pid), state['turnIndex']
+    if idx == cur:
+        raise ValueError(f"It's {p['name']}'s turn right now")
+    if idx > cur:
+        if not state.get('quashRestoreOrder'):
+            state['quashRestoreOrder'] = list(order)
+        order.remove(pid)
+        if where == 'last':
+            order.append(pid)
+            text = 'takes its turn last this round'
+        else:
+            order.insert(cur + 1, pid)
+            text = 'takes its turn next'
+    else:
+        if where != 'next':
+            raise ValueError(f"{p['name']} has already had its turn this round")
+        p['mischiefFirstRound'] = state['round'] + 1
+        text = 'takes the first turn of the next round'
+    _log_event(state, 'ability', text=f"{p['name']}'s {ab}: it {text}", actorId=pid, actorName=p['name'])
 
 
 def _grant_extra_turn(state, caster_id, target_id, move_name=''):
@@ -4692,6 +4762,32 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
         if holder.get('reactionUsed'):
             raise ValueError(f"{holder['name']} has already used their reaction")
         holder['reactionUsed'] = True
+    if kind == 'negation_zone':
+        # Negating Cone: switched on (facing where the holder's token faces -- turn the token to aim it) or off.
+        on = str(value_text or '').lower() != 'off'
+        for st in [st for st in _statuses_of(holder) if st.get('apply') == 'negation_cone']:
+            _remove_status(state, holder_id, st['id'], f'{ab} switched off')
+        if on:
+            _apply_status(state, holder_id, {'kind': 'condition', 'apply': 'negation_cone', 'value': e.get('lengthFt') or 150,
+                                             'sourceId': holder_id, 'moveName': ab, 'ends': []})
+        return
+    if kind == 'reroll_ones':
+        # Fortune's Favor: a Luck Point spent on a 1 (half its level of them, for the battle).
+        pool = (js_parse_int(holder.get('level')) or 0) // 2
+        counts = holder.setdefault('abilityUses', {})
+        key = f'{ab}:{i}'
+        if counts.get(key, 0) >= pool:
+            raise ValueError(f"{holder['name']} has no Luck Points left")
+        counts[key] = counts.get(key, 0) + 1
+        roller = f" for {target['name']}" if target_id != holder_id else ''
+        _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: a Luck Point rerolls the 1{roller} ({pool - counts[key]} left)",
+                   actorId=holder_id, actorName=holder['name'], targetId=target_id, targetName=target['name'])
+        return
+    if kind == 'force_reroll':
+        # Reality Weaver: its reaction (spent above) makes a d20 roll in its area be rolled again.
+        _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: {target['name']} has to roll that d20 again",
+                   actorId=holder_id, actorName=holder['name'], targetId=target_id, targetName=target['name'])
+        return
     if kind == 'pass_save':
         # Steadfast: a failed save against a status condition becomes a pass (save-picker.js asked; the use is counted above).
         _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: it passes the saving throw instead",
@@ -5300,7 +5396,17 @@ def _move_cost_ft(state, participant, c0, r0, c1, r1, z0=0, z1=0):
                 difficult.update(z.get('cells') or ())
         if not is_levitating(participant):  # the DM's map marks -- a Levitate / hovering creature floats over them
             difficult.update(cell for cell, kind in _map_marks(state).items() if kind == 'difficult')
-    horizontal = sum(10 if f"{c},{r}" in difficult else 5 for c, r in _path_cells(c0, r0, c1, r1))
+    # Abyssal Presence: the ground within 60ft of the holder is difficult terrain for the creatures it chooses (its enemies)
+    # -- the area goes where it goes, and it isn't the ground's: a flyer in it is slowed too.
+    areas = []
+    for holder_id, radius in abilities.presence_areas(state, participant.get('id'), _hostile):
+        if holder_id in state['board']['tokens']:
+            areas.append((_space_of(state, holder_id)[0], radius))
+
+    def slowed(c, r):
+        return f"{c},{r}" in difficult or any(min(max(abs(c - hc), abs(r - hr)) for hc, hr in cells) * 5 <= radius
+                                               for cells, radius in areas)
+    horizontal = sum(10 if slowed(c, r) else 5 for c, r in _path_cells(c0, r0, c1, r1))
     return max(horizontal, abs(z1 - z0))
 
 

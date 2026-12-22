@@ -24,6 +24,7 @@ import { battleDieButtonHtml, spendBattleDie } from './battle-dice.js';
 import { renderAbilityDiceInputs, abilityDiceSum } from './ability-dice-inputs.js';
 import { commitMove } from './move-commit.js';
 import { pickTargetOnMap, canPickOnMap, mapPickOptions } from './map-target-picker.js';
+import { rerollCheck } from './reroll-check.js';
 
 function _injectStyles() {
   if (document.getElementById('target-picker-styles')) return;
@@ -1152,10 +1153,21 @@ async function _confirmMiss() {
  * next input is ready), with the attacker's regular sprite looping there while the
  * roll is entered -- the one-shot battle animation only plays once the damage roll is
  * actually confirmed (see _confirmDamageRoll/_playAnimation). */
-function _confirmAttack() {
+let _rerollAsking = false; // a reroll question (reroll-check.js) is open -- a second press waits
+async function _confirmAttack() {
   if (_isMulti()) { _confirmMultiAttack(); return; }
   const attackRoll = _currentAttackRoll();
-  if (attackRoll === null) return;
+  if (attackRoll === null || _rerollAsking) return;
+  // Fortune's Favor (a Luck Point on a 1) / Reality Weaver (another creature's reaction): it may have to be rolled again.
+  _rerollAsking = true;
+  const again = await rerollCheck(_attacker, attackRoll, 'attack').finally(() => { _rerollAsking = false; });
+  if (again) {
+    const input = _byId('targetPickerAttackInput');
+    input.value = '';
+    _byId('targetPickerAttackTotal').innerHTML = `🎲 ${again}`;
+    input.focus();
+    return;
+  }
   commitMove(); // the attack was rolled -- the move is paid for now, hit or miss (move-commit.js)
   _attackRoll = attackRoll;
   const targetAc = _effectiveTargetAc();

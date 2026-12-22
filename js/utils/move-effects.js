@@ -5,7 +5,7 @@
 // answers questions, so it can be exercised in isolation.
 
 import { CONDITION_RULES } from './condition-rules.js';
-import { abilityStatuses, abilitySpeedStatuses, saveConditionHints, ignoredConditionPenalties, sightDisadvantageIgnored, ignoresTargetBoosts } from './ability-mods.js';
+import { abilityStatuses, abilitySpeedStatuses, saveConditionHints, ignoredConditionPenalties, sightDisadvantageIgnored, ignoresTargetBoosts, presenceSlowCheck } from './ability-mods.js';
 import { footprintForSize } from './battle-map-grid.js';
 import { abilityEntry, abilityList, nameList } from './battle-lists.js';
 
@@ -1479,7 +1479,9 @@ export function moveCostFt(session, p, c0, r0, c1, r1, z0 = 0, z1 = 0) {
     // ...and the squares the DM marked difficult on the map (board.marks) -- a Levitate / hovering creature floats over those.
     if (!isLevitating(p)) Object.entries(session?.board?.marks || {}).forEach(([c, kind]) => { if (kind === 'difficult') difficult.add(c); });
   }
-  const horizontal = pathCells(c0, r0, c1, r1).reduce((ft, [c, r]) => ft + (difficult.has(`${c},${r}`) ? 10 : 5), 0);
+  // Abyssal Presence: within 60ft of the holder it's difficult for its enemies, flying or not (abilities.py's presence_areas).
+  const slowed = presenceSlowCheck(p);
+  const horizontal = pathCells(c0, r0, c1, r1).reduce((ft, [c, r]) => ft + (difficult.has(`${c},${r}`) || slowed?.(c, r) ? 10 : 5), 0);
   return Math.max(horizontal, Math.abs(z1 - z0));
 }
 

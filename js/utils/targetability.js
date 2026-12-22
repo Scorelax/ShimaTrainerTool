@@ -27,7 +27,7 @@ export function setNoTargetHandler(fn) {
   _noTargetHandler = typeof fn === 'function' ? fn : null;
 }
 
-/** `fn(participant, moveName)` -> the state hiding the participant from that move, or null. */
+/** `fn(participant, moveName, casterId)` -> the state hiding the participant from that move, or null. */
 export function setTargetabilityResolver(fn) {
   _resolver = typeof fn === 'function' ? fn : () => null;
 }
@@ -46,7 +46,7 @@ export function filterTargetable(participants, moveName, session = null, casterI
   if (!moveName) return participants;
   const hidden = [];
   const list = participants.filter((p) => {
-    const state = _resolver(p, moveName);
+    const state = _resolver(p, moveName, casterId);
     if (state) hidden.push(`${p.name} (${state.replace(/_/g, ' ')})`);
     return !state;
   });

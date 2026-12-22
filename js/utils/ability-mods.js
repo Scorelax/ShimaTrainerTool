@@ -14,6 +14,7 @@
 // `unknown`-tagged abilities never reach the client. A gate this side can't judge counts as not met.
 import { footprintCells, footprintForSize } from './battle-map-grid.js';
 import { creatureDistanceFt } from './move-range.js';
+import { coneHits } from './cone-area.js';
 import { abilityEntry, abilityList } from './battle-lists.js';
 
 let _data = {};       // ability name (lower case) -> { name, effects }
@@ -195,6 +196,8 @@ export function gateHolds(p, gate, target = null) {
     case 'self_types': return (gate.any || []).some(ty => _types(p).includes(ty.toLowerCase())); // Dark Native: "if it is also Dark type"
     case 'self_level_at_least': return (Number(p?.level) || 0) >= gate.n;
     case 'combat_round_at_most': return _session ? (Number(_session.round) || 1) <= gate.n : null;
+    // Switched on and off from the creature's card (abilityGateToggles): Reality Weaver's "third eye is open".
+    case 'dm_confirms': return !!_live(p)?.abilityGates?.[gate.text];
     // Plus / Minus: another creature on its side (any trainer's, in PvE) that's in the battle right now.
     case 'ally_has_ability': return _session ? Object.values(_session.participants || {}).some(o => o.id !== p.id
       && o.status === 'participating' && _allied(o, p) && abilityNamesOf(o).some(n => (gate.any || []).includes(n))) : null;
@@ -333,6 +336,108 @@ export function saveModifierOverride(saver, ability, base) {
 /** Steadfast's effect (`when.type` save_failed, vsNegativeCondition) -- { ability, index, effect } or null. */
 export function saveFailRescueEffect(p) {
   return abilityEffectsOf(p).find(({ effect: e }) => e.when?.type === 'save_failed' && e.kind === 'pass_save' && _gatesHold(p, e, null)) || null;
+}
+
+/** The DM-confirmed conditions on the creature's ability its card can switch on and off (Reality Weaver's "Jirachi's
+ * third eye is open"): [{ ability, text, on }]. */
+export function abilityGateToggles(c) {
+  const me = _live(c);
+  const out = [];
+  const walk = (gates, ability) => (gates || []).forEach((g) => {
+    if (g.type === 'dm_confirms' && g.text && !out.some(o => o.text === g.text)) out.push({ ability, text: g.text, on: !!me.abilityGates?.[g.text] });
+    walk(g.gates, ability);
+    if (g.gate) walk([g.gate], ability);
+  });
+  abilityEffectsOf(me).forEach(({ ability, effect: e }) => walk(e.while, ability));
+  return out;
+}
+
+/** Fortune's Favor: "Luck Points equal to half their level. Every time they or their trainer, as long as this pokemon is
+ * active, rolls a 1, they may spend a Luck Point to re-roll that die" -- { holder, ability, index, left } for `roller`'s
+ * roll (its own ability, or a trainer's Pokemon in the battle), or null when there's none / none left. */
+export function luckReroll(roller) {
+  const me = _live(roller);
+  if (!me?.id) return null;
+  const holders = [me, ...(me.combatantType === 'trainer' ? Object.values(_session?.participants || {})
+    .filter(p => p.status === 'participating' && p.combatantType === 'pokemon' && p.trainerId === me.id) : [])];
+  for (const h of holders) {
+    const hit = abilityEffectsOf(h).find(({ effect: e }) => e.kind === 'reroll_ones' && (e.when?.type || 'passive') === 'passive' && _gatesHold(h, e, null));
+    if (!hit) continue;
+    const left = Math.floor((Number(h.level) || 0) / 2) - (Number(h.abilityUses?.[`${hit.ability}:${hit.index}`]) || 0);
+    if (left > 0) return { holder: h, ability: hit.ability, index: hit.index, left };
+  }
+  return null;
+}
+
+/** Reality Weaver: "as a reaction, it can force a reroll on any d20 roll made within this area" (60ft, while its third
+ * eye is open) -- [{ holder, ability, index }] that could make `roller` roll again (reaction still free, in range). */
+export function realityWeavers(roller) {
+  const me = _live(roller);
+  const out = [];
+  for (const h of Object.values(_session?.participants || {})) {
+    if (h.status !== 'participating' || h.reactionUsed) continue;
+    for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
+      if (e.kind !== 'force_reroll' || (e.when?.type || 'passive') !== 'passive' || !_gatesHold(h, e, null)) continue;
+      const ft = h.id === me.id ? 0 : _feetBetween(h, me);
+      if (e.radiusFt != null && (ft == null || ft > e.radiusFt)) continue;
+      out.push({ holder: h, ability, index });
+    }
+  }
+  return out;
+}
+
+/** Abyssal Presence: "the area within 60 feet of this Pokemon is considered difficult terrain for creatures it chooses"
+ * (its enemies) -- a (col, row) => true-if-slowed test for `mover`, or null when no such area touches it. Mirrors
+ * abilities.py's presence_areas (the server's own movement cost). */
+export function presenceSlowCheck(mover) {
+  const me = _live(mover);
+  const areas = [];
+  for (const p of Object.values(_session?.participants || {})) {
+    if (p.id === me.id || p.status !== 'participating') continue;
+    const tok = _session?.board?.tokens?.[p.id];
+    if (!tok) continue;
+    for (const { effect: e } of abilityEffectsOf(p)) {
+      if (e.kind !== 'difficult_terrain' || (e.when?.type || 'passive') !== 'passive') continue;
+      if (['chosen', 'enemies'].includes(e.target) && _allied(p, me)) continue;
+      if (_gatesHold(p, e, null)) areas.push({ cells: footprintCells(tok.col, tok.row, footprintForSize(p.size)), ft: e.radiusFt || 0 });
+    }
+  }
+  if (!areas.length) return null;
+  return (col, row) => areas.some(a => Math.min(...a.cells.map(c => Math.max(Math.abs(c.col - col), Math.abs(c.row - row)))) * 5 <= a.ft);
+}
+
+/** Negating Cone: a switched-on cone (the beholder's `negation_cone` status, facing where its token faces) that covers
+ * `pid` -- "Negating Cone (Beholder)", else null. `casterId`'s own cone never counts ("the beholder's moves are not
+ * affected"). Only non-normal moves are negated -- the caller checks the type. */
+export function negatingConeOver(pid, casterId = null) {
+  if (!pid || !_session?.board?.tokens) return null;
+  for (const h of Object.values(_session.participants || {})) {
+    if (h.status !== 'participating' || h.id === casterId || h.id === pid) continue;
+    const st = _statuses(h).find(s => s.kind === 'condition' && s.apply === 'negation_cone');
+    const tok = st && _session.board.tokens[h.id];
+    if (!tok || !_session.board.tokens[pid]) continue;
+    if (coneHits(_session, h.id, tok.facing || 0, Number(st.value) || 150).ids.includes(pid)) return `${st.moveName || 'Negating Cone'} (${h.name})`;
+  }
+  return null;
+}
+
+/** Winter Roots: "if an allied creature within 30 feet uses a move that would restore HP based on damage dealt, this
+ * Pokemon restores HP equal to 50% of the healing its ally receives" -- [{ holder, ability, index, amount }] for `healed`
+ * having just healed `healedHp` that way. */
+export function allyDrainHealers(healed, healedHp) {
+  const me = _live(healed);
+  const out = [];
+  for (const h of Object.values(_session?.participants || {})) {
+    if (h.id === me.id || h.status !== 'participating' || !_allied(h, me)) continue;
+    for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
+      if (e.when?.type !== 'ally_drain_heal' || e.kind !== 'heal' || !_gatesHold(h, e, null)) continue;
+      const ft = _feetBetween(h, me);
+      if (e.radiusFt != null && (ft == null || ft > e.radiusFt)) continue;
+      const amount = Math.floor((Number(healedHp) || 0) * (Number(e.amount?.fractionOfAllyHealing) || 0));
+      if (amount > 0) out.push({ holder: h, ability, index, amount });
+    }
+  }
+  return out;
 }
 
 /** Extra melee reach from the creature's ability (Long Reach: +5ft on melee attacks), for move-range.js's moveReachFt. */

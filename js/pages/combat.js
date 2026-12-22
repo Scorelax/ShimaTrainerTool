@@ -9,7 +9,7 @@ import { showMovePopup, playBattleAnimationFloating } from '../utils/move-popup.
 import { spriteMediaHtml } from '../utils/sprite-media.js';
 import { preloadBattleAnimation } from '../utils/battle-animation.js';
 import { multiplyDiceString, addDiceString, terrainDamageNote, weatherMoveType, weatherRequirementUnmet, roundRequirementUnmet, selfRequirementUnmet, zoneRuleActive, isMeleeMoveRow, tierAt } from '../utils/move-effects.js';
-import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost } from '../utils/ability-mods.js';
+import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost, abilityGateToggles, negatingConeOver } from '../utils/ability-mods.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { showCombatConfirm, showCombatAlert, showCombatPrompt } from '../utils/combat-alert.js';
 import { beginMove, commitMove } from '../utils/move-commit.js';
@@ -1382,6 +1382,12 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
           return used.length ? `<button class="combat-basic-action-btn" data-action="ability" data-combatant-id="${c.id}" ${isActive || dmAnyTime ? '' : 'disabled'}
             title="Use ${used[0].ability}">🌀 ${used[0].ability}</button>` : '';
         })()}
+        ${abilityGateToggles(c).map((g, i) => `<button class="combat-basic-action-btn" data-action="ability-gate:${i}" data-combatant-id="${c.id}"
+          title="${g.ability}: switch this on or off">👁 ${g.text}: ${g.on ? 'yes' : 'no'}</button>`).join('')}
+        ${c.mischief?.next ? `<button class="combat-basic-action-btn" data-action="mischief-next" data-combatant-id="${c.id}"
+          title="${c.mischief.ability}: it may take its turn whenever it wants">🎭 ${c.mischief.next}</button>` : ''}
+        ${c.mischief?.last ? `<button class="combat-basic-action-btn" data-action="mischief-last" data-combatant-id="${c.id}"
+          title="${c.mischief.ability}: it may take its turn whenever it wants">🎭 Go last</button>` : ''}
       </div>
     </div>` : '';
 
@@ -2225,7 +2231,8 @@ export function attachBattleListeners(state, { onDamageResolved, onSaveTriggered
         } else if (_onBasicAction) {
           const action = basicAction.dataset.action;
           // (Disengage and Dash ask anyway -- combat-wip.js puts the "not its turn" warning in that question instead)
-          if (action === 'disengage' || action === 'dash') _onBasicAction(action, id);
+          // (an ability's on/off switch and Mischief Maker's turn choice happen outside its turn -- no question)
+          if (action === 'disengage' || action === 'dash' || action.startsWith('ability-gate') || action.startsWith('mischief')) _onBasicAction(action, id);
           else _okOutOfTurn(state.combatants.find(x => x.id === id)).then(ok => { if (ok) _onBasicAction(action, id); });
         }
         return;
@@ -3320,6 +3327,8 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     : c.reacting === false && moveEffectsFor(moveName).some(e => e.kind === 'block_attack' || e.kind === 'damage_multiplier')
       ? `${moveName} only works as a reaction -- press React when an attack comes`
     : (c.disabledMoves || []).includes(moveName) ? `${moveName} is disabled right now`
+    // Negating Cone: "all moves that are not normal type are negated within the affected area" (the beholder's own aren't).
+    : _isSharedCombat && move.type !== 'Normal' && negatingConeOver(c.id, c.id) ? `${negatingConeOver(c.id, c.id)}: non-normal moves don't work inside its cone`
     // Truant: "cannot use the same move in back to back rounds" (combat-wip.js bridges last round's moves).
     : c.repeatBlocked?.moves?.includes(moveName) ? `${c.repeatBlocked.ability}: ${c.name} used ${moveName} last round -- not twice in a row`
     : c.lockedMove && c.lockedMove !== moveName ? `Only ${c.lockedMove} can be used right now`

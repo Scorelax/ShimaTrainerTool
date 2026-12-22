@@ -192,6 +192,9 @@ def gate_holds(state, pid, p, gate, target=None):
         return (state.get('round') or 1) <= gate.get('n', 0)  # Slow Start: the first two rounds
     if t == 'environment' and set(gate.get('any') or []) == {'outside'}:
         return True  # "enters an outside battle": nearly every battle map is outdoors -- the log says so, the DM can clear it
+    if t == 'dm_confirms':
+        # Switched on and off from the creature's card (set-ability-gate): Reality Weaver's "third eye is open".
+        return bool((p.get('abilityGates') or {}).get(gate.get('text') or ''))
     if t == 'self_weather_contains' and weather_abilities_off(state):
         return False  # Air Lock / Cloud Nine: weather-related abilities do nothing while it's in the battle
     if t in ('self_weather_contains', 'self_terrain_contains'):
@@ -276,6 +279,40 @@ def weather_type(state, pid, p):
 def inverts_stat_changes(state, pid, p):
     """Contrary: "moves that affect this Pokemon's stats have the opposite effect" -- the ability name, or None."""
     return next((ab for ab, _ in passive_effects(state, pid, p, {'invert_stat_changes'})), None)
+
+
+def gate_texts(p):
+    """The DM-confirmed gates the participant's ability has ({text: ability}) -- the ones its card can switch on."""
+    out = {}
+    def walk(gates, ab):
+        for g in gates or []:
+            if g.get('type') == 'dm_confirms' and g.get('text'):
+                out[g['text']] = ab
+            walk(g.get('gates'), ab)
+            if g.get('gate'):
+                walk([g['gate']], ab)
+    for ab, e in ability_effects(p):
+        walk(e.get('while'), ab)
+    return out
+
+
+def presence_areas(state, mover_id, hostile):
+    """Abyssal Presence: "the area within 60 feet of this Pokemon is considered difficult terrain for creatures it
+    chooses" -- [(holder id, radius ft), ...] that slow `mover_id` (the holder chooses its enemies). `hostile(state, a, b)`
+    is routes_combat's."""
+    mover = state['participants'].get(mover_id) or {}
+    out = []
+    for pid, p in state['participants'].items():
+        if pid == mover_id or p.get('status') != 'participating':
+            continue
+        for _, e in ability_effects(p):
+            if e.get('kind') != 'difficult_terrain' or (e.get('when') or {}).get('type', 'passive') != 'passive':
+                continue
+            if e.get('target') in ('chosen', 'enemies') and not hostile(state, p, mover):
+                continue
+            if gates_hold(state, pid, p, e):
+                out.append((pid, e.get('radiusFt') or 0))
+    return out
 
 
 def no_repeat_move(state, pid, p):

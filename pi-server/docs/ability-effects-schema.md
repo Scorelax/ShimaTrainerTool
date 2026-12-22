@@ -113,6 +113,23 @@ Status 2026-10-09: all 348 abilities done -- 305 with effects, 43 `unknown`, 18 
     holder's token facing -- non-Normal moves blocked for users in it and targets in it, the holder's own excepted),
     Winter Roots (`allyDrainHealers` after a fractionOfDamage heal), Fortune's Favor + Reality Weaver through
     `js/utils/reroll-check.js` (the attack roll in target-picker and the save popup ask before the roll counts).
+- The user's answers (2026-12-22, `migrate_abilities_v5.py`):
+  - A save's `dc` may be `{"score": "CON"}` = the holder's own score in that ability (abilities.py `save_dc`,
+    ability-mods.js `abilitySaveDc`) -- Frigid Aura, Vector (CON), Peace Aura, Royal Decree (WIS).
+  - Turn-aura saves (`creature_start/end_of_turn_within` with a known DC: Peace Aura, Freezing Aura, Time Warp) are
+    asked on the saver's screen at its turn start / End Turn (combat-wip.js `_promptAuraTurnSaves`); the server only
+    reminds for the rest. Damage dice are the holder's controller's roll, `halfOnSave` halves on a pass.
+  - Condition `options` (Vector): the holder's controller picks one (prompt kind `pick`); `bypassShieldFailBy` --
+    failing the save by that much gets through Safeguard / Mist (`ignoreShield`).
+  - `switch_locked` auras (Arena Trap, Shadow Tag; enemies only, Arena Trap grounded only) refuse a plain ⇄ switch
+    (abilities.py `switch_lock`); a move that switches still works.
+  - Battle Tactics: `damaged` + `crossesBelowFraction` 0.5, once per battle; hurt on another's turn, the extra action
+    is carried to its own next turn (`extraActionNextTurn`, logged as its turn starts).
+  - Damage auras are `others` (Dark Aura, Fairy Aura, Gravity Well): never the holder's own moves.
+  - Molten Armor: a Fire hit gives it `superheated` for a round; while it has that, its melee attacks get
+    1d6 + proficiency fire (scaling by level).
+  - The attacker's `ignore_resistance` / `ignore_immunity` take a `nameMatch` filter (Reality Ripper: "slash"); an
+    `ignore_immunity` without moveTypes / vsTypes gets through any immunity.
 - Not modelled at all yet: item-driven triggers (berry_eaten, enemy_used_consumable_item -- Klutz, Unnerve, Multitype,
   RKS System, Pickup, Cheek Pouch, Gluttony, Harvest wait for the items work); environment gates other than `outside`
   (water, desert, arctic... -- only the weather half of those `any_of` gates works); Abyssal Presence's "dim light is

@@ -440,6 +440,49 @@ export function allyDrainHealers(healed, healedHp) {
   return out;
 }
 
+/** An ability save's DC: a number, or `{ score: 'CON' }` -- the holder's own score in that ability (the user's call,
+ * 2026-12-22: 17 CON makes Frigid Aura DC 17). null when there's none (the table's). Mirrors abilities.py's save_dc. */
+export function abilitySaveDc(holder, save) {
+  const dc = save?.dc;
+  if (dc && typeof dc === 'object' && dc.score) {
+    const n = parseInt(_live(holder)?.[String(dc.score).toLowerCase()], 10);
+    return Number.isFinite(n) ? n : null;
+  }
+  const n = dc == null ? NaN : Number(dc);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Other creatures' auras with a save when `p` starts / ends its turn near them (`timing` 'start_of_turn' /
+ * 'end_of_turn' -- Peace Aura, Freezing Aura, Time Warp): [{ holder, ability, save, dc, effects: [{ index, effect }] }],
+ * one save per ability. The server leaves exactly these to the saver's screen (routes_combat's _ability_turn_auras). */
+export function turnAuraSaves(p, timing) {
+  const me = _live(p);
+  const when = `creature_${timing === 'end_of_turn' ? 'end' : 'start'}_of_turn_within`;
+  const out = [];
+  for (const h of Object.values(_session?.participants || {})) {
+    if (h.id === me.id || h.status !== 'participating') continue;
+    for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
+      if (e.when?.type !== when || !e.save || e.optional || e.chance) continue;
+      if (!['condition', 'roll', 'stat', 'deal_damage'].includes(e.kind)) continue;
+      const dc = abilitySaveDc(h, e.save);
+      if (dc == null) continue;
+      if (e.target === 'enemies' && _allied(h, me)) continue;
+      if (e.target === 'allies' && !_allied(h, me)) continue;
+      if (e.radiusFt != null) {
+        const ft = _feetBetween(h, me);
+        if (ft == null || ft > e.radiusFt) continue;
+      }
+      const wanted = e.targetFilter?.conditions;
+      if (wanted && !_statuses(me).some(s => s.kind === 'condition' && wanted.includes(s.apply))) continue;
+      if (!_gatesHold(h, e, null)) continue;
+      let group = out.find(g => g.holder.id === h.id && g.ability === ability);
+      if (!group) out.push(group = { holder: h, ability, save: e.save, dc, effects: [] });
+      group.effects.push({ index, effect: e });
+    }
+  }
+  return out;
+}
+
 /** Extra melee reach from the creature's ability (Long Reach: +5ft on melee attacks), for move-range.js's moveReachFt. */
 export function abilityReachFt(p) {
   return abilityEffectsOf(p).reduce((sum, { effect: e }) => sum

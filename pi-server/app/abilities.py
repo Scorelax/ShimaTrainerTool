@@ -122,6 +122,50 @@ def triggered(state, pid, event):
             if (e.get('when') or {}).get('type') == event and gates_hold(state, pid, p, e)]
 
 
+def save_dc(holder, save):
+    """An ability save's DC: a number, or `{"score": "CON"}` -- the holder's own score in that ability (the user's call,
+    2026-12-22: Frigid Aura's holder with 17 CON makes it DC 17). None when there is none (the table's)."""
+    dc = (save or {}).get('dc')
+    if isinstance(dc, dict) and dc.get('score'):
+        try:
+            return int(holder.get(str(dc['score']).lower()))
+        except (TypeError, ValueError):
+            return None
+    try:
+        return int(dc) if dc is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def switch_lock(state, pid, distance_ft, hostile):
+    """Arena Trap / Shadow Tag: "creatures within 50 feet may not flee or switch out, except by item, move or ability"
+    -- (ability, holder name) keeping `pid` in the battle, or None. Only the holder's enemies (the user's call,
+    2026-12-22); Arena Trap's `targetFilter.grounded` lets a flyer / levitating creature go."""
+    me = state['participants'].get(pid) or {}
+    for hid, h in state['participants'].items():
+        if hid == pid or h.get('status') != 'participating':
+            continue
+        for ab, e in ability_effects(h):
+            if e.get('kind') != 'condition' or e.get('apply') != 'switch_locked' or (e.get('when') or {}).get('type', 'passive') != 'passive':
+                continue
+            if e.get('target') == 'enemies' and not hostile(state, h, me):
+                continue
+            if (e.get('targetFilter') or {}).get('grounded') and not _grounded(state, pid, me):
+                continue
+            ft = distance_ft(state, hid, pid)
+            if e.get('radiusFt') is not None and (ft is None or ft > e['radiusFt']):
+                continue
+            if gates_hold(state, hid, h, e):
+                return ab, h.get('name')
+    return None
+
+
+def _grounded(state, pid, p):
+    from .conditions import is_grounded
+    tok = ((state.get('board') or {}).get('tokens') or {}).get(pid) or {}
+    return is_grounded(p) and not (tok.get('z') or 0) > 0
+
+
 def resolve_amount(p, amount):
     """A fixed amount the server can work out by itself, or None when it needs a roll (dice) or a number only the
     table knows (a share of damage dealt)."""
@@ -436,14 +480,19 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
         if (e.get('when') or {}).get('type') != 'passive' or e.get('target', 'self') != 'self':
             continue
         f = e.get('filter') or {}
-        if set(f) - {'damaging', 'moveTypes'}:
-            continue  # slashing & co. -- not something the server can tell from the move
+        if set(f) - {'damaging', 'moveTypes', 'nameMatch'}:
+            continue  # something the server can't tell from the move
         if f.get('moveTypes') and mtype not in {x.lower() for x in f['moveTypes']}:
+            continue
+        # Reality Ripper's "slashing attacks": moves with "slash" in the name (the user's call, 2026-12-22)
+        if f.get('nameMatch') and not any(s.lower() in name.lower() for s in f['nameMatch']):
             continue
         if not gates_hold(state, attacker_id, attacker, e, target):
             continue
-        if e.get('kind') == 'ignore_immunity' and multiplier == 0 and mtype in {x.lower() for x in e.get('moveTypes') or []} \
-                and _types(target) & {x.lower() for x in e.get('vsTypes') or []}:
+        # Scrappy & co. name the move types and the types they hit through; without them (Reality Ripper) any immunity.
+        general = not e.get('moveTypes') and not e.get('vsTypes')
+        if e.get('kind') == 'ignore_immunity' and multiplier == 0 and (general or (
+                mtype in {x.lower() for x in e.get('moveTypes') or []} and _types(target) & {x.lower() for x in e.get('vsTypes') or []})):
             multiplier = 1
             notes.append(f'{ab}: hits through the immunity')
         elif e.get('kind') == 'ignore_resistance' and multiplier == 0.5:

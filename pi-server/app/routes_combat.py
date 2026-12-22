@@ -1221,7 +1221,7 @@ def _ask_prompt(state, prompt_id, pid, kind, args_json, asked_by):
     p = state['participants'].get(pid)
     if not p:
         raise ValueError('Unknown participant: ' + pid)
-    if kind not in ('roll', 'confirm', 'save'):
+    if kind not in ('roll', 'confirm', 'save', 'pick'):
         raise ValueError('Unknown prompt kind: ' + kind)
     state.setdefault('pendingPrompts', {})[prompt_id] = {
         'id': prompt_id, 'participantId': pid, 'owner': p.get('owner') or '', 'kind': kind,
@@ -2067,6 +2067,10 @@ def _switch_pokemon(state, out_id, in_id, pass_statuses=False, col=None, row=Non
     held = next((s for s in _statuses_of(out) if s.get('noSwitch')), None)
     if held:
         raise ValueError(f"{out['name']} can't be switched out ({held.get('moveName') or held.get('apply') or 'an effect'})")
+    # Arena Trap / Shadow Tag: not by a plain switch -- a move (U-turn, Baton Pass...) still gets it out.
+    lock = None if move_name else abilities.switch_lock(state, out_id, _grid_distance_ft, _hostile)
+    if lock:
+        raise ValueError(f"{out['name']} can't be switched out: {lock[1]}'s {lock[0]} holds it (a move can still do it)")
     pending = {'outId': out_id, 'inId': in_id, 'pass': bool(pass_statuses), 'place': _switch_placement(state, out, inn, col, row)}
 
     if state.get('started') and out_id in state['board']['tokens'] and not state.get('pendingReaction'):
@@ -2569,6 +2573,10 @@ def _advance_turn(state, after_departure=None):
     starting_id = state['turnOrder'][state['turnIndex']]
     _custom_status_point(state, 'turn_start', starting_id)
     _perish_song_due(state, starting_id)
+    starter = state['participants'].get(starting_id) or {}
+    if starter.get('extraActionNextTurn'):
+        _log_event(state, 'ability', text=f"{starter['name']}'s {starter.pop('extraActionNextTurn')}: it has one extra action this turn",
+                   actorId=starting_id, actorName=starter.get('name'))
     _ability_auto(state, starting_id, 'start_of_turn')  # Chlorophyll, Psychic Barrier, Energy Intensive, Cosmic Slumber
     _ability_turn_auras(state, starting_id, 'start')  # Frigid Aura, Time Warp
     _expire_fields(state, starting_id)
@@ -3675,7 +3683,7 @@ def _apply_status(state, target_id, spec):
     if spec.get('kind') not in _STATUS_KINDS:
         raise ValueError('status kind must be condition, stat, roll, temp_hp or heal')
     spec = _contrary_spec(state, target_id, target, spec)  # before Mist & co. judge whether it lowers a stat
-    shield = blocking_shield(target, target_id, spec)
+    shield = None if spec.pop('ignoreShield', False) else blocking_shield(target, target_id, spec)
     if shield:
         # Mist/Safeguard -- a standing protection blocks THIS apply outright,
         # same "the app enforces what the rules say, no dice involved"
@@ -4620,6 +4628,9 @@ def _ability_start_of_round(state):
             _ability_auto(state, pid, 'start_of_round')
 
 
+_CLIENT_AURA_SAVE_KINDS = ('condition', 'roll', 'stat', 'deal_damage')
+
+
 def _ability_turn_auras(state, pid, point):
     """Other creatures' auras when `pid` starts / ends its turn near them (`creature_<point>_of_turn_within`):
     Bad Dreams' damage to a sleeping enemy and Frigid Aura's speed drop are applied; ones with a save (Time Warp,
@@ -4643,6 +4654,9 @@ def _ability_turn_auras(state, pid, point):
             if wanted and not any(s.get('kind') == 'condition' and s.get('apply') in wanted for s in _statuses_of(creature)):
                 continue
             amount = abilities.resolve_amount(holder, e.get('amount'))
+            if e.get('save') and not e.get('optional') and not e.get('chance') and abilities.save_dc(holder, e['save']) is not None \
+                    and e.get('kind') in _CLIENT_AURA_SAVE_KINDS:
+                continue  # the saver's own screen asks it (combat-wip.js _promptAuraTurnSaves) -- Peace Aura, Freezing Aura
             if e.get('save') or e.get('optional') or e.get('chance'):
                 _ability_reminder(state, hid, ab, e, about_id=pid)
             elif e.get('kind') == 'deal_damage' and amount:
@@ -4810,8 +4824,14 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
                        actorId=holder_id, actorName=holder['name'], targetId=target_id, targetName=target['name'])
         return
     if kind == 'extra_action':
-        target['actionUsed'] = False
-        _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: {target['name']} may take another action", actorId=holder_id, actorName=holder['name'])
+        if _holds_floor(state, target_id) or (when.get('type') not in ('damaged', 'hit_by')):
+            target['actionUsed'] = False
+            _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: {target['name']} may take another action", actorId=holder_id, actorName=holder['name'])
+        else:
+            # Battle Tactics, hurt on someone else's turn: the action comes on its own next turn.
+            target['extraActionNextTurn'] = ab
+            _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: {target['name']} gets an extra action on its next turn",
+                       actorId=holder_id, actorName=holder['name'])
         return
     if kind == 'cure_condition':
         for s in [s for s in _statuses_of(target) if s.get('kind') == 'condition' and (
@@ -4839,9 +4859,19 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
     elif kind == 'condition':
         # Cursed Body's move_disabled names the move that just hit, Color Change's type_changed the type that hit it --
         # the client sends either as `value` (`valueFrom` in the data).
-        cond_value = value_text if value_text and (e.get('apply') == 'move_disabled' or e.get('valueFrom')) else e.get('value')
-        _apply_status(state, target_id, {**spec_base, 'kind': 'condition', 'apply': e.get('apply'),
-                                         **({'value': cond_value} if cond_value is not None else {})})
+        apply, cond_value = e.get('apply'), None
+        if e.get('options'):
+            # Vector: the holder picks one (sent as `value`); `amount` = how much the save failed by -- by
+            # `bypassShieldFailBy` or more it gets through Safeguard and the like.
+            if value_text not in e['options']:
+                raise ValueError(f"{ab} gives one of: {', '.join(e['options'])}")
+            apply = value_text
+        else:
+            cond_value = value_text if value_text and (e.get('apply') == 'move_disabled' or e.get('valueFrom')) else e.get('value')
+        bypass = e.get('bypassShieldFailBy') is not None and (amount or 0) >= e['bypassShieldFailBy']
+        _apply_status(state, target_id, {**spec_base, 'kind': 'condition', 'apply': apply,
+                                         **({'value': cond_value} if cond_value is not None else {}),
+                                         **({'ignoreShield': True} if bypass else {})})
     elif kind == 'stat':
         _ability_stat(state, holder_id, target_id, ab, e)
     elif kind == 'roll':

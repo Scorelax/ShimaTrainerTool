@@ -87,6 +87,10 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   reaction to make a d20 roll within 60ft be rolled again), and 🎭 lets a Mischief Maker Pokémon go next, go last, or
   take the first turn of the next round. Negating Cone (a bonus action) points where its token faces, so turn the token
   to aim it. Abilities tied to held items (Klutz, Unnerve, Pickup, Gluttony, Harvest...) are still up to the table.
+  Some ability saves use the holder's own score as the DC (Frigid Aura and Vector: its CON score; Peace Aura and Royal
+  Decree: its WIS score). Aura saves at the start or end of a creature's turn (Peace Aura, Freezing Aura, Time Warp)
+  pop up on that creature's screen. Arena Trap and Shadow Tag stop the enemies near them from using ⇄ Switch, but a
+  move like U-turn still works.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
   button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
   work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.

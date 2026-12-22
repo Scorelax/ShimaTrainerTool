@@ -332,7 +332,7 @@
       "type": "passive"
      },
      "kind": "condition",
-     "target": "all",
+     "target": "enemies",
      "radiusFt": 50,
      "targetFilter": {
       "grounded": true
@@ -340,11 +340,7 @@
      "apply": "switch_locked",
      "note": "Can still leave by item, move or ability."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "\"Grounded creatures within 50 ft\" -- does that include its own allies, or only opponents?"
-   }
+   ]
   },
   {
    "name": "Aroma Veil",
@@ -508,21 +504,17 @@
    "effects": [
     {
      "when": {
-      "type": "passive"
+      "type": "damaged",
+      "crossesBelowFraction": 0.5
      },
-     "while": [
-      {
-       "type": "self_hp_below",
-       "fraction": 0.5
-      }
-     ],
-     "kind": "extra_action"
+     "kind": "extra_action",
+     "limit": {
+      "uses": 1,
+      "per": "battle"
+     },
+     "note": "Once: the first time its HP drops below half. On another creature's turn, it gets the action on its own next turn."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "One extra action every turn while below 50% HP, or a single extra action when it first drops below?"
-   }
+   ]
   },
   {
    "name": "Beast Boost",
@@ -1348,7 +1340,7 @@
       "type": "passive"
      },
      "kind": "damage_mod",
-     "target": "all",
+     "target": "others",
      "radiusFt": 100,
      "totalMultiplier": 2,
      "filter": {
@@ -1356,13 +1348,10 @@
        "Dark"
       ],
       "damaging": true
-     }
+     },
+     "note": "Other creatures' dark moves only -- its own are not doubled."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "Does it also double its own dark moves? (Fairy Aura excludes its own.)"
-   }
+   ]
   },
   {
    "name": "Dark Native",
@@ -1607,11 +1596,7 @@
       }
      ]
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "\"Normal attacks\" -- normal-TYPE moves, or any ordinary attack?"
-   }
+   ]
   },
   {
    "name": "Dream Walker",
@@ -1998,11 +1983,7 @@
      },
      "note": "\"By other creatures\" -- its own fairy moves are not doubled."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "\"Fairy moves by OTHER creatures\" are doubled (not its own), while Dark Aura says \"allies or opponents\". Intentional?"
-   }
+   ]
   },
   {
    "name": "Fairy Breath",
@@ -2756,7 +2737,9 @@
      "target": "attacker",
      "save": {
       "ability": "CON",
-      "dc": null
+      "dc": {
+       "score": "CON"
+      }
      },
      "apply": "slowed",
      "ends": [
@@ -2766,14 +2749,9 @@
        "point": "end",
        "count": 1
       }
-     ],
-     "note": "DC not given -- see review."
+     ]
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "The CON save against becoming slowed has no DC. What is it?"
-   }
+   ]
   },
   {
    "name": "Frisk",
@@ -3013,7 +2991,7 @@
       "type": "passive"
      },
      "kind": "damage_mod",
-     "target": "all",
+     "target": "others",
      "radiusFt": 100,
      "totalMultiplier": 1.5,
      "filter": {
@@ -3022,7 +3000,7 @@
       ],
       "damaging": true
      },
-     "note": "Rounded down."
+     "note": "Rounded down. Other creatures' rock moves only -- its own are not boosted."
     },
     {
      "when": {
@@ -4662,6 +4640,29 @@
        "Fire"
       ]
      },
+     "kind": "condition",
+     "target": "self",
+     "apply": "superheated",
+     "ends": [
+      {
+       "type": "rounds",
+       "n": 1
+      }
+     ],
+     "note": "Lava superheats it too -- add the condition by hand."
+    },
+    {
+     "when": {
+      "type": "passive"
+     },
+     "while": [
+      {
+       "type": "self_status",
+       "any": [
+        "superheated"
+       ]
+      }
+     ],
      "kind": "damage_mod",
      "extraDice": "1d6",
      "flatBonus": "proficiency",
@@ -4670,21 +4671,15 @@
       "melee": true
      },
      "scaling": {
-      "note": "+1d6 at every odd level above 10"
+      "11": "2d6",
+      "13": "3d6",
+      "15": "4d6",
+      "17": "5d6",
+      "19": "6d6"
      },
-     "ends": [
-      {
-       "type": "rounds",
-       "n": 1
-      }
-     ],
-     "note": "Read as its own melee attacks -- see review. Also lava."
+     "note": "Its own melee attacks while superheated: +1d6 + proficiency fire, +1d6 at every odd level above 10."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "While superheated, is the extra fire damage on ITS melee attacks, or on melee attacks made against it?"
-   }
+   ]
   },
   {
    "name": "Moody",
@@ -5205,14 +5200,16 @@
    "effects": [
     {
      "when": {
-      "type": "start_of_turn"
+      "type": "creature_start_of_turn_within"
      },
      "kind": "roll",
      "target": "enemies",
      "radiusFt": 30,
      "save": {
       "ability": "WIS",
-      "dc": null
+      "dc": {
+       "score": "WIS"
+      }
      },
      "roll": "disadvantage",
      "on": "attack_rolls",
@@ -5224,13 +5221,9 @@
        "count": 1
       }
      ],
-     "note": "Until the start of THEIR next turn. DC not given -- see review."
+     "note": "Each enemy saves as it starts its turn within 30ft; the DC is its WIS score."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "No save DC is given. What is it (e.g. 8 + proficiency + WIS)? And \"at the beginning of each turn\" -- each of this Pokemon's turns, or each creature's turn?"
-   }
+   ]
   },
   {
    "name": "Perfect Memory",
@@ -6178,7 +6171,9 @@
      },
      "kind": "ignore_resistance",
      "filter": {
-      "slashing": true
+      "nameMatch": [
+       "slash"
+      ]
      }
     },
     {
@@ -6187,7 +6182,9 @@
      },
      "kind": "ignore_immunity",
      "filter": {
-      "slashing": true
+      "nameMatch": [
+       "slash"
+      ]
      }
     },
     {
@@ -6197,11 +6194,7 @@
      "kind": "manual",
      "note": "Can hit creatures in the Ethereal Plane."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "Which moves count as \"slashing attacks\"? (Slash, Night Slash, the Claw and Cutter moves, Leaf Blade ...?)"
-   }
+   ]
   },
   {
    "name": "Reality Weaver",
@@ -6454,7 +6447,9 @@
      "radiusFt": 30,
      "save": {
       "ability": "WIS",
-      "dc": null
+      "dc": {
+       "score": "WIS"
+      }
      },
      "apply": "commanded",
      "limit": {
@@ -6465,7 +6460,7 @@
    ],
    "review": {
     "with": "Benjakronk",
-    "question": "What is the WIS save DC, and what kind of command (one word like Command, or anything)?"
+    "question": "What kind of command can it give (one word like the move Command, or anything)?"
    }
   },
   {
@@ -6994,16 +6989,12 @@
       "type": "passive"
      },
      "kind": "condition",
-     "target": "all",
+     "target": "enemies",
      "radiusFt": 50,
      "apply": "switch_locked",
      "note": "Can still leave by item, move or ability."
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "\"Creatures within 50 ft\" -- does that include its own allies, or only opponents?"
-   }
+   ]
   },
   {
    "name": "Shadow Veil",
@@ -8950,7 +8941,9 @@
      "target": "target",
      "save": {
       "ability": "CON",
-      "dc": null
+      "dc": {
+       "score": "CON"
+      }
      },
      "options": [
       "poisoned",
@@ -8962,13 +8955,10 @@
        "type": "long_rest"
       }
      ],
-     "note": "Failing by 5 or more bypasses defences like Safeguard. Slowed here = half movement."
+     "note": "Failing by 5 or more bypasses defences like Safeguard. Slowed here = half movement.",
+     "bypassShieldFailBy": 5
     }
-   ],
-   "review": {
-    "with": "Benjakronk",
-    "question": "What is the CON save DC?"
-   }
+   ]
   },
   {
    "name": "Victory Star",

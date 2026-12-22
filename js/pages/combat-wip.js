@@ -25,7 +25,7 @@ import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
 import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
-  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver } from '../utils/ability-mods.js';
+  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -3652,6 +3652,7 @@ function _endTurn(endBtn, ctx, advance) {
     .then(() => _promptTurnHeals(endingId, 'end_of_turn'))
     .then(() => _promptSleepCheck(endingId))
     .then(() => _promptAbilityTurn(endingId, 'end_of_turn')) // Shed Skin
+    .then(() => _promptAuraTurnSaves(endingId, 'end_of_turn')) // Freezing Aura
     .then(advance)
     .then(() => { if (nextId && nextId !== endingId && !endingHasIngrain) _setFocus(nextId); })
     .catch((err) => {
@@ -4329,6 +4330,36 @@ function _saveRollNote(outcome) {
 
 /** The ability of the first save-based effect on `moveName` ("WIS", ...), so the
  * save popup can add the target's modifier for it. null when the move has none. */
+/** Other creatures' auras with a save as `pid` starts / ends its turn near them (ability-mods.js turnAuraSaves --
+ * Peace Aura's disadvantage, Freezing Aura's freeze, Time Warp's damage and slow): the save on this screen (the saver's),
+ * then the server applies what a failure brings. Damage dice are rolled by the aura's controller; `halfOnSave` damage
+ * lands halved on a pass. */
+async function _promptAuraTurnSaves(pid, timing) {
+  const p = session?.participants?.[pid];
+  if (!p || p.status !== 'participating') return;
+  for (const g of turnAuraSaves(p, timing)) {
+    const outcome = await confirmSecondarySave(p, p.name, {
+      dc: g.dc, ability: g.save.ability, title: `${g.holder.name}'s ${g.ability} -- ${g.save.ability} save`, moveUser: g.holder,
+      vsCondition: g.effects.some(({ effect: e }) => e.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase())),
+    });
+    if (!outcome) continue;
+    for (const { index, effect: e } of g.effects) {
+      if (outcome.passed && !(e.kind === 'deal_damage' && e.halfOnSave)) continue;
+      let amount = null;
+      if (e.kind === 'deal_damage') {
+        if (!e.amount?.dice) continue;
+        const rolled = await _askOwnerOf(g.holder, 'roll', { dice: e.amount.dice, moveName: g.ability,
+          description: `${g.holder.name}'s ${g.ability} -- enter the ${e.amount.dice} damage roll${outcome.passed ? ' (halved: the save passed)' : ''}.` },
+        `${g.holder.name}'s ${g.ability} ${e.amount.dice} roll`);
+        if (rolled == null) continue;
+        amount = outcome.passed ? Math.floor(rolled / 2) : rolled;
+        if (amount <= 0) continue;
+      }
+      await CombatAPI.abilityTrigger(g.holder.id, g.ability, index, p.id, amount).catch(err => showCombatAlert(err.message, { title: g.ability }));
+    }
+  }
+}
+
 /** A d20 roll just entered for `roller` (an attack roll or a saving throw -- reroll-check.js): Fortune's Favor offers a
  * Luck Point on a 1 (the roller's own, or its Pokemon's when it's a trainer -- asked right here), and a Reality Weaver in
  * range with its third eye open and its reaction free may force a reroll (asked on its controller's screen). The server
@@ -8103,7 +8134,7 @@ async function _maybePromptStartOfTurnSaves(state) {
   const hasParalyzed = (p.statuses || []).some(s => s.kind === 'condition' && s.apply === 'paralyzed');
   const hasConfused = (p.statuses || []).some(s => s.kind === 'condition' && s.apply === 'confused');
   if (!pendingTurnSaves(p, 'start_of_turn').length && !pendingTurnHeals(p, 'start_of_turn').length && !hasParalyzed && !hasConfused
-    && !_abilityTurnPrompts(p, 'start_of_turn').length) return;
+    && !_abilityTurnPrompts(p, 'start_of_turn').length && !turnAuraSaves(p, 'start_of_turn').length) return;
   _promptingSaves = true;
   // The whole start-of-turn round of popups is one turn in the screen's popup queue (popup-queue.js), so nothing else
   // opens in between them
@@ -8112,6 +8143,7 @@ async function _maybePromptStartOfTurnSaves(state) {
       await _promptTurnSaves(activeId, 'start_of_turn');
       await _promptTurnHeals(activeId, 'start_of_turn');
       await _promptAbilityTurn(activeId, 'start_of_turn'); // Hydra's Resilience
+      await _promptAuraTurnSaves(activeId, 'start_of_turn'); // Peace Aura, Time Warp
       // Paralysis is checked first and, on a failed roll, suppresses the
       // confusion check entirely for this turn -- see _promptParalysisCheck's
       // own docstring for the rulebook's explicit ordering.
@@ -8313,7 +8345,7 @@ async function _useActivatedAbility(participantId) {
   const picked = new Map(); // one-target kind -> the creature picked (Filter System's cure and heal share it)
   for (const { index, effect: e } of effects) {
     const kind = e.target || 'self';
-    if (e.save && e.save.dc == null) { plan.push({ index, e, reminder: true }); continue; } // no DC yet (Royal Decree) -- the table's
+    if (e.save && abilitySaveDc(p, e.save) == null) { plan.push({ index, e, reminder: true }); continue; } // no DC -- the table's
     let targets = [p];
     if (_ONE_TARGET.has(kind)) {
       if (!picked.has(kind)) {
@@ -8352,7 +8384,7 @@ async function _useActivatedAbility(participantId) {
         if (!value) return;
       }
       if (e.save) {
-        const outcome = await confirmSecondarySave(t, t.name, { dc: Number(e.save.dc) || 0, ability: e.save.ability,
+        const outcome = await confirmSecondarySave(t, t.name, { dc: abilitySaveDc(p, e.save) || 0, ability: e.save.ability,
           title: `${p.name}'s ${ability} -- ${e.save.ability} save`, moveUser: p, vsCondition: e.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase()) });
         if (!outcome) return;
         if (outcome.passed) continue;
@@ -8471,6 +8503,7 @@ const _promptsShown = new Set(); // prompt ids this device already popped up
 async function _runPrompt(kind, args) {
   if (kind === 'roll') return promptValueRoll(args);
   if (kind === 'confirm') return showCombatConfirm(args.text, args.opts || {});
+  if (kind === 'pick') return pickOneMoveName(args.options || [], { title: args.title, message: args.message });
   if (kind === 'save') {
     const affected = session?.participants?.[args.affectedId];
     if (!affected) return null;
@@ -8609,7 +8642,7 @@ function _answerConcentrationChecks(s) {
   }
 }
 // The button that closes each kind's popup without an answer.
-const _PROMPT_CLOSE_BUTTON = { roll: 'healPopupClose', confirm: 'combatConfirmNo2', save: 'savePickerClose' };
+const _PROMPT_CLOSE_BUTTON = { roll: 'healPopupClose', confirm: 'combatConfirmNo2', save: 'savePickerClose', pick: 'statusPickerCancel' };
 
 function _mayBeSoftened(target) {
   return Object.values(session?.participants || {}).some(p => (p.id === target.id
@@ -8703,19 +8736,20 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
   ];
   const handled = t => _TRIGGER_KINDS.has(t.effect.kind) && !t.effect.reaction
     && (!t.effect.valueFrom || t.effect.valueFrom === 'hit_move_type') // Color Change gets the move's type below
-    && !(t.effect.save && t.effect.save.dc == null);       // a save with no DC yet (Frigid Aura -- asked of Benjakronk)
+    && !(t.effect.save && abilitySaveDc(t.holder, t.effect.save) == null); // a save with no DC -- the table's
   const fired = all.filter(handled);
   // The rest is the table's -- a reminder each (Mummy, Ether Mirror, Water Compaction, Wimp Out, Anger Point...). The
   // softening reactions (_abilityDamageReactions) and Pressure (_abilityTargetedTriggers) were already handled.
   const reminded = new Set();
   for (const { ability, index, effect: e, holder, other } of all) {
-    if (handled({ effect: e }) || e.kind === 'vp_cost_mod'
+    if (handled({ effect: e, holder }) || e.kind === 'vp_cost_mod'
       || (e.kind === 'damage_taken_mod' && (!e.ends?.length || e.ends[0].type === 'instant'))) continue;
     if (reminded.has(`${holder.id}:${ability}`)) continue;
     reminded.add(`${holder.id}:${ability}`);
     await CombatAPI.abilityReminder(holder.id, ability, index, other.id).catch(() => {});
   }
   const decided = new Map(); // ability -> did its die / save let it through (asked once)
+  const failedBy = new Map(); // ability -> how much its save was failed by (Vector: 5+ gets through Safeguard)
   for (const { ability, index, effect: e, holder, other } of fired) {
     const affected = e.target === 'attacker' || e.target === 'target' ? other : holder;
     const key = `${holder.id}:${ability}`;
@@ -8733,10 +8767,11 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
       if (ok && e.save) {
         // Made on the screen of whoever controls the saver -- save-picker.js hands it over (_remoteSaveFor).
         const outcome = await confirmSecondarySave(affected, affected.name, {
-          dc: Number(e.save.dc) || 0, ability: e.save.ability, title: `${holder.name}'s ${ability} -- ${e.save.ability} save`, moveUser: holder,
-          vsCondition: e.kind === 'condition' && NEGATIVE_CONDITION_NAMES.has(String(e.apply || '').toLowerCase()),
+          dc: abilitySaveDc(holder, e.save) || 0, ability: e.save.ability, title: `${holder.name}'s ${ability} -- ${e.save.ability} save`, moveUser: holder,
+          vsCondition: e.kind === 'condition' && (e.options || [e.apply]).some(c => NEGATIVE_CONDITION_NAMES.has(String(c || '').toLowerCase())),
         });
         ok = !!outcome && !outcome.passed;
+        if (ok) failedBy.set(key, Number(outcome.failBy) || 0);
       }
       decided.set(key, ok);
       if (!ok) continue;
@@ -8757,8 +8792,15 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
     }
     try {
       // Cursed Body: the move to disable is the one that just hit; Color Change: the type that hit it.
-      const value = e.kind === 'condition' && e.apply === 'move_disabled' ? moveName
+      let value = e.kind === 'condition' && e.apply === 'move_disabled' ? moveName
         : e.valueFrom === 'hit_move_type' ? event.moveType : null;
+      if (e.kind === 'condition' && e.options?.length) {
+        // Vector: the holder's controller picks which one (or none); the save's margin goes along as `amount`.
+        value = await _askOwnerOf(holder, 'pick', { options: e.options, title: ability,
+          message: `${affected.name} failed the save. Which condition does ${holder.name}'s ${ability} give?` }, `${holder.name}'s ${ability}`);
+        if (!value) continue;
+        amount = failedBy.get(`${holder.id}:${ability}`) || 0;
+      }
       await CombatAPI.abilityTrigger(holder.id, ability, index, affected.id, amount, value);
     } catch (err) {
       // An immunity (Limber vs Static's paralysis...) or a spent use is just reported.

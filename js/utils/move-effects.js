@@ -5,7 +5,7 @@
 // answers questions, so it can be exercised in isolation.
 
 import { CONDITION_RULES } from './condition-rules.js';
-import { abilityStatuses, abilitySpeedStatuses, saveConditionHints, ignoredConditionPenalties } from './ability-mods.js';
+import { abilityStatuses, abilitySpeedStatuses, saveConditionHints, ignoredConditionPenalties, sightDisadvantageIgnored, ignoresTargetBoosts } from './ability-mods.js';
 import { footprintForSize } from './battle-map-grid.js';
 import { abilityEntry, abilityList, nameList } from './battle-lists.js';
 
@@ -497,6 +497,9 @@ export function attackRollContext(attacker, target, moveAbilities = [], { ignore
     const condMode = _conditionRollMode(s, 'attack_rolls');
     if (condMode && !(condMode === 'disadvantage' && ignoredConditionPenalties(attacker).has(s.apply))) take(s, attacker, condMode === 'advantage' ? adv : dis);
   }
+  // Unaware: the target's boosts from this battle don't count (its own ability's -- Sand Veil -- were there from the start).
+  const unaware = attacker ? ignoresTargetBoosts(attacker) : null;
+  const keenEye = attacker ? sightDisadvantageIgnored(attacker) : null;
   for (const s of _withAbilities(target)) {
     // (a target's own all_rolls status affects ITS rolls, not attacks against it)
     if (s.kind === 'roll' && s.on === 'attacks_against') take(s, target, s.roll === 'advantage' ? adv : dis);
@@ -506,13 +509,17 @@ export function attackRollContext(attacker, target, moveAbilities = [], { ignore
       if (ignoreTargetAcBoosts && a > 0) {
         // Sacred Sword / Secret Sword / Chip Away: "ignores any boosts affecting the target's AC" -- a debuff still counts.
         ctx.notes.push(`${_sourceText(s)} (AC boost ignored)`);
+      } else if (unaware && a > 0 && !s.fromAbility) {
+        ctx.notes.push(`${_sourceText(s)} (AC boost ignored -- ${unaware})`);
       } else {
         ctx.acDelta += a;
         ctx.notes.push(_sourceText(s));
       }
     }
     const condMode = _conditionRollMode(s, 'attacks_against');
-    if (condMode) take(s, target, condMode === 'advantage' ? adv : dis);
+    if (condMode === 'disadvantage' && keenEye && s.apply === 'invisible') {
+      ctx.notes.push(`${keenEye}: no disadvantage for not seeing ${target?.name || 'the target'}`); // Keen Eye: sight
+    } else if (condMode) take(s, target, condMode === 'advantage' ? adv : dis);
   }
   return _finish(ctx, adv, dis);
 }
@@ -720,6 +727,8 @@ function _abilityMatches(s, ability) {
  * move user's "saves against its moves" advantage/disadvantage (Night Daze). */
 export function saveRollContext(saver, moveUser, ability) {
   const ctx = { modifierDelta: 0, mode: 'normal', notes: [], consume: [] };
+  // Unaware: the saver's save boosts from this battle don't count against the Unaware creature's moves.
+  const unaware = moveUser && moveUser.id !== saver?.id ? ignoresTargetBoosts(moveUser) : null;
   const adv = [], dis = [];
   const take = (s, holder, list) => {
     list.push(s);
@@ -731,14 +740,20 @@ export function saveRollContext(saver, moveUser, ability) {
     if (s.kind === 'roll' && s.on === 'saving_throws' && _abilityMatches(s, ability)) take(s, saver, s.roll === 'advantage' ? adv : dis);
     if (s.kind === 'stat' && s.stat === 'saving_throws' && _abilityMatches(s, ability) && !_isDiceAmount(s)) {
       const a = _statAmount(s, saver);
-      ctx.modifierDelta += a;
-      ctx.notes.push(_sourceText(s));
+      if (unaware && a > 0 && !s.fromAbility) {
+        ctx.notes.push(`${_sourceText(s)} (save boost ignored -- ${unaware})`);
+      } else {
+        ctx.modifierDelta += a;
+        ctx.notes.push(_sourceText(s));
+      }
     }
     const condMode = _conditionRollMode(s, 'saving_throws', ability);
     if (condMode) take(s, saver, condMode === 'advantage' ? adv : dis);
   }
   const scoreDelta = ability ? _abilityScoreDelta(saver, ability) : 0;
-  if (scoreDelta) {
+  if (scoreDelta > 0 && unaware) {
+    ctx.notes.push(`${ability} score +${scoreDelta} ignored (${unaware})`);
+  } else if (scoreDelta) {
     const base = Number(saver?.[String(ability).toLowerCase()]);
     // A score change moves the modifier by the difference of the floor((score-10)/2) steps.
     if (Number.isFinite(base)) {

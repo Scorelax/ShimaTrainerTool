@@ -9,7 +9,7 @@ import { showMovePopup, playBattleAnimationFloating } from '../utils/move-popup.
 import { spriteMediaHtml } from '../utils/sprite-media.js';
 import { preloadBattleAnimation } from '../utils/battle-animation.js';
 import { multiplyDiceString, addDiceString, terrainDamageNote, weatherMoveType, weatherRequirementUnmet, roundRequirementUnmet, selfRequirementUnmet, zoneRuleActive, isMeleeMoveRow, tierAt } from '../utils/move-effects.js';
-import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice } from '../utils/ability-mods.js';
+import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost } from '../utils/ability-mods.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { showCombatConfirm, showCombatAlert, showCombatPrompt } from '../utils/combat-alert.js';
 import { beginMove, commitMove } from '../utils/move-commit.js';
@@ -34,9 +34,20 @@ export function setBattleCardOptions(options) {
 let _moves = null;
 let _moveMap = null; // Map<name, moveData> for O(1) lookups
 
-/** True for a move whose action cost is a bonus action ("1 bonus action", ...). One per round per combatant. */
-function _isBonusActionMove(moveName) {
-  return /bonus action/i.test(_moveMap?.get(moveName)?.action || '');
+/** True for a move whose action cost is a bonus action ("1 bonus action", ...). One per round per combatant. With the
+ * combatant `c`, its ability's say counts too (_abilityActionCost): Triage / Grassy Surge make one a bonus action,
+ * Dazzling / Queen Majesty make a bonus action a standard one. */
+function _isBonusActionMove(moveName, c = null) {
+  const base = /bonus action/i.test(_moveMap?.get(moveName)?.action || '');
+  const cost = c ? _abilityActionCost(c, moveName, base) : null;
+  return cost ? cost.bonus : base;
+}
+
+/** ability-mods.js's abilityActionCost for this move -- { bonus, ability, note } or null (no ability changes it). */
+function _abilityActionCost(c, moveName, base) {
+  const cats = moveCategoriesFor(moveName);
+  const healing = cats.some(x => ['heal', 'heal_self', 'self_heal', 'drain', 'heal_target_or_aoe', 'self_potential_heal', 'potential_heal'].includes(x));
+  return abilityActionCost(c, moveName, { bonus: base, healing });
 }
 
 // Move-name -> category tags (see pi-server/docs/DnD_moves_categorized_draft.json
@@ -1327,7 +1338,7 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
           const isDiceLocked = isDice && isLocked;
           // Shared combat only (bonusActionUsed is bridged from the session) -- the one bonus action
           // per round is spent, so every bonus-action move waits until this combatant's next turn.
-          const bonusSpent = (!!c.bonusActionUsed || !!c.bonusActionBlockedBy) && _isBonusActionMove(moveName);
+          const bonusSpent = (!!c.bonusActionUsed || !!c.bonusActionBlockedBy) && _isBonusActionMove(moveName, c);
           const label = `${moveName}${chargeText}${bonusSpent ? (c.bonusActionBlockedBy ? ' (no bonus actions)' : ' (bonus action used)') : ''}`
             + (c.repeatBlocked?.moves?.includes(moveName) ? ` (${c.repeatBlocked.ability}: used last round)` : '');
           // A foreign card (see readOnly, above): no move-use flow, but tapping a move opens its popup to read, with
@@ -3283,6 +3294,14 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     negativeCondition: _moveFx.some(e => e.kind === 'condition' && e.target !== 'self'),
   }) : null;
   if (_abilityMods && _abilityMods.type !== move.type) move = { ...move, type: _abilityMods.type };
+  // Triage / Grassy Surge / Imposter / Mercury's Blessing (a bonus action), Dazzling / Queen Majesty (an action instead):
+  // the popup shows the cost that applies.
+  const _cost = _isSharedCombat ? _abilityActionCost(c, moveName, /bonus action/i.test(move.action || '')) : null;
+  if (_cost) {
+    const action = String(move.action || '1 action');
+    const swapped = _cost.bonus ? action.replace(/\b1 action\b/i, '1 bonus action') : action.replace(/\b(1 )?bonus action\b/i, '1 action');
+    move = { ...move, action: `${swapped} (${_cost.note})` };
+  }
   // Storm Surge ("only while it is raining"), Aurora Veil ("only while it is hailing"), Endeavor ("not in the first round").
   // Limit Break (below 50% HP), Dawn Burst (above 75%), Snore (asleep), Recompose (no enemy in melee range). Statuses and the
   // nearest enemy are only known in the shared battle (bridged onto `c` by combat-wip.js); unknowns never block.
@@ -3426,7 +3445,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
       }).join('')
     : '';
 
-  const _bonusSpent = _isSharedCombat && (!!c.bonusActionUsed || !!c.bonusActionBlockedBy) && _isBonusActionMove(moveName);
+  const _bonusSpent = _isSharedCombat && (!!c.bonusActionUsed || !!c.bonusActionBlockedBy) && _isBonusActionMove(moveName, c);
   // A release / follow-up / Outrage's next rampage round was paid for on the first use -- its recharge doesn't stop it.
   const _rechargeInfo = c.releasableMoves?.[moveName] ? undefined : c.rechargeStates?.[moveName];
   const chargesLeft = _rechargeInfo !== undefined ? _rechargeInfo.chargesLeft : undefined;
@@ -3680,7 +3699,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
         spend.hpTaken = spend.hpBefore - newHp; spend.vpTaken = spend.vpBefore - newVp;
         logBattleEvent({ type: 'move-used', actorId: target.id, actorName: target.name, move: usedMoveName, text: `${target.name} used ${usedMoveName} (-${vpCost} VP)`, spend });
         // Spend the session's one bonus action for the round (the server rejects a second one).
-        if (_isSharedCombat && _isBonusActionMove(usedMoveName)) {
+        if (_isSharedCombat && _isBonusActionMove(usedMoveName, target)) {
           target.bonusActionUsed = true;
           CombatAPI.useBonusAction(target.id, usedMoveName).catch(err => showCombatAlert(err.message, { title: 'Bonus action' }));
         }

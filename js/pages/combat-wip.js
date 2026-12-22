@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect } from '../utils/ability-mods.js';
+import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -4197,10 +4197,21 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
   // human (a d4 roll, a fixed cap, a miss ending the chain -- all move-
   // specific rules this app doesn't encode), same trust model as every
   // other roll in this flow.
+  // Skill Link: a combo off one attack roll (Fury Swipes, Bullet Seed, Rock Blast... -- not Double Kick's separate
+  // attacks) hits at least twice -- the second hit comes by itself, no d4 and no attack roll.
+  const linker = isSameTarget && hitTargetId ? multiHitMinimum(session?.participants?.[combatantId]) : null;
+  let linkedHits = linker && /\broll a d4\b|\brolling 1d4 on a hit\b/i.test(String(findMoveRow(moveName)?.description || '')) ? linker.min - 1 : 0;
   while (true) {
     // The turn passed meanwhile (the DM ended it): every further hit would be refused -- the chain is over.
     if (!(await _stillHasFloor(combatantId))) return;
-    const again = await showCombatConfirm(
+    const linked = linkedHits > 0 && !!hitTargetId;
+    if (linked) {
+      linkedHits -= 1;
+      const name = session?.participants?.[combatantId]?.name || '?';
+      CombatAPI.logEvent({ type: 'ability', actorId: combatantId, actorName: name, move: moveName,
+        text: `${name}'s ${linker.ability}: ${moveName} is sure to hit again` }).catch(() => {});
+    }
+    const again = linked || await showCombatConfirm(
       isSameTarget ? 'Hit the same target again?' : 'Attack again (pick a target)?',
       { title: moveName, yesLabel: 'Hit Again', noLabel: 'Stop' },
     );
@@ -4211,7 +4222,7 @@ async function _handleDamageResolved({ combatantId, moveName, move, computedData
       if (!hitTargetId) return; // nothing landed yet (missed/closed) -- no target to repeat against
       const target = session?.participants?.[hitTargetId];
       if (!target) return; // target left the battle mid-chain
-      nextPicked = await pickTargetAgain(target, target.name, { attackModifier, damageModifier, speciesName, guaranteedHit: _guaranteedHitFor(combatantId, categories, moveName), attacker: session?.participants?.[combatantId], moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice });
+      nextPicked = await pickTargetAgain(target, target.name, { attackModifier, damageModifier, speciesName, guaranteedHit: linked || _guaranteedHitFor(combatantId, categories, moveName), attacker: session?.participants?.[combatantId], moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice });
     } else {
       nextPicked = await pickTarget(combatantId, { attackModifier, damageModifier, speciesName, guaranteedHit: _guaranteedHitFor(combatantId, categories, moveName), moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice, feintMoveName: _feintMoveNameFor(combatantId) });
     }
@@ -5140,11 +5151,27 @@ async function _contestedRoll(reactorId, moveName, w) {
   return { won };
 }
 
+const _pureWatersSaid = new Set(); // one log line per use, however many targets it hit
+
 async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
   // Protect, Endure, King's Shield...: after the first use this battle the move only works on a d20 roll.
   const repeatRule = moveFlagsFor(moveName).repeatUse;
   const repeat = repeatRule ? await _repeatUseCheck(attackerId, moveName, repeatRule) : 'ok';
   if (repeat === 'fail') return;
+  // Pure Waters: another creature's damaging water move within 50ft of the holder loses its secondary effects.
+  const user = session?.participants?.[attackerId];
+  const userRow = findMoveRow(moveName);
+  const pure = user && userRow && moveEffectsFor(moveName).length
+    ? secondaryEffectsSuppressed(user, moveAbilityMods(user, userRow).type, !!computedData?.damageDice) : null;
+  if (pure) {
+    const key = `${attackerId}:${moveName}:${session?.round}:${session?.turnIndex}`;
+    if (!_pureWatersSaid.has(key)) {
+      _pureWatersSaid.add(key);
+      CombatAPI.logEvent({ type: 'ability', actorId: attackerId, actorName: user.name, move: moveName,
+        text: `${pure}: ${user.name}'s ${moveName} has no secondary effects` }).catch(() => {});
+    }
+    return;
+  }
   // Weather variants (Surface Glide's "if raining, all surfaces are water", Shore Up's "doubled in a Sandstorm") are
   // resolved against the weather the user stands in, once, as the effects are offered.
   const userWeathers = weathersAffecting(session, attackerId);

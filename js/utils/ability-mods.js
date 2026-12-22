@@ -348,7 +348,80 @@ export function ignoredConditionPenalties(p) {
   for (const { effect: e } of abilityEffectsOf(p)) {
     if (e.kind === 'ignore_condition_penalties' && _isPassiveSelf(e) && _gatesHold(p, e, null)) (e.conditions || []).forEach(c => out.add(c));
   }
+  if (sightDisadvantageIgnored(p)) out.add('blinded'); // Keen Eye: a blinded attack roll has no disadvantage
   return out;
+}
+
+/** Keen Eye: "ignores disadvantage when it relates to sight" -- being blinded, attacking something invisible. The ability
+ * name, or null. */
+export function sightDisadvantageIgnored(p) {
+  const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'ignore_disadvantage' && e.source === 'sight' && _isPassiveSelf(e) && _gatesHold(p, e, null));
+  return hit ? hit.ability : null;
+}
+
+/** Unaware: "when it attacks, it ignores any stat boosts the opponent has been affected with after the start of battle --
+ * boosts to AC or saving throws the Pokemon has to make included". The ability name, or null. */
+export function ignoresTargetBoosts(p) {
+  const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'ignore_target_stat_changes' && _isPassiveSelf(e) && _gatesHold(p, e, null));
+  return hit ? hit.ability : null;
+}
+
+/** Skill Link: "combo moves that hit more than once after the same attack roll are guaranteed to hit at least twice" --
+ * { ability, min } or null. */
+export function multiHitMinimum(p) {
+  const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'multi_hit_minimum' && _isPassiveSelf(e) && _gatesHold(p, e, null));
+  return hit ? { ability: hit.ability, min: hit.effect.min || 2 } : null;
+}
+
+/** Pure Waters: "damaging water moves used by other creatures within 50ft of this Pokemon have their secondary effects
+ * removed" -- "Pure Waters (Holder)" when the attacker's move loses its effects, else null. (Its 20% more damage is the
+ * server's damage aura.) */
+export function secondaryEffectsSuppressed(attacker, moveType, damaging) {
+  if (!attacker || !damaging || !_session) return null;
+  const me = _live(attacker);
+  for (const holder of Object.values(_session.participants || {})) {
+    if (holder.status !== 'participating' || holder.id === me.id) continue;
+    for (const { ability, effect: e } of abilityEffectsOf(holder)) {
+      if (e.kind !== 'suppress_secondary_effects' || (e.when?.type || 'passive') !== 'passive') continue;
+      const types = e.filter?.moveTypes;
+      if (types && !types.map(t => t.toLowerCase()).includes(String(moveType || '').toLowerCase())) continue;
+      const ft = _feetBetween(holder, me);
+      if (e.radiusFt != null && (ft == null || ft > e.radiusFt)) continue;
+      if (_gatesHold(holder, e, null)) return `${ability} (${holder.name})`;
+    }
+  }
+  return null;
+}
+
+/** What an ability does to a move's action cost. `bonus` = the move is a bonus action by itself; `healing` = a healing or
+ * draining move (Triage). Its own Grassy Surge / Imposter / Mercury's Blessing / Triage make the move a bonus action;
+ * Dazzling / Queen Majesty -- held by anyone in the battle who can see (not blinded) -- make a bonus action a standard
+ * action. Returns { bonus, ability, note } or null when nothing changes. */
+export function abilityActionCost(combatant, moveName, { bonus = false, healing = false } = {}) {
+  if (!combatant) return null;
+  const live = _session?.participants?.[combatant.id];
+  const p = live ? { ...live, ...combatant } : combatant;
+  if (!bonus) {
+    for (const { ability, effect: e } of abilityEffectsOf(p)) {
+      if (e.kind !== 'action_cost_override' || !_isPassiveSelf(e) || !/bonus/i.test(e.to || '')) continue;
+      const f = e.filter || {};
+      if (f.moves && !f.moves.includes(moveName)) continue;
+      if (f.healing && !healing) continue;
+      if (_gatesHold(p, e, null)) return { bonus: true, ability, note: `${ability}: a bonus action` };
+    }
+    return null;
+  }
+  for (const holder of Object.values(_session?.participants || {})) {
+    if (holder.status !== 'participating' || _conds(holder).has('blinded')) continue;
+    for (const { ability, effect: e } of abilityEffectsOf(holder)) {
+      if (e.kind !== 'action_cost_override' || e.target !== 'all' || (e.when?.type || 'passive') !== 'passive') continue;
+      if (e.from && !/bonus/i.test(e.from)) continue;
+      if (_gatesHold(holder, e, null)) {
+        return { bonus: false, ability, note: `${holder.id === p.id ? ability : `${holder.name}'s ${ability}`}: an action, not a bonus action` };
+      }
+    }
+  }
+  return null;
 }
 
 // --- virtual statuses --------------------------------------------------------------------------------------------------

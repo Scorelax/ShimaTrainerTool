@@ -58,13 +58,16 @@ export function popupQueueSettled() {
 /** Awaits `promise` -- a wait on other screens (a reaction window, another player's save) -- letting queued popups open
  * meanwhile; once it's over, waits for the one that may be open to be answered before handing back. */
 export async function whileWaitingOnOthers(promise) {
+  // Called from inside the queued popup that's showing (the start-of-turn round asking the DM for Time Warp's damage
+  // roll): waiting for the queue to settle would be waiting on itself, for good -- it hands back as soon as it's answered.
+  const insideShowing = _showing;
   _waiting++;
   _pump();
   try {
     return await promise;
   } finally {
     _waiting--;
-    await popupQueueSettled();
+    if (!insideShowing) await popupQueueSettled();
   }
 }
 

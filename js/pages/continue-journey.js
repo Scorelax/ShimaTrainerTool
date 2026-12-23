@@ -7,6 +7,7 @@ import { prefetchSprite } from '../utils/sprite-media.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { allCachedPokemon, knownMoveNames, storePokemon } from '../utils/owned-pokemon.js';
 import { loadTrainer, storeTrainer } from '../utils/trainer-data.js';
+import { forgetTrainer, rememberedTrainer, rememberTrainer } from '../utils/settings.js';
 import { warmItemPictures } from '../utils/item-pictures.js';
 
 // ============================================================================
@@ -574,14 +575,18 @@ export async function renderContinueJourney() {
   return html;
 }
 
-export function attachContinueJourneyListeners() {
+/** Returns whether it's logging in by itself (the trainer this device remembers). `chooseTrainer`: show the list anyway. */
+export function attachContinueJourneyListeners({ chooseTrainer = false } = {}) {
   let selectedTrainer = null;
+  let loggingIn = false;
   let preloadedSplashImage = null;
 
   // Preload splash image in background while user selects trainer
   console.log('[Splash] Preloading splash image...');
   selectAndPreloadSplashImage().then(url => {
     preloadedSplashImage = url;
+    // (this device's own trainer: loading started before there was a picture)
+    if (loggingIn) document.getElementById('loading-screen').style.backgroundImage = `url('${url}')`;
     console.log('[Splash] Preloaded:', url);
   }).catch(err => {
     console.log('[Splash] Preload error:', err);
@@ -619,267 +624,271 @@ export function attachContinueJourneyListeners() {
     return false;
   };
 
+  // Loads the selected trainer and goes to their card
+  const logIn = async () => {
+    loggingIn = true;
+    // Show fullscreen loading background immediately with preloaded splash image
+    const loadingScreen = document.getElementById('loading-screen');
+    if (preloadedSplashImage) {
+      loadingScreen.style.backgroundImage = `url('${preloadedSplashImage}')`;
+    }
+    loadingScreen.classList.add('active');
+    updateLoadingProgress(0, 'Connecting to server...');
+
+    // Track which step we're at so the error screen can report it precisely
+    let _step = 'connecting to server';
+    const _ts  = () => new Date().toISOString();
+    const _log  = (msg, ...a) => console.log( `[Login ${_ts()}] ${msg}`, ...a);
+    const _warn = (msg, ...a) => console.warn(`[Login ${_ts()}] ⚠ ${msg}`, ...a);
+    const _err  = (msg, ...a) => console.error(`[Login ${_ts()}] ✖ ${msg}`, ...a);
+
+    const _showError = (step, err) => {
+      _err(`FAILED at step "${step}"`, err);
+      loadingScreen.classList.remove('active');
+      document.getElementById('content').innerHTML = `
+        <div style="
+          display:flex;flex-direction:column;align-items:center;justify-content:center;
+          min-height:60vh;padding:2rem;text-align:center;
+        ">
+          <div style="
+            background:rgba(30,30,40,0.95);border:2px solid #EE1515;border-radius:16px;
+            padding:2rem 2.5rem;max-width:480px;width:100%;
+            box-shadow:0 8px 32px rgba(0,0,0,0.6);
+          ">
+            <div style="font-size:2.5rem;margin-bottom:0.75rem;">⚠️</div>
+            <h2 style="color:#EE1515;margin:0 0 0.5rem;font-size:1.4rem;text-transform:uppercase;letter-spacing:1px;">
+              Failed to load
+            </h2>
+            <p style="color:#aaa;margin:0 0 0.4rem;font-size:0.9rem;">
+              Step: <strong style="color:#fff;">${step}</strong>
+            </p>
+            <p style="color:#888;font-size:0.8rem;margin:0 0 1.5rem;word-break:break-word;">
+              ${err?.message || 'Unknown error'}
+            </p>
+            <button onclick="window.location.reload()" style="
+              background:linear-gradient(135deg,#EE1515,#C91010);color:white;
+              border:none;border-radius:8px;padding:0.75rem 2rem;
+              font-size:1rem;font-weight:700;cursor:pointer;letter-spacing:0.5px;
+              text-transform:uppercase;
+            ">↺ Retry</button>
+            <p style="color:#555;font-size:0.72rem;margin:0.75rem 0 0;">
+              Check the browser console (F12) for detailed logs.
+            </p>
+          </div>
+        </div>
+      `;
+    };
+
+    try {
+      // ── Fast path: single batched request (trainer + pokemon + game data
+      //    + registered list + pokedex config in one call). Falls back to
+      //    the original multi-step flow if the backend doesn't have the
+      //    get-full route deployed yet, or if the call fails.
+      _step = 'loading trainer data';
+      updateLoadingProgress(10, 'Loading your adventure...');
+      let bundle = null;
+      try {
+        const t0 = Date.now();
+        bundle = await TrainerAPI.getFull(selectedTrainer.name);
+        if (!bundle || bundle.status !== 'success' || !bundle.trainerData || !bundle.gameData) {
+          throw new Error((bundle && bundle.message) || 'incomplete response');
+        }
+        // Reject partial bundles (e.g. a data file the Pi couldn't read) so the
+        // multi-step fallback can retry the pieces.
+        const missingData = findMissingGameData(bundle.trainerData.trainerClass, bundle.gameData);
+        if (missingData.length) {
+          throw new Error('bundle missing: ' + missingData.join(', '));
+        }
+        _log(`get-full OK in ${Date.now() - t0}ms — Pokemon: ${bundle.pokemonData?.length ?? 0}`);
+      } catch (e) {
+        _warn('Batched load unavailable, using multi-step fallback:', e.message);
+        bundle = null;
+      }
+
+      if (bundle) {
+        _step = 'storing trainer data';
+        updateLoadingProgress(40, 'Processing trainer information...');
+        storeTrainer(bundle.trainerData);
+        bundle.pokemonData.forEach((pokemon) => {
+          storePokemon(pokemon);
+        });
+        if (bundle.registeredList) {
+          sessionStorage.setItem('registeredSpecies', JSON.stringify(bundle.registeredList));
+        }
+        if (bundle.pokedexConfig) {
+          sessionStorage.setItem('pokedexConfig', JSON.stringify(bundle.pokedexConfig));
+        }
+
+        _step = 'storing game data';
+        updateLoadingProgress(70, 'Processing game data...');
+        const bundleClass = bundle.trainerData.trainerClass;
+        storeGameDataInSession(bundleClass, bundle.gameData);
+        _log('Game data stored in sessionStorage');
+
+        _step = 'syncing known moves';
+        syncKnownMovesForAllPokemon();
+        prefetchAnimatedSprites();
+
+        if (bundleClass === 'Pokemon Trainer') {
+          _step = 'preloading splash image';
+          updateLoadingProgress(90, 'Loading splash images...');
+          try {
+            const splashUrl = await selectAndPreloadSplashImage();
+            sessionStorage.setItem('preloadedSplashImage', splashUrl);
+          } catch (e) {
+            _warn('Splash preload failed:', e.message);
+          }
+        }
+
+        const route = bundleClass === 'Pokemon Trainer' ? 'trainer-card' : 'conduit-card';
+        if (route === 'trainer-card') {
+          updateLoadingProgress(95, 'Tap to continue');
+          _log('Waiting for tap before entering trainer-card');
+          showTapToContinue(loadingScreen, () => {
+            _log('Navigating to trainer-card');
+            window.dispatchEvent(new CustomEvent('navigate', { detail: { route } }));
+          }, { showPrompt: false });
+        } else {
+          updateLoadingProgress(95, 'Almost ready...');
+          _log(`Navigating to ${route}`);
+          window.dispatchEvent(new CustomEvent('navigate', { detail: { route } }));
+        }
+        return;
+      }
+
+      // ── Fallback: original multi-step flow ────────────────────────────────
+      // ── Step 1: Trainer + Pokemon data ────────────────────────────────────
+      _step = 'loading trainer data';
+      _log(`Fetching trainer "${selectedTrainer.name}"...`);
+      updateLoadingProgress(10, 'Loading trainer data...');
+      const t1 = Date.now();
+      const response = await TrainerAPI.get(selectedTrainer.name);
+      _log(`Trainer data OK in ${Date.now()-t1}ms — Pokemon: ${response.data.pokemonData?.length ?? 0}, trainer: ${response.data.trainerData?.name ?? '?'}`);
+
+      _step = 'storing trainer data';
+      storeTrainer(response.data.trainerData);
+      response.data.pokemonData.forEach((pokemon) => {
+        storePokemon(pokemon);
+      });
+      _log(`Stored trainerData + ${response.data.pokemonData.length} pokemon_* keys`);
+
+      updateLoadingProgress(30, 'Processing trainer information...');
+
+      // ── Step 2 (optional): Complete Pokemon list ──────────────────────────
+      _step = 'caching complete Pokemon list';
+      updateLoadingProgress(50, 'Loading Pokemon data...');
+      try {
+        _log('Fetching complete Pokemon list...');
+        const t2 = Date.now();
+        const completePokemonData = await import('../api.js').then(m => m.PokemonAPI.getRegisteredList());
+        if (completePokemonData.status === 'success') {
+          sessionStorage.setItem('registeredSpecies', JSON.stringify(completePokemonData.data));
+          _log(`Complete Pokemon list cached: ${completePokemonData.data.length} entries in ${Date.now()-t2}ms`);
+        } else {
+          _warn('Complete Pokemon list — unexpected status:', completePokemonData.status);
+        }
+      } catch (e) {
+        _warn('Optional step skipped (complete Pokemon list):', e.message);
+      }
+
+      // ── Step 3 (optional): Pokedex config ────────────────────────────────
+      _step = 'caching Pokedex config';
+      try {
+        _log('Fetching Pokedex config...');
+        const t3 = Date.now();
+        const pokedexConfig = await import('../api.js').then(m => m.GameDataAPI.getPokedexConfig());
+        if (pokedexConfig.status === 'success') {
+          sessionStorage.setItem('pokedexConfig', JSON.stringify(pokedexConfig.data));
+          _log(`Pokedex config cached in ${Date.now()-t3}ms`);
+        } else {
+          _warn('Pokedex config — unexpected status:', pokedexConfig.status);
+        }
+      } catch (e) {
+        _warn('Optional step skipped (Pokedex config):', e.message);
+      }
+
+      // ── Step 4: Game data (critical) ──────────────────────────────────────
+      const trainerClass = response.data.trainerData.trainerClass;
+      _log(`Trainer class: "${trainerClass}"`);
+
+      if (trainerClass === "Pokemon Trainer") {
+        _step = 'loading game data';
+        updateLoadingProgress(60, 'Loading game data...');
+        _log('Fetching game data (getAll)...');
+        updateLoadingProgress(60, 'Loading a lot of data, Please wait...');
+        const t4 = Date.now();
+        const gameData = await import('../api.js').then(m => m.GameDataAPI.getAll());
+        const actualData = gameData.data || gameData;
+        _log(`Game data OK in ${Date.now()-t4}ms. Keys: [${Object.keys(actualData).join(', ')}]`);
+
+        const requiredKeys = ['itemsData','trainerPaths','specializations','affinities','moves','natures','trainerFeatsData','skillsData','pokemonFeatsData','nationalitiesData'];
+        const missing = requiredKeys.filter(k => !actualData[k]);
+        if (missing.length) _warn(`Game data missing keys: [${missing.join(', ')}]`);
+
+        _step = 'storing game data';
+        updateLoadingProgress(75, 'Processing items and moves...');
+        storeGameDataInSession('Pokemon Trainer', actualData);
+        _log('Game data stored in sessionStorage');
+
+        _step = 'syncing known moves';
+        syncKnownMovesForAllPokemon();
+        prefetchAnimatedSprites();
+
+        _step = 'preloading splash image';
+        updateLoadingProgress(85, 'Loading splash images...');
+        const splashUrl = await selectAndPreloadSplashImage();
+        sessionStorage.setItem('preloadedSplashImage', splashUrl);
+        _log('Splash image preloaded:', splashUrl);
+
+        updateLoadingProgress(95, 'Tap to continue');
+        _log('Waiting for tap before entering trainer-card');
+        showTapToContinue(loadingScreen, () => {
+          _log('Navigating to trainer-card');
+          window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'trainer-card' } }));
+        }, { showPrompt: false });
+
+      } else {
+        _step = 'loading conduit data';
+        updateLoadingProgress(60, 'Loading conduit data...');
+        _log('Fetching conduit data (getConduit)...');
+        updateLoadingProgress(60, 'Loading a lot of data, Please wait...');
+        const t4 = Date.now();
+        const conduitData = await import('../api.js').then(m => m.GameDataAPI.getConduit());
+        const actualData = conduitData.data || conduitData;
+        _log(`Conduit data OK in ${Date.now()-t4}ms. Keys: [${Object.keys(actualData).join(', ')}]`);
+
+        const requiredKeys = ['itemsData','conduitFeatures','battleStyles','typeAwakening','moves','natures','pokemonFeatsData','nationalitiesData'];
+        const missing = requiredKeys.filter(k => !actualData[k]);
+        if (missing.length) _warn(`Conduit data missing keys: [${missing.join(', ')}]`);
+
+        _step = 'storing conduit data';
+        updateLoadingProgress(75, 'Processing conduit abilities...');
+        storeGameDataInSession(trainerClass, actualData);
+        _log('Conduit data stored in sessionStorage');
+
+        _step = 'syncing known moves';
+        syncKnownMovesForAllPokemon();
+        prefetchAnimatedSprites();
+
+        updateLoadingProgress(95, 'Almost ready...');
+        _log('Navigating to conduit-card');
+        window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'conduit-card' } }));
+      }
+
+    } catch (err) {
+      _showError(_step, err);
+    }
+  };
+
   // PIN submit
   document.getElementById('pinSubmit')?.addEventListener('click', async () => {
     const input = document.getElementById('pinInput');
     const error = document.getElementById('pinError');
 
     if (await pinIsRight(selectedTrainer, input.value)) {
-      // Correct PIN - load trainer data
       document.getElementById('pinModal').classList.remove('active');
-
-      // Show fullscreen loading background immediately with preloaded splash image
-      const loadingScreen = document.getElementById('loading-screen');
-      if (preloadedSplashImage) {
-        loadingScreen.style.backgroundImage = `url('${preloadedSplashImage}')`;
-      }
-      loadingScreen.classList.add('active');
-      updateLoadingProgress(0, 'Connecting to server...');
-
-      // Track which step we're at so the error screen can report it precisely
-      let _step = 'connecting to server';
-      const _ts  = () => new Date().toISOString();
-      const _log  = (msg, ...a) => console.log( `[Login ${_ts()}] ${msg}`, ...a);
-      const _warn = (msg, ...a) => console.warn(`[Login ${_ts()}] ⚠ ${msg}`, ...a);
-      const _err  = (msg, ...a) => console.error(`[Login ${_ts()}] ✖ ${msg}`, ...a);
-
-      const _showError = (step, err) => {
-        _err(`FAILED at step "${step}"`, err);
-        loadingScreen.classList.remove('active');
-        document.getElementById('content').innerHTML = `
-          <div style="
-            display:flex;flex-direction:column;align-items:center;justify-content:center;
-            min-height:60vh;padding:2rem;text-align:center;
-          ">
-            <div style="
-              background:rgba(30,30,40,0.95);border:2px solid #EE1515;border-radius:16px;
-              padding:2rem 2.5rem;max-width:480px;width:100%;
-              box-shadow:0 8px 32px rgba(0,0,0,0.6);
-            ">
-              <div style="font-size:2.5rem;margin-bottom:0.75rem;">⚠️</div>
-              <h2 style="color:#EE1515;margin:0 0 0.5rem;font-size:1.4rem;text-transform:uppercase;letter-spacing:1px;">
-                Failed to load
-              </h2>
-              <p style="color:#aaa;margin:0 0 0.4rem;font-size:0.9rem;">
-                Step: <strong style="color:#fff;">${step}</strong>
-              </p>
-              <p style="color:#888;font-size:0.8rem;margin:0 0 1.5rem;word-break:break-word;">
-                ${err?.message || 'Unknown error'}
-              </p>
-              <button onclick="window.location.reload()" style="
-                background:linear-gradient(135deg,#EE1515,#C91010);color:white;
-                border:none;border-radius:8px;padding:0.75rem 2rem;
-                font-size:1rem;font-weight:700;cursor:pointer;letter-spacing:0.5px;
-                text-transform:uppercase;
-              ">↺ Retry</button>
-              <p style="color:#555;font-size:0.72rem;margin:0.75rem 0 0;">
-                Check the browser console (F12) for detailed logs.
-              </p>
-            </div>
-          </div>
-        `;
-      };
-
-      try {
-        // ── Fast path: single batched request (trainer + pokemon + game data
-        //    + registered list + pokedex config in one call). Falls back to
-        //    the original multi-step flow if the backend doesn't have the
-        //    get-full route deployed yet, or if the call fails.
-        _step = 'loading trainer data';
-        updateLoadingProgress(10, 'Loading your adventure...');
-        let bundle = null;
-        try {
-          const t0 = Date.now();
-          bundle = await TrainerAPI.getFull(selectedTrainer.name);
-          if (!bundle || bundle.status !== 'success' || !bundle.trainerData || !bundle.gameData) {
-            throw new Error((bundle && bundle.message) || 'incomplete response');
-          }
-          // Reject partial bundles (e.g. a data file the Pi couldn't read) so the
-          // multi-step fallback can retry the pieces.
-          const missingData = findMissingGameData(bundle.trainerData.trainerClass, bundle.gameData);
-          if (missingData.length) {
-            throw new Error('bundle missing: ' + missingData.join(', '));
-          }
-          _log(`get-full OK in ${Date.now() - t0}ms — Pokemon: ${bundle.pokemonData?.length ?? 0}`);
-        } catch (e) {
-          _warn('Batched load unavailable, using multi-step fallback:', e.message);
-          bundle = null;
-        }
-
-        if (bundle) {
-          _step = 'storing trainer data';
-          updateLoadingProgress(40, 'Processing trainer information...');
-          storeTrainer(bundle.trainerData);
-          bundle.pokemonData.forEach((pokemon) => {
-            storePokemon(pokemon);
-          });
-          if (bundle.registeredList) {
-            sessionStorage.setItem('registeredSpecies', JSON.stringify(bundle.registeredList));
-          }
-          if (bundle.pokedexConfig) {
-            sessionStorage.setItem('pokedexConfig', JSON.stringify(bundle.pokedexConfig));
-          }
-
-          _step = 'storing game data';
-          updateLoadingProgress(70, 'Processing game data...');
-          const bundleClass = bundle.trainerData.trainerClass;
-          storeGameDataInSession(bundleClass, bundle.gameData);
-          _log('Game data stored in sessionStorage');
-
-          _step = 'syncing known moves';
-          syncKnownMovesForAllPokemon();
-          prefetchAnimatedSprites();
-
-          if (bundleClass === 'Pokemon Trainer') {
-            _step = 'preloading splash image';
-            updateLoadingProgress(90, 'Loading splash images...');
-            try {
-              const splashUrl = await selectAndPreloadSplashImage();
-              sessionStorage.setItem('preloadedSplashImage', splashUrl);
-            } catch (e) {
-              _warn('Splash preload failed:', e.message);
-            }
-          }
-
-          const route = bundleClass === 'Pokemon Trainer' ? 'trainer-card' : 'conduit-card';
-          if (route === 'trainer-card') {
-            updateLoadingProgress(95, 'Tap to continue');
-            _log('Waiting for tap before entering trainer-card');
-            showTapToContinue(loadingScreen, () => {
-              _log('Navigating to trainer-card');
-              window.dispatchEvent(new CustomEvent('navigate', { detail: { route } }));
-            }, { showPrompt: false });
-          } else {
-            updateLoadingProgress(95, 'Almost ready...');
-            _log(`Navigating to ${route}`);
-            window.dispatchEvent(new CustomEvent('navigate', { detail: { route } }));
-          }
-          return;
-        }
-
-        // ── Fallback: original multi-step flow ────────────────────────────────
-        // ── Step 1: Trainer + Pokemon data ────────────────────────────────────
-        _step = 'loading trainer data';
-        _log(`Fetching trainer "${selectedTrainer.name}"...`);
-        updateLoadingProgress(10, 'Loading trainer data...');
-        const t1 = Date.now();
-        const response = await TrainerAPI.get(selectedTrainer.name);
-        _log(`Trainer data OK in ${Date.now()-t1}ms — Pokemon: ${response.data.pokemonData?.length ?? 0}, trainer: ${response.data.trainerData?.name ?? '?'}`);
-
-        _step = 'storing trainer data';
-        storeTrainer(response.data.trainerData);
-        response.data.pokemonData.forEach((pokemon) => {
-          storePokemon(pokemon);
-        });
-        _log(`Stored trainerData + ${response.data.pokemonData.length} pokemon_* keys`);
-
-        updateLoadingProgress(30, 'Processing trainer information...');
-
-        // ── Step 2 (optional): Complete Pokemon list ──────────────────────────
-        _step = 'caching complete Pokemon list';
-        updateLoadingProgress(50, 'Loading Pokemon data...');
-        try {
-          _log('Fetching complete Pokemon list...');
-          const t2 = Date.now();
-          const completePokemonData = await import('../api.js').then(m => m.PokemonAPI.getRegisteredList());
-          if (completePokemonData.status === 'success') {
-            sessionStorage.setItem('registeredSpecies', JSON.stringify(completePokemonData.data));
-            _log(`Complete Pokemon list cached: ${completePokemonData.data.length} entries in ${Date.now()-t2}ms`);
-          } else {
-            _warn('Complete Pokemon list — unexpected status:', completePokemonData.status);
-          }
-        } catch (e) {
-          _warn('Optional step skipped (complete Pokemon list):', e.message);
-        }
-
-        // ── Step 3 (optional): Pokedex config ────────────────────────────────
-        _step = 'caching Pokedex config';
-        try {
-          _log('Fetching Pokedex config...');
-          const t3 = Date.now();
-          const pokedexConfig = await import('../api.js').then(m => m.GameDataAPI.getPokedexConfig());
-          if (pokedexConfig.status === 'success') {
-            sessionStorage.setItem('pokedexConfig', JSON.stringify(pokedexConfig.data));
-            _log(`Pokedex config cached in ${Date.now()-t3}ms`);
-          } else {
-            _warn('Pokedex config — unexpected status:', pokedexConfig.status);
-          }
-        } catch (e) {
-          _warn('Optional step skipped (Pokedex config):', e.message);
-        }
-
-        // ── Step 4: Game data (critical) ──────────────────────────────────────
-        const trainerClass = response.data.trainerData.trainerClass;
-        _log(`Trainer class: "${trainerClass}"`);
-
-        if (trainerClass === "Pokemon Trainer") {
-          _step = 'loading game data';
-          updateLoadingProgress(60, 'Loading game data...');
-          _log('Fetching game data (getAll)...');
-          updateLoadingProgress(60, 'Loading a lot of data, Please wait...');
-          const t4 = Date.now();
-          const gameData = await import('../api.js').then(m => m.GameDataAPI.getAll());
-          const actualData = gameData.data || gameData;
-          _log(`Game data OK in ${Date.now()-t4}ms. Keys: [${Object.keys(actualData).join(', ')}]`);
-
-          const requiredKeys = ['itemsData','trainerPaths','specializations','affinities','moves','natures','trainerFeatsData','skillsData','pokemonFeatsData','nationalitiesData'];
-          const missing = requiredKeys.filter(k => !actualData[k]);
-          if (missing.length) _warn(`Game data missing keys: [${missing.join(', ')}]`);
-
-          _step = 'storing game data';
-          updateLoadingProgress(75, 'Processing items and moves...');
-          storeGameDataInSession('Pokemon Trainer', actualData);
-          _log('Game data stored in sessionStorage');
-
-          _step = 'syncing known moves';
-          syncKnownMovesForAllPokemon();
-          prefetchAnimatedSprites();
-
-          _step = 'preloading splash image';
-          updateLoadingProgress(85, 'Loading splash images...');
-          const splashUrl = await selectAndPreloadSplashImage();
-          sessionStorage.setItem('preloadedSplashImage', splashUrl);
-          _log('Splash image preloaded:', splashUrl);
-
-          updateLoadingProgress(95, 'Tap to continue');
-          _log('Waiting for tap before entering trainer-card');
-          showTapToContinue(loadingScreen, () => {
-            _log('Navigating to trainer-card');
-            window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'trainer-card' } }));
-          }, { showPrompt: false });
-
-        } else {
-          _step = 'loading conduit data';
-          updateLoadingProgress(60, 'Loading conduit data...');
-          _log('Fetching conduit data (getConduit)...');
-          updateLoadingProgress(60, 'Loading a lot of data, Please wait...');
-          const t4 = Date.now();
-          const conduitData = await import('../api.js').then(m => m.GameDataAPI.getConduit());
-          const actualData = conduitData.data || conduitData;
-          _log(`Conduit data OK in ${Date.now()-t4}ms. Keys: [${Object.keys(actualData).join(', ')}]`);
-
-          const requiredKeys = ['itemsData','conduitFeatures','battleStyles','typeAwakening','moves','natures','pokemonFeatsData','nationalitiesData'];
-          const missing = requiredKeys.filter(k => !actualData[k]);
-          if (missing.length) _warn(`Conduit data missing keys: [${missing.join(', ')}]`);
-
-          _step = 'storing conduit data';
-          updateLoadingProgress(75, 'Processing conduit abilities...');
-          storeGameDataInSession(trainerClass, actualData);
-          _log('Conduit data stored in sessionStorage');
-
-          _step = 'syncing known moves';
-          syncKnownMovesForAllPokemon();
-          prefetchAnimatedSprites();
-
-          updateLoadingProgress(95, 'Almost ready...');
-          _log('Navigating to conduit-card');
-          window.dispatchEvent(new CustomEvent('navigate', { detail: { route: 'conduit-card' } }));
-        }
-
-      } catch (err) {
-        _showError(_step, err);
-      }
-
+      rememberTrainer(selectedTrainer.name);
+      await logIn();
     } else {
       // Wrong PIN
       error.textContent = 'Wrong PIN code';
@@ -902,4 +911,16 @@ export function attachContinueJourneyListeners() {
       document.getElementById('pinSubmit').click();
     }
   });
+
+  const remembered = chooseTrainer ? '' : rememberedTrainer();
+  if (!remembered) return false;
+  const box = [...document.querySelectorAll('.trainer-box')].find(b => b.dataset.trainerName === remembered);
+  if (!box) {
+    // The trainer is gone: pick one again. An empty list says nothing (it couldn't be read)
+    if (document.querySelector('.trainer-box')) forgetTrainer();
+    return false;
+  }
+  selectedTrainer = { id: box.dataset.trainerId, name: remembered };
+  logIn();
+  return true;
 }

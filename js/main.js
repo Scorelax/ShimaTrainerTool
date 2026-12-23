@@ -18,7 +18,7 @@ import { mountPlayerPokedex } from './pokedex/player-pokedex.js';
 import { mountPlayerPokenav } from './pages/player-pokenav.js';
 import { showToast, showError } from './utils/notifications.js';
 import { audioManager } from './utils/audio.js';
-import { getSettings } from './utils/settings.js';
+import { getSettings, rememberedTrainer } from './utils/settings.js';
 import { initIdleSplash } from './utils/idle-splash.js';
 import { hasOldRows } from './utils/owned-pokemon.js';
 import { hasOldTrainerRow } from './utils/trainer-data.js';
@@ -115,7 +115,9 @@ class Router {
     // pushState suppressed, since the browser already moved the history
     // pointer itself; pushing again here would corrupt the back/forward stack.
     window.addEventListener('popstate', (e) => {
-      if (e.state && e.state.route) {
+      if (e.state?.route === 'continue-journey' && rememberedTrainer()) {
+        this.navigate('index', {}, false); // Back from the trainer card: the page would only log in again
+      } else if (e.state && e.state.route) {
         this.navigate(e.state.route, e.state.params, false);
       }
     });
@@ -201,15 +203,15 @@ class Router {
     audioManager.playBgSynced('Index');
   }
 
-  async renderContinueJourney() {
+  async renderContinueJourney(params) {
     audioManager.playBgSynced('ContinueJourney');
     const content = document.getElementById('content');
     const html = await renderContinueJourney();
     content.innerHTML = html;
-    attachContinueJourneyListeners();
-    // Hide the TitleScreen loading screen now that the page is ready
+    const loggingIn = attachContinueJourneyListeners(params);
+    // Hide the TitleScreen loading screen now that the page is ready (it stays while a remembered trainer loads)
     const loadingScreen = document.getElementById('loading-screen');
-    loadingScreen.classList.remove('active');
+    if (!loggingIn) loadingScreen.classList.remove('active');
     const progressContainer = loadingScreen.querySelector('.loading-progress-container');
     if (progressContainer) progressContainer.style.display = '';
   }

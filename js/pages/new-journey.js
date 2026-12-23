@@ -653,7 +653,7 @@ async function handleFormSubmit() {
       // Navigate to continue journey
       setTimeout(() => {
         window.dispatchEvent(new CustomEvent('navigate', {
-          detail: { route: 'continue-journey' }
+          detail: { route: 'continue-journey', chooseTrainer: true }
         }));
       }, 2000);
     } else {

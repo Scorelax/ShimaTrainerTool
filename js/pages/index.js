@@ -1,7 +1,7 @@
 // Landing Page (Index) - Continue Journey or Start New Adventure
 import { ON_OLD_GITHUB_ADDRESS } from '../api.js';
 import { audioManager } from '../utils/audio.js';
-import { getSettings, saveSettings } from '../utils/settings.js';
+import { forgetTrainer, getSettings, rememberedTrainer, saveSettings } from '../utils/settings.js';
 import { patchNotesHtml, hasUnseenPatchNotes, markPatchNotesSeen } from '../patch-notes.js';
 
 export function renderIndex() {
@@ -436,6 +436,8 @@ export function renderIndex() {
         .settings-modal {
           text-align: left;
           max-width: min(440px, 90vw);
+          max-height: calc(100vh - 2rem);
+          overflow-y: auto;
         }
 
         .settings-modal .cache-modal-title,
@@ -587,6 +589,12 @@ export function renderIndex() {
             🔄 Reload Data
           </button>
 
+          <div class="settings-info" id="settingsTrainerInfo"></div>
+
+          <button class="cache-modal-btn cache-modal-confirm settings-reset-btn" id="settingsForgetTrainerButton">
+            👤 Forget trainer on this device
+          </button>
+
           <div class="cache-modal-buttons">
             <button class="cache-modal-btn cache-modal-ok" id="settingsCloseButton" style="max-width:none;">Close</button>
           </div>
@@ -732,7 +740,22 @@ export function attachIndexListeners() {
     idleSplashValue.textContent = settings.idleSplashMinutes;
     document.getElementById('settingsLastUpdate').textContent =
       formatLastUpdate(localStorage.getItem('lastDataUpdate'));
+    showDeviceTrainer();
     showSettingsModal();
+  });
+
+  // The trainer Continue Journey logs in as on this device (continue-journey.js)
+  const showDeviceTrainer = () => {
+    const name = rememberedTrainer();
+    document.getElementById('settingsTrainerInfo').textContent = name
+      ? `This device logs in as ${name}`
+      : 'No trainer remembered: Continue Journey shows the trainer list';
+    document.getElementById('settingsForgetTrainerButton').style.display = name ? '' : 'none';
+  };
+  document.getElementById('settingsForgetTrainerButton')?.addEventListener('click', () => {
+    forgetTrainer();
+    sessionStorage.clear(); // their trainer and Pokemon too
+    showDeviceTrainer();
   });
 
   document.getElementById('settingsCloseButton')?.addEventListener('click', hideSettingsModal);

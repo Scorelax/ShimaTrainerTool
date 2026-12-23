@@ -393,6 +393,9 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
 
 ## Common questions
 
+**A player's device opens the wrong trainer:** a device remembers the trainer it last logged in as with the PIN, and
+Continue Journey goes straight in. Settings on the players' start screen → **Forget trainer** brings the list back.
+
 **Upload a new splash screen:** Admin (🛠️ on the rail) → **🖼️ Splash screens** → **＋ Add splash screens…** → pick
 the picture(s). They're used at once.
 

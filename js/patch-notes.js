@@ -13,6 +13,7 @@ export const PATCH_NOTES = [
     title: 'Since the Dec 2 session',
     players: {
       items: [
+        "🔑 No more picking your trainer every time! Log in once with your PIN and Continue Journey takes you straight in on that device. Borrowed someone else's? Settings on the start screen has a button to forget the trainer.",
         "🍓 Held items work by themselves in battle now! Your Pokémon eats its Oran, Sitrus, Leppa, Cheri, Occa and other berries the moment it needs them, for free. You just roll if there's a roll.",
         "🍓 Berries you eat on purpose (Frostcap, Mistberry, Zephyr Seed...) get their own Eat button on the Pokémon's card and cost its bonus action.",
         "🎒 Using something from your bag is your trainer's action now. Pick the item, pick who it's for, roll, done. It can go to anyone in the battle.",

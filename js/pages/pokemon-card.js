@@ -1,7 +1,7 @@
 // Pokemon Card Page - Detailed Pokemon Information Display with Info/Battle Pages
 
 import { esc } from '../utils/html.js';
-import { abilitiesOf, allCachedPokemon, cachedPokemon, currentHP as currentHPOf, currentVP as currentVPOf, knownMoveNames, pokemonKey, sensesList, storePokemon } from '../utils/owned-pokemon.js';
+import { abilitiesOf, allCachedPokemon, allHeldMessage, bagHolders, heldByText, cachedPokemon, currentHP as currentHPOf, currentVP as currentVPOf, knownMoveNames, pokemonKey, sensesList, storePokemon } from '../utils/owned-pokemon.js';
 import { PokemonAPI, TrainerAPI } from '../api.js';
 import { showSuccess, showError } from '../utils/notifications.js';
 import { audioManager } from '../utils/audio.js';
@@ -2953,7 +2953,7 @@ export function attachPokemonCardListeners() {
           <div class="item-list">
             ${groupedItems[type].map(item => `
               <div class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>
-                ${item.name} (x${item.quantity})
+                ${item.name} (x${item.quantity})<span style="font-size:0.85em;opacity:0.8;">${esc(heldByText(item.name, item.quantity))}</span>
               </div>
             `).join('')}
           </div>
@@ -2984,7 +2984,7 @@ export function attachPokemonCardListeners() {
           cardSearchResults.innerHTML = '<li class="inventory-search-no-results">No items found</li>';
         } else {
           cardSearchResults.innerHTML = matches.map(item =>
-            `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${item.name} (x${item.quantity})</li>`
+            `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${item.name} (x${item.quantity})<span style="font-size:0.85em;opacity:0.8;">${esc(heldByText(item.name, item.quantity))}</span></li>`
           ).join('');
           cardSearchResults.querySelectorAll('.inventory-list-item').forEach(el => {
             el.addEventListener('click', () => {
@@ -3120,7 +3120,15 @@ export function attachPokemonCardListeners() {
   document.getElementById('removeItemButton')?.addEventListener('click', function() {
     if (!selectedItemData) return;
 
-    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity})`;
+    const allHeld = allHeldMessage(selectedItemData.name, selectedItemData.quantity);
+    if (allHeld) {
+      showCombatAlert(allHeld, { title: 'Held item' });
+      return;
+    }
+    // Only the free ones go; what a Pokemon holds stays in the inventory
+    const held = bagHolders(selectedItemData.name, selectedItemData.quantity);
+    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity - held.length})`
+      + (held.length ? ` · ${held.length} held by ${held.join(', ')} stays` : '');
     document.getElementById('removeItemModal').style.display = 'block';
   });
 
@@ -3143,6 +3151,11 @@ export function attachPokemonCardListeners() {
     const healing = parseHealingEffect(selectedItemData.effect);
     if (!healing) {
       showCombatAlert('This item cannot be used (no healing effect detected).', { title: 'Error' });
+      return;
+    }
+    const allHeld = allHeldMessage(selectedItemData.name, selectedItemData.quantity);
+    if (allHeld) {
+      showCombatAlert(allHeld, { title: 'Held item' });
       return;
     }
 
@@ -3575,7 +3588,7 @@ export function attachPokemonCardListeners() {
     const custom = !!selectedItemData.fullData?.isCustom;
     const entry = td[custom ? 'customItems' : 'inventory'].find(i => i.name.toLowerCase() === selectedItemData.name.toLowerCase());
     const found = !!entry;
-    if (entry) addItem(td, entry.name, -(Number(entry.quantity) || 0), { custom });
+    if (entry) addItem(td, entry.name, -((Number(entry.quantity) || 0) - bagHolders(entry.name, entry.quantity).length), { custom });
 
     if (found) {
       // Update sessionStorage

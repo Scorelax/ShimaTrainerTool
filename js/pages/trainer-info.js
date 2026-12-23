@@ -2,7 +2,7 @@
 
 import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
-import { allCachedPokemon, heldByText, currentHP as currentHPOf, currentVP as currentVPOf, pokemonKey } from '../utils/owned-pokemon.js';
+import { allCachedPokemon, heldByText, allHeldMessage, bagHolders, currentHP as currentHPOf, currentVP as currentVPOf, pokemonKey } from '../utils/owned-pokemon.js';
 import { showError, showSuccess } from '../utils/notifications.js';
 import { audioManager } from '../utils/audio.js';
 import { showCombatAlert, showCombatConfirm } from '../utils/combat-alert.js';
@@ -3151,7 +3151,15 @@ export function attachTrainerInfoListeners() {
   document.getElementById('removeItemButton')?.addEventListener('click', function() {
     if (!selectedItemData) return;
 
-    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity})`;
+    const allHeld = allHeldMessage(selectedItemData.name, selectedItemData.quantity);
+    if (allHeld) {
+      showCombatAlert(allHeld, { title: 'Held item' });
+      return;
+    }
+    // Only the free ones go; what a Pokemon holds stays in the inventory
+    const held = bagHolders(selectedItemData.name, selectedItemData.quantity);
+    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity - held.length})`
+      + (held.length ? ` · ${held.length} held by ${held.join(', ')} stays` : '');
     document.getElementById('removeItemModal').style.display = 'block';
   });
 
@@ -3174,6 +3182,11 @@ export function attachTrainerInfoListeners() {
     const healing = parseHealingEffect(selectedItemData.effect);
     if (!healing) {
       showCombatAlert('This item cannot be used (no healing effect detected).', { title: 'Error' });
+      return;
+    }
+    const allHeld = allHeldMessage(selectedItemData.name, selectedItemData.quantity);
+    if (allHeld) {
+      showCombatAlert(allHeld, { title: 'Held item' });
       return;
     }
 
@@ -3608,7 +3621,7 @@ export function attachTrainerInfoListeners() {
     const custom = !!selectedItemData.isCustom;
     const entry = trainerData[custom ? 'customItems' : 'inventory'].find(i => i.name.toLowerCase() === selectedItemData.name.toLowerCase());
     if (!entry) return;
-    addItem(trainerData, entry.name, -(Number(entry.quantity) || 0), { custom });
+    addItem(trainerData, entry.name, -((Number(entry.quantity) || 0) - bagHolders(entry.name, entry.quantity).length), { custom });
     storeTrainer(trainerData);
 
     document.getElementById('removeItemModal').style.display = 'none';

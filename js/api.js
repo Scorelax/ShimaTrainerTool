@@ -325,9 +325,12 @@ export class PokemonAPI {
   /**
    * Update Pokemon data
    */
-  static async update(pokemonData) {
+  /** `held` = { was, used }: Edit Pokemon changed what it holds -- the list the page opened with, and the removed items
+   * that were used up (the others go to the bag). Without it the Pi keeps the held items it has. */
+  static async update(pokemonData, held = null) {
     const result = await API.request('pokemon', 'update', {
-      data: JSON.stringify(pokemonData)
+      data: JSON.stringify(pokemonData),
+      ...(held ? { heldItemWas: held.was || '', itemsUsed: JSON.stringify(held.used || []) } : {})
     }, {
       useCache: false
     });

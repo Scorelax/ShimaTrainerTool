@@ -10,7 +10,7 @@ import { escapeHtml, typeBadges, toast, attachSuggest, stepperHtml, openDmModal 
 import { xpOrStart, xpPanelHtml, xpButtonHtml, giveXpPopup } from './xp.js';
 import { givePokemonPopup } from './give-pokemon.js';
 import { pickMoves } from './move-picker.js';
-import { abilitiesOf, currentHP, currentVP, displayName, knownMoveNames, sensesList } from '../utils/owned-pokemon.js';
+import { abilitiesOf, currentHP, currentVP, displayName, heldByText, knownMoveNames, sensesList } from '../utils/owned-pokemon.js';
 
 /** "From: Bulbasaur · Evolves: Venusaur @ Level 15" */
 function evolutionLine(p) {
@@ -170,7 +170,7 @@ function drawTrainer(entry) {
           <div class="dm-card-title dm-title-with-btn">Pokémon (${all.length})<button class="dm-btn small primary" id="givePokemonBtn">+ Give Pokémon</button></div>
           ${all.map(p => pokemonRowHtml(name, p, xpFor(p))).join('') || '<div class="dm-hint">No Pokémon.</div>'}
         </div>
-        <div class="dm-trainer-col">${moneyAndItemsHtml(t, items)}</div>
+        <div class="dm-trainer-col">${moneyAndItemsHtml(t, items, entry.pokemon)}</div>
       </div>
     </div>`;
   patchImages(_root);
@@ -342,7 +342,7 @@ function inventoryOf(t, items) {
 /** An inventory group's key in _expanded. */
 const invKey = type => `inv|${type}`;
 
-function moneyAndItemsHtml(t, items) {
+function moneyAndItemsHtml(t, items, pokemon) {
   const inv = inventoryOf(t, items);
   const groups = {};
   inv.forEach(it => { (groups[it.type] = groups[it.type] || []).push(it); });
@@ -387,7 +387,7 @@ function moneyAndItemsHtml(t, items) {
           <span class="dm-inv-caret">${open ? '▾' : '▸'}</span>${escapeHtml(type)} <span class="dm-inv-count">${groups[type].length}</span></div>
         ${open ? groups[type].map(it => `
           <div class="dm-inv-row" title="${escapeHtml(it.description)}">
-            <span class="dm-inv-name">${escapeHtml(it.name)}</span>
+            <span class="dm-inv-name">${escapeHtml(it.name)}<small style="opacity:0.75">${escapeHtml(heldByText(it.name, it.quantity, pokemon))}</small></span>
             <span class="dm-inv-qty">x${it.quantity}</span>
             <button class="dm-icon-btn" data-item="${escapeHtml(it.name)}" data-custom="${it.custom ? 1 : ''}" data-delta="-1" title="Take one">−</button>
             <button class="dm-icon-btn" data-item="${escapeHtml(it.name)}" data-custom="${it.custom ? 1 : ''}" data-delta="1" title="Give one more">+</button>

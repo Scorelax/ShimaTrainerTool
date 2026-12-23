@@ -2,6 +2,8 @@
 
 import { esc } from '../utils/html.js';
 import { findSpecies } from '../utils/species.js';
+import { loadTrainer, storeTrainer } from '../utils/trainer-data.js';
+import { pickOneMoveName } from '../utils/status-picker.js';
 import { abilitiesOf, cachedPokemon, forgetPokemon, storePokemon } from '../utils/owned-pokemon.js';
 import { PokemonAPI } from '../api.js';
 import { showSuccess, showError } from '../utils/notifications.js';
@@ -716,6 +718,7 @@ export function renderEditPokemon(pokemonName) {
           <!-- Held Items Section -->
           <div class="form-group full-width">
             <label for="heldItems">Held Items</label>
+            <div style="font-size:0.85rem;opacity:0.8;margin-bottom:0.5rem;">An item from your bag stays in your inventory, marked as held. Take one off and it goes to your bag.</div>
             <div style="display: flex; gap: clamp(0.5rem, 1.2vw, 0.75rem); margin-bottom: clamp(0.5rem, 1vh, 0.75rem);">
               <div class="autocomplete-container" style="flex: 1;">
                 <input type="text" id="heldItemInput" placeholder="Type to search items..." autocomplete="off" />
@@ -912,9 +915,16 @@ export async function attachEditPokemonListeners() {
   });
 
   // Remove existing item chips
+  _itemsUsedUp = [];
   heldItemsContainer.querySelectorAll('.chip-remove').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.target.closest('.chip').remove();
+    btn.addEventListener('click', async () => {
+      // Taken off it: into the bag (added there when it wasn't in the inventory yet), or used up
+      const item = btn.dataset.item;
+      const TAKE = 'Take it (into your bag)';
+      const pick = await pickOneMoveName([TAKE, 'It was used up'], { title: item, message: `What happens to the ${item}?` });
+      if (!pick) return;
+      if (pick !== TAKE) _itemsUsedUp.push(item);
+      btn.closest('.chip')?.remove();
     });
   });
 
@@ -1068,6 +1078,8 @@ function setupAutocomplete(inputId, dropdownId, dataSource) {
   setupAutocomplete._handlers[inputId] = outsideClickHandler;
   document.addEventListener('click', outsideClickHandler);
 }
+
+let _itemsUsedUp = []; // held items removed on this page because they were used up (the others go to the bag)
 
 function addItemChip(itemName) {
   const container = document.getElementById('heldItemsContainer');
@@ -1418,6 +1430,7 @@ async function handleFormSubmit(pokemonName, originalNature) {
     pokemonData.stats = { strength: str, dexterity: dex, constitution: con, intelligence: int, wisdom: wis, charisma: cha };
     pokemonData.nature = nature;
     pokemonData.loyalty = loyalty;
+    const heldItemWas = pokemonData.heldItem || '';
     pokemonData.heldItem = heldItemsString;
     pokemonData.customMoves = customMoves;
     pokemonData.feats = selectedFeats;
@@ -1483,7 +1496,13 @@ async function handleFormSubmit(pokemonName, originalNature) {
     }
 
     // Update database in background (don't wait)
-    PokemonAPI.update(pokemonData).catch(error => {
+    const held = heldItemWas !== heldItemsString ? { was: heldItemWas, used: _itemsUsedUp } : null;
+    PokemonAPI.update(pokemonData, held).then((res) => {
+      if (!held || res?.status !== 'success') return;
+      // What it holds and what's in the bag now, as the Pi worked it out (held_items.py)
+      storePokemon({ ...(cachedPokemon(pokemonData.name) || pokemonData), heldItem: res.heldItem, itemsFromBag: res.itemsFromBag });
+      storeTrainer({ ...loadTrainer(), inventory: res.inventory, customItems: res.customItems });
+    }).catch(error => {
       console.error('Error updating Pokemon in database:', error);
       showError('Failed to save Pokemon changes to database');
     });

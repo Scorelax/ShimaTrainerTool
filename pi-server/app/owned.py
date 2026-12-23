@@ -8,6 +8,7 @@ trainer's Pokemon is found by trainer + species name, as always -- a trainer has
     {
       "trainer": "Joey", "name": "Bulbasaur", "dexNumber": 280, "nickname": "Bulby", "shiny": false,
       "level": 7, "nature": "Brave", "loyalty": 0, "heldItem": "",
+      "itemsFromBag": [],                                                      # which held items the trainer's inventory also counts (held_items.py)
       "types": {"primary": "Grass", "secondary": "Poison"},
       "abilities": [{"slot": 0, "name": "Overgrow", "description": "..."}],     # the ones it has (slot 2 = hidden)
       "combat": {"ac": 13, "hitDie": 6, "maxHP": 41, "vitalityDie": 6, "maxVP": 57,
@@ -224,7 +225,7 @@ def from_species(conn, species, *, trainer='', level=None, nature='', ability_sl
     return {
         'trainer': trainer or '', 'name': sp['name'], 'dexNumber': sp.get('dexNumber'), 'nickname': nickname or '',
         'shiny': bool(shiny), 'level': level, 'nature': nature or '', 'loyalty': js_parse_int(loyalty) or 0,
-        'heldItem': held_item or '',
+        'heldItem': held_item or '', 'itemsFromBag': [],
         'types': types,
         'abilities': [a for a in species_data.abilities(sp) if a['slot'] in slots],
         'combat': {'ac': combat.get('ac'), 'hitDie': combat.get('hitDie'), 'maxHP': None,
@@ -274,7 +275,7 @@ def evolve(conn, current, target, points, hidden_ability_shown):
     species_skills, new['skills'] = new['skills'], list(current.get('skills') or [])
     add_skills(new, species_skills)
     new['expertise'] = list(current.get('expertise') or [])
-    for k in ('customMoves', 'feats', 'gear', 'partySlot', 'utilitySlot', 'cry', 'comments'):
+    for k in ('itemsFromBag', 'customMoves', 'feats', 'gear', 'partySlot', 'utilitySlot', 'cry', 'comments'):
         new[k] = current.get(k, new[k])
     apply_dice_bonus(new, current.get('diceBonus'))
     recalculate(new)

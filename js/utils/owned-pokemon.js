@@ -54,6 +54,15 @@ export function allCachedPokemon() {
     .filter(p => p && p.name);
 }
 
+/** " · held by Rattata" for an inventory line: the trainer's Pokemon holding one of the bag's `name` (their itemsFromBag,
+ * pi-server/app/held_items.py), at most `quantity` of them; '' when nobody does. */
+export function heldByText(name, quantity, pokemon = allCachedPokemon()) {
+  const wanted = String(name || '').trim().toLowerCase();
+  const who = pokemon.flatMap(p => (p.itemsFromBag || []).filter(n => String(n).trim().toLowerCase() === wanted).map(() => displayName(p)))
+    .slice(0, Math.max(0, Number(quantity) || 0));
+  return who.length ? ` · held by ${who.join(', ')}` : '';
+}
+
 /** Whether sessionStorage still holds Pokemon as the old 62-cell rows (a session from before the change). */
 export function hasOldRows() {
   return Object.keys(sessionStorage).filter(k => k.startsWith(KEY_PREFIX))

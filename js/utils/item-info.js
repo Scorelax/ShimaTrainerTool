@@ -5,6 +5,7 @@
 // (pi-server/app/routes_gamedata.py: the item pictures folder, files named after the item); an item without one -- or
 // the trainer's own custom items -- shows the bag, faded.
 
+import { heldByText } from './owned-pokemon.js';
 const PLACEHOLDER = 'assets/Bag.png';
 
 let _items = { raw: null, byName: new Map() }; // the item list in sessionStorage, by lowercase name
@@ -49,7 +50,7 @@ export function showItemHead(nameEl, item, title = 'Select an item') {
   const listed = custom ? null : itemListEntry(item.name);
   const count = item.quantity ?? item.qty;
   nameEl.textContent = item.name;
-  if (meta) meta.textContent = [count != null ? `×${count}` : '', custom ? 'Your own item' : listed?.category || ''].filter(Boolean).join(' · ');
+  if (meta) meta.textContent = [count != null ? `×${count}${heldByText(item.name, count)}` : '', custom ? 'Your own item' : listed?.category || ''].filter(Boolean).join(' · ');
   setIcon(icon, listed?.image || '');
 }
 

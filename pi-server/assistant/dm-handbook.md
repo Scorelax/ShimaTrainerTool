@@ -99,6 +99,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   and costs the Pokémon's bonus action. Items do nothing under Embargo, in Magic Room or with Klutz.
 - **Items from the bag** cost the trainer's action: 🎒 Inventory on the trainer's card, pick the item, pick who it's for.
   Used items really leave the bag or the Pokémon. NPC trainers have no bag in the app: change HP or conditions by hand.
+- **Held items and the inventory:** an item a player gives a Pokémon from the bag stays in the inventory, marked "held by
+  ..." (also in the DM's Party view). Removing it in Edit Pokémon asks: into the bag, or used up. An item the Pokémon came
+  with isn't in the inventory; taking it adds it. A held copy can't be used from the bag at the same time.
 - These items wait for the DM's ruling and do nothing extra yet: Type Gems (how much damage?), Crystalfruit's confusion,
   Magnetoberry, Sandglass Fruit, Thornfruit, Reviva Berry. Every held item on the list works at once for now.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move

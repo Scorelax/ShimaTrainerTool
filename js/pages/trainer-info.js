@@ -2,7 +2,7 @@
 
 import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
-import { allCachedPokemon, currentHP as currentHPOf, currentVP as currentVPOf, pokemonKey } from '../utils/owned-pokemon.js';
+import { allCachedPokemon, heldByText, currentHP as currentHPOf, currentVP as currentVPOf, pokemonKey } from '../utils/owned-pokemon.js';
 import { showError, showSuccess } from '../utils/notifications.js';
 import { audioManager } from '../utils/audio.js';
 import { showCombatAlert, showCombatConfirm } from '../utils/combat-alert.js';
@@ -1092,6 +1092,8 @@ export function renderTrainerInfo() {
           color: #ddd;
           font-size: clamp(0.8rem, 1.8vw, 0.95rem);
         }
+
+        .inventory-held-by { font-size: 0.85em; opacity: 0.8; }
 
         .inventory-list-item:hover {
           background-color: #3a3a3a;
@@ -2764,7 +2766,7 @@ export function attachTrainerInfoListeners() {
           <div class="item-list">
             ${groupedItems[type].map(item => `
               <div class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>
-                ${esc(item.name)} (x${item.quantity})
+                ${esc(item.name)} (x${item.quantity})<span class="inventory-held-by">${esc(heldByText(item.name, item.quantity))}</span>
               </div>
             `).join('')}
           </div>
@@ -2892,7 +2894,7 @@ export function attachTrainerInfoListeners() {
       }
 
       searchResults.innerHTML = matches.map(item =>
-        `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${esc(item.name)} (x${item.quantity})</li>`
+        `<li class="inventory-list-item" data-item='${JSON.stringify(item).replace(/'/g, "&#39;")}'>${esc(item.name)} (x${item.quantity})<span class="inventory-held-by">${esc(heldByText(item.name, item.quantity))}</span></li>`
       ).join('');
 
       searchResults.querySelectorAll('.inventory-list-item').forEach(itemElement => {

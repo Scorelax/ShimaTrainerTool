@@ -19,6 +19,7 @@ export const PATCH_NOTES = [
         "🧲 Leftovers, Life Orb, Shell Bell, Flame Orb, Focus Band, King's Rock, Air Balloon, Scope Lens, Quick Claw, Assault Vest and friends all do their thing on their own.",
         "🐹 Item abilities too: Cheek Pouch, Gluttony, Harvest, Klutz, Magician, Pickup and Unnerve.",
         "💔 Eaten is eaten: a used berry or potion is really gone after the battle.",
+        "🤲 Your inventory shows who's holding what now (\"Oran Berry (x2) · held by Rattata\"). Take an item off a Pokémon in Edit Pokémon and it asks: back in the bag, or used up? If it wasn't in your inventory yet, it gets added.",
         "◎ New Range button on the battle map (next to Cone and Line): pick one of your moves or a distance and it lights up every square in range. Pick a square to move to first and it shows the range from there.",
         "☁️ Smog, Spikes, Poison Gas and other moves you drop \"at a point\" have to go within the move's range now. Before, you could put them anywhere on the map.",
         "🔴 In the turn order, whoever is taking a reaction gets a red ring. The yellow one stays on whose turn it is, so you can see where the turn goes back to.",

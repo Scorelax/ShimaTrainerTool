@@ -1,7 +1,7 @@
 """route=pokemon -- the players' own Pokemon (owned.py: one object each) and the species lists (pokedex.py)."""
 import json
 
-from . import gamedata, live, media, owned, pokedex, trainers
+from . import gamedata, held_items, live, media, owned, pokedex, trainers
 from .jsutil import js_parse_int
 
 
@@ -26,7 +26,7 @@ def handle(conn, action, params):
     if action == 'update':
         if not params.get('data'):
             raise ValueError('Missing pokemon data')
-        return update_pokemon_data(conn, json.loads(params['data']))
+        return update_pokemon_data(conn, json.loads(params['data']), params.get('heldItemWas'), json.loads(params.get('itemsUsed') or '[]'))
 
     if action == 'delete':
         if not params.get('trainer') or not params.get('name'):
@@ -164,13 +164,27 @@ def register_pokemon_for_trainer(conn, trainer_name, data):
             'newPokemonData': owned.with_image(pokemon)}
 
 
-def update_pokemon_data(conn, pokemon):
-    """Saves a Pokemon the app changed (stats, moves, items...), found by its trainer and species."""
-    pid, _ = owned.find(conn, pokemon.get('trainer'), pokemon.get('name'))
+def update_pokemon_data(conn, pokemon, held_was=None, items_used=()):
+    """Saves a Pokemon the app changed (stats, moves, items...), found by its trainer and species. What it holds only
+    changes with `held_was` (Edit Pokemon: the held items the page opened with) -- any other save keeps what the Pi has,
+    so a screen that missed a berry being eaten doesn't bring it back. The bag follows (held_items.py)."""
+    pid, current = owned.find(conn, pokemon.get('trainer'), pokemon.get('name'))
     if pid is None:
         return {'status': 'error', 'message': 'Pokémon not found.'}
+    wanted = pokemon.get('heldItem')
+    pokemon['heldItem'], pokemon['itemsFromBag'] = current.get('heldItem') or '', list(current.get('itemsFromBag') or [])
+    if held_was is None:
+        owned.save(conn, pid, pokemon)
+        return {'status': 'success'}
+    tid, trainer = trainers.find(conn, pokemon.get('trainer'))
+    bag_changed = held_items.change(conn, pid, pokemon, trainer, held_was, wanted, items_used)
     owned.save(conn, pid, pokemon)
-    return {'status': 'success'}
+    if bag_changed:
+        trainers.save(conn, tid, trainer)
+    if pokemon['heldItem'] != (current.get('heldItem') or ''):
+        live.publish({'type': 'trainer-data', 'trainer': pokemon.get('trainer')})
+    return {'status': 'success', 'heldItem': pokemon['heldItem'], 'itemsFromBag': pokemon['itemsFromBag'],
+            'inventory': (trainer or {}).get('inventory') or [], 'customItems': (trainer or {}).get('customItems') or []}
 
 
 def delete_pokemon_for_trainer(conn, trainer_name, pokemon_name):

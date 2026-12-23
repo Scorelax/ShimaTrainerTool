@@ -33,6 +33,9 @@ def run(conn):
     _clean_evolution_targets(conn)
     _trainer_level_rules(conn)
     _pokemon_score_rules(conn)
+    if _has_table(conn, 'owned_pokemon') and _has_table(conn, 'trainers'):
+        from . import held_items
+        held_items.link_existing(conn)
 
 
 def _has_table(conn, name):

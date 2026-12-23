@@ -5104,6 +5104,8 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
         for popped in [i for i in item_rules.active_items(target) if i.get('popsWhenHit')]:
             _take_held(state, target_id, popped['name'], used=False)
             _log_event(state, 'item', text=f"{target['name']}'s {popped['name']} pops", actorId=target_id, actorName=target['name'])
+    if record and record.get('targetBerry') and pid != target_id:
+        _hit_berry(state, pid, target_id, record)
     # hpBefore / hpAfter: the target's real HP around this hit -- Wimp Out / Emergency Exit read them (a multi-hit move's
     # second hit can't trust the client's copy, which may not have caught up with the first yet).
     return {'multiplier': multiplier, 'damageApplied': actual_damage, 'targetFainted': target['currentHP'] <= 0,
@@ -5196,7 +5198,8 @@ def _item_conditions(conditions):
 def _pend_item(state, pid, kind, item_name, **extra):
     """Asks the holder's controller for a roll about an item -- once: one already waiting stays."""
     waiting = state.setdefault('pendingItems', {})
-    if any(w['participantId'] == pid and w['item'] == item_name and w['kind'] == kind for w in waiting.values()):
+    if any(w['participantId'] == pid and w['item'] == item_name and w['kind'] == kind and bool(w.get('taken')) == bool(extra.get('taken'))
+           for w in waiting.values()):
         return
     wid = uuid.uuid4().hex[:10]
     waiting[wid] = {'id': wid, 'participantId': pid, 'owner': state['participants'][pid].get('owner') or '', 'kind': kind,
@@ -5238,12 +5241,16 @@ def _check_held_items(state, before):
 
 
 def _eat_or_ask(state, pid, item):
-    dice = _item_dice(item)
-    if dice:
-        _pend_item(state, pid, 'roll', item['name'], dice=dice['dice'], flat=dice.get('flat') or 0,
-                   pool=next((e.get('pool') for e in item['use']['effects'] if e.get('kind') == 'heal'), None) or 'HP')
+    if _item_dice(item):
+        _ask_item_roll(state, pid, item)
     else:
         _eat(state, pid, item, None)
+
+
+def _ask_item_roll(state, pid, item, **extra):
+    dice = _item_dice(item)
+    _pend_item(state, pid, 'roll', item['name'], dice=dice['dice'], flat=dice.get('flat') or 0,
+               pool=next((e.get('pool') for e in item['use']['effects'] if e.get('kind') == 'heal'), None) or 'HP', **extra)
 
 
 def _eat(state, pid, item, rolled):
@@ -5253,6 +5260,35 @@ def _eat(state, pid, item, rolled):
     _take_held(state, pid, item['name'])
     _item_effects(state, pid, pid, item, rolled)
     _after_eating(state, pid, item['name'])
+
+
+def _hit_berry(state, pid, target_id, record):
+    """Pluck / Bug Bite: "if the target is holding a berry when you hit, you immediately eat it and gain its effect";
+    Incinerate: it's "burned to ash" (`targetBerry`: eat / burn). Done as the hit lands, before the target could eat it
+    itself (_check_held_items runs after the action)."""
+    user, target = state['participants'][pid], state['participants'][target_id]
+    name = next((n for n in item_rules.names_of(target) if item_rules.is_berry(n)), None)
+    if not name:
+        return
+    log = {'actorId': pid, 'actorName': user['name'], 'targetId': target_id, 'targetName': target['name']}
+    if record['targetBerry'] == 'burn':
+        _take_held(state, target_id, name, used=False)
+        _log_event(state, 'item', text=f"{record['name']} burns {target['name']}'s {name} to ash", **log)
+        return
+    kept = abilities.keeps_item(target)
+    if kept:
+        _log_event(state, 'item', text=f"{target['name']}'s {kept} keeps its {name} from being taken", **log)
+        return
+    _take_held(state, target_id, name, used=False)
+    _log_event(state, 'item', text=f"{user['name']} eats {target['name']}'s {name} ({record['name']})", **log)
+    item = item_rules.tagged(name)
+    if not item.get('use'):
+        _ability_reminder(state, pid, name, text=item_rules.description(name))
+    elif _item_dice(item):
+        _ask_item_roll(state, pid, item, taken=True)
+    else:
+        _item_effects(state, pid, pid, item, None)
+        _after_eating(state, pid, name)
 
 
 def _after_eating(state, pid, name):
@@ -5421,6 +5457,11 @@ def _resolve_item(state, wait_id, value):
     if kind == 'harvest':
         if value is not None and value >= wait['min']:
             _give_held(state, pid, name, f"{p['name']}'s Harvest: rolled {value}, it gets its {name} back")
+        return
+    if wait.get('taken'):  # a berry eaten off its target (Pluck): already gone, only its effect is left
+        if value is not None and p.get('status') == 'participating':
+            _item_effects(state, pid, pid, item_rules.tagged(name), value)
+            _after_eating(state, pid, name)
         return
     item = next((i for i in item_rules.active_items(p) if i['name'] == name), None)
     if not item or value is None or p.get('status') != 'participating':

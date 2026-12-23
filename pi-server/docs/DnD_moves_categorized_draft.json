@@ -91,6 +91,7 @@
     },
     {
       "name": "Bug Bite",
+      "targetBerry": "eat",
       "type": "Bug",
       "action": "1 action",
       "range": "Melee",
@@ -11572,6 +11573,7 @@
     },
     {
       "name": "Incinerate",
+      "targetBerry": "burn",
       "type": "Fire",
       "action": "1 action",
       "range": "50ft.",
@@ -13170,6 +13172,7 @@
     },
     {
       "name": "Pluck",
+      "targetBerry": "eat",
       "type": "Flying",
       "action": "1 action",
       "range": "Melee",

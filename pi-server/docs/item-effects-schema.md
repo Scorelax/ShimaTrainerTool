@@ -35,3 +35,10 @@ The DM's edited texts (Admin > Items) don't change what an item does here: the e
 
 Held items do nothing under Embargo, inside Magic Room and with Klutz (`itemsOff` on the participant, kept up to date by
 `_sync_items_off`). A used item is also taken off the Pokemon's own record or out of the trainer's bag.
+
+## Moves that use up the target's berry
+
+`targetBerry` on the move's record (DnD_moves_categorized_draft.json): `eat` (Pluck, Bug Bite: the attacker gets the effect; a
+rolled one waits in `pendingItems` with `taken`) or `burn` (Incinerate). Done by the server as the hit lands (`_hit_berry`), so
+the target can't eat it first; a berry that halves that hit is eaten by its holder before that. Sticky Hold (`itemRemoval`) stops
+`eat`, stealing, swapping and knocking off, not `burn`.

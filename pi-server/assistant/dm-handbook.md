@@ -122,7 +122,7 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   the first attack carries on when the reaction is ended.
 - Status conditions (the Status conditions tab's) don't stack: the same one again refreshes it with the newest source,
   duration and DC, and the log says so. Flinch wears off at the end of the flinched creature's next turn. Captivate
-  blocks by itself when the attacker fails its WIS save. The same aura (Dark Aura, Fairy Aura) counts once. A fainted Pokémon's aura stops (it returns if the Pokémon is healed above 0 HP), and a fainted Pokémon can't eat what it holds.
+  blocks by itself when the attacker fails its WIS save. The same aura (Dark Aura, Fairy Aura) counts once. A fainted Pokémon's aura stops (it returns if the Pokémon is healed above 0 HP), and a fainted Pokémon can't eat what it holds. Pluck and Bug Bite eat the target's berry as they hit (the attacker gets its effect) and Incinerate burns it; Sticky Hold keeps an item from being stolen, swapped, eaten by the attacker or knocked away.
 - Move effects the battle can judge are applied by themselves (only Artifact Light and White Bloom wait for a tick):
   restrained / frozen when String Shot, Electroweb, Toxic Thread, Cotton Spore or Glaciate bring speed to 0; Beat Up's
   disadvantage when the target is completely surrounded; natural-1 saves (Noodly Appendage, Whispering Winds, which also

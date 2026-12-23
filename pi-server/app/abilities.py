@@ -122,6 +122,11 @@ def reaches_others(p):
     return p.get('status') == 'participating' and (hp is None or hp > 0)
 
 
+def keeps_item(p):
+    """Sticky Hold: "held items cannot be stolen or knocked away" -- the ability's name, or None (ability-mods.js's)."""
+    return next((ab for ab, e in ability_effects(p) if e.get('kind') == 'immunity' and e.get('itemRemoval')), None)
+
+
 def triggered(state, pid, event):
     """The participant's effects for this trigger (`when.type`) whose gates hold: [(ability, index, effect), ...]."""
     p = state['participants'].get(pid)

@@ -76,6 +76,11 @@ export function itemInitiativeBonus(p) {
   return activeItemsOf(p).flatMap(i => i.effects || []).reduce((sum, e) => sum + (e.kind === 'initiative_bonus' ? e.amount : 0), 0);
 }
 
+/** Sticky Hold: "held items cannot be stolen or knocked away" -- the ability's name, or null (abilities.py's keeps_item). */
+export function keepsItem(p) {
+  return abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'immunity' && e.itemRemoval)?.ability || null;
+}
+
 /** Unnerve: "opponents must succeed a DC15 Wisdom saving throw in order to consume items" -- { holder, ability, dc } for
  * the first enemy of `p` that has it, or null. */
 export function unnervedBy(p) {

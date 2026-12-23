@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
+import { keepsItem, setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
   luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves, switchLockOf,
   itemData, itemInitiativeBonus, unnervedBy } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
@@ -4800,6 +4800,13 @@ async function _handleStatTransfer({ mode, attackerId, targetId, moveName, field
   }
 }
 
+/** Sticky Hold keeps the target's item where it is: says so, and true when it does. */
+function _itemKept(target, moveName) {
+  const ability = (target.item || '').trim() && keepsItem(target);
+  if (ability) showCombatAlert(`${target.name}'s ${ability}: ${moveName} can't take its item.`, { title: moveName });
+  return !!ability;
+}
+
 /** Covet/Thief's own "steal the opponent's held item if you are not
  * currently holding one" -- a plain client-authoritative move/remove
  * against the `item` field (a comma-separated freeform string, same shape
@@ -4827,6 +4834,7 @@ async function _handleStealItem({ attackerId, targetId, moveName }) {
     showCombatAlert(`${target.name} isn't holding an item -- nothing for ${moveName} to steal.`, { title: moveName });
     return;
   }
+  if (_itemKept(target, moveName)) return;
   const [stolen, ...rest] = items;
   try {
     await CombatAPI.updateItem(attackerId, stolen);
@@ -4856,6 +4864,7 @@ async function _handleDropItem({ targetId, moveName }) {
     showCombatAlert(`${target.name} isn't holding an item -- nothing for ${moveName} to knock off.`, { title: moveName });
     return;
   }
+  if (_itemKept(target, moveName)) return;
   const dropped = target.item;
   try {
     await CombatAPI.updateItem(targetId, '');
@@ -4889,6 +4898,7 @@ async function _handleSwapItem({ attackerId, targetId, moveName }) {
     showCombatAlert(`Neither ${attacker.name} nor ${target.name} is holding an item -- nothing for ${moveName} to swap.`, { title: moveName });
     return;
   }
+  if (_itemKept(target, moveName)) return;
   try {
     await CombatAPI.updateItem(attackerId, targetItem);
     await CombatAPI.updateItem(targetId, attackerItem);

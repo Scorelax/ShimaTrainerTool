@@ -3158,8 +3158,8 @@ export function attachTrainerInfoListeners() {
     }
     // Only the free ones go; what a Pokemon holds stays in the inventory
     const held = bagHolders(selectedItemData.name, selectedItemData.quantity);
-    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity - held.length})`
-      + (held.length ? ` · ${held.length} held by ${held.join(', ')} stays` : '');
+    document.getElementById('itemToRemove').textContent = `${selectedItemData.name} (x${selectedItemData.quantity - held.length}`
+      + (held.length ? `, not the one${held.length > 1 ? 's' : ''} held by ${held.join(', ')})` : ')');
     document.getElementById('removeItemModal').style.display = 'block';
   });
 

@@ -271,6 +271,8 @@ export function statusLabel(s) {
     if (s.apply === 'guaranteed_hit_type') return `${s.value || ''} moves always hit`;
     if (s.apply === 'vp_cost_halved') return `${s.value || ''} moves cost half VP`;
     if (s.apply === 'retaliation_on_melee_hit') return `Retaliates vs melee (${s.value2 || '?'} ${s.value || ''})`;
+    if (s.apply === 'item_effect') return s.value || 'Item';
+    if (s.apply === 'condition_immunity') return s.value === 'all' ? 'Immune to status conditions' : `Can't be ${s.value || ''}`;
     if (s.apply === 'granted_immunity') return `Immune to ${s.value || ''}`;
     if (s.apply === 'exhaustion') return `Exhaustion (level ${s.value || 1})`;
     if (s.apply === 'stab_doubled') return 'STAB doubled';

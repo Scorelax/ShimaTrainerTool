@@ -1,5 +1,5 @@
 {
- "_about": "Every item in the game: {name, category, price, description, effect}. price is in Pokedollars -- null when it has none, or a text (\"Not sold\", \"Varies\"). From the user's item list (2026-10-19). Read by the Pi server (gamedata.py); edit here, commit, git pull on the Pi -- no restart needed.",
+ "_about": "Every item in the game: {name, category, price, description, effect}. price is in Pokedollars -- null when it has none, or a text (\"Not sold\", \"Varies\"). From the user's item list (2026-10-19). Read by the Pi server (gamedata.py); edit here, commit, git pull on the Pi -- no restart needed. Battle fields (effects, use, review, manual): item-effects-schema.md, written by migrate_items_v*.py.",
  "items": [
   {
    "name": "Backpack (regular)",
@@ -594,441 +594,1225 @@
    "category": "Berries",
    "price": 1350,
    "description": "A deep-sea berry from the waters near Tempest Reach.",
-   "effect": "Pokémon: Water-type moves ignore resistances for 3 turns.\nHuman: Grants darkvision up to 60 feet underwater for 1 hour."
+   "effect": "Pokémon: Water-type moves ignore resistances for 3 turns.\nHuman: Grants darkvision up to 60 feet underwater for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "ignore_resistance",
+       "filter": {
+        "moveTypes": [
+         "Water"
+        ]
+       }
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Aridune Berry",
    "category": "Berries",
    "price": 470,
    "description": "A tough, dry berry from the Aridune Desert.",
-   "effect": "Pokémon: Increases AC by 2 for 1 turn.\nHuman: Grants resistance to heat exhaustion for 1 hour."
+   "effect": "Pokémon: Increases AC by 2 for 1 turn.\nHuman: Grants resistance to heat exhaustion for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "ac",
+      "amount": 2,
+      "ends": [
+       {
+        "type": "until_turn",
+        "point": "end",
+        "whose": "target",
+        "count": 1,
+        "noSkip": true
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Aspear Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that thaws out frozen Pokémon.",
-   "effect": "Cures freeze. Activated when a Pokémon is frozen."
+   "effect": "Cures freeze. Activated when a Pokémon is frozen.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "frozen"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "frozen"
+     ]
+    }
+   }
   },
   {
    "name": "Audim Berry",
    "category": "Berries",
    "price": 600,
    "description": "A berry that cures deafness.",
-   "effect": "Cures deafness. Activated when a Pokémon is deafened."
+   "effect": "Cures deafness. Activated when a Pokémon is deafened.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "deafened"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "deafened"
+     ]
+    }
+   }
   },
   {
    "name": "Babiri Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Steel-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a steel-type attack. Activates when hit by steel-type move."
+   "effect": "Pokémon takes half damage from a steel-type attack. Activates when hit by steel-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Steel"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Charti Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Rock-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a rock-type attack. Activates when hit by rock-type move."
+   "effect": "Pokémon takes half damage from a rock-type attack. Activates when hit by rock-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Rock"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Cheri Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that cures paralysis.",
-   "effect": "Cures paralysis. Activated when a Pokémon becomes paralyzed."
+   "effect": "Cures paralysis. Activated when a Pokémon becomes paralyzed.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "paralyzed"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "paralyzed"
+     ]
+    }
+   }
   },
   {
    "name": "Chesto Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that wakes up sleeping Pokémon.",
-   "effect": "Wakes from sleep. Activated when a Pokémon falls asleep."
+   "effect": "Wakes from sleep. Activated when a Pokémon falls asleep.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "asleep"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "asleep"
+     ]
+    }
+   }
   },
   {
    "name": "Chilan Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a Normal-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a normal-type attack. Activates when hit by normal-type move."
+   "effect": "Pokémon takes half damage from a normal-type attack. Activates when hit by normal-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Normal"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Chople Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Fighting-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a fighting-type attack. Activates when hit by fighting-type move."
+   "effect": "Pokémon takes half damage from a fighting-type attack. Activates when hit by fighting-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Fighting"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Chronomberry",
    "category": "Berries",
    "price": 1500,
    "description": "A strange, time-warped berry from the Temporal Ruins.",
-   "effect": "Pokémon: The Pokémon's next move is guaranteed to go first.\nHuman: Allows the user to take two actions on their next turn."
+   "effect": "Pokémon: The Pokémon's next move is guaranteed to go first.\nHuman: Allows the user to take two actions on their next turn.",
+   "use": {
+    "effects": [
+     {
+      "kind": "first_next_round"
+     }
+    ]
+   }
   },
   {
    "name": "Coba Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Flying-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a flying-type attack. Activates when hit by flying-type move."
+   "effect": "Pokémon takes half damage from a flying-type attack. Activates when hit by flying-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Flying"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Colbur Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Dark-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a dark-type attack. Activates when hit by dark-type move."
+   "effect": "Pokémon takes half damage from a dark-type attack. Activates when hit by dark-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Dark"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Crystalfruit",
    "category": "Berries",
    "price": 500,
    "description": "A shimmering berry from the Silverpeak Range.",
-   "effect": "Pokémon: Restores 25% of max HP but may cause confusion.\nHuman: Restores 1d6 HP but imposes disadvantage on Wisdom checks for 1 hour."
+   "effect": "Pokémon: Restores 25% of max HP but may cause confusion.\nHuman: Restores 1d6 HP but imposes disadvantage on Wisdom checks for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "fractionMaxHP": 0.25
+      }
+     },
+     {
+      "kind": "note",
+      "text": "it may cause confusion -- the DM decides"
+     }
+    ]
+   },
+   "review": {
+    "with": "the DM",
+    "question": "It \"may cause confusion\": what is the roll?"
+   }
   },
   {
    "name": "Driftseed",
    "category": "Berries",
    "price": 750,
    "description": "A lightweight berry from the Driftlands.",
-   "effect": "Pokémon: Negates all recoil damage for 5 turns.\nHuman: Reduces falling damage by half for 1 hour."
+   "effect": "Pokémon: Negates all recoil damage for 5 turns.\nHuman: Reduces falling damage by half for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "no_recoil"
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 5,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Flexim Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that prevents paralysis.",
-   "effect": "Grants immunity to paralysis for 1 hour."
+   "effect": "Grants immunity to paralysis for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "immune",
+      "conditions": [
+       "paralyzed"
+      ],
+      "ends": [
+       {
+        "type": "encounter"
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Fortis Berry",
    "category": "Berries",
    "price": 500,
    "description": "A berry that reduces exhaustion.",
-   "effect": "Cures exhaustion by one point. Activated when a Pokémon is exhausted beyond its current level of exhaustion."
+   "effect": "Cures exhaustion by one point. Activated when a Pokémon is exhausted beyond its current level of exhaustion.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "exhaustion"
+      ],
+      "levels": 1
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "exhaustion"
+     ]
+    }
+   }
   },
   {
    "name": "Frostcap",
    "category": "Berries",
    "price": 750,
    "description": "An icy berry from the Snowspine mountains.",
-   "effect": "Pokémon: Ice-type moves deal 50% more damage for 3 turns.\nHuman: Grants cold resistance for 1 hour."
+   "effect": "Pokémon: Ice-type moves deal 50% more damage for 3 turns.\nHuman: Grants cold resistance for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "damage_mod",
+       "filter": {
+        "moveTypes": [
+         "Ice"
+        ],
+        "damaging": true
+       },
+       "totalMultiplier": 1.5
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Grepa Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers Special Defense EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon WIS score by 2, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon WIS score by 2, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Haban Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Dragon-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a dragon-type attack. Activates when hit by dragon-type move."
+   "effect": "Pokémon takes half damage from a dragon-type attack. Activates when hit by dragon-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Dragon"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Hondew Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers Special Attack EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon DEX score by 2, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon DEX score by 2, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Kasib Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Ghost-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a ghost-type attack. Activates when hit by ghost-type move."
+   "effect": "Pokémon takes half damage from a ghost-type attack. Activates when hit by ghost-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Ghost"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Kebia Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Poison-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a poison-type attack. Activates when hit by poison-type move."
+   "effect": "Pokémon takes half damage from a poison-type attack. Activates when hit by poison-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Poison"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Kelpsy Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers Attack EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon STR score by 2, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon STR score by 2, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Leppa Berry",
    "category": "Berries",
    "price": 500,
    "description": "A berry that restores 10 PP to a depleted move.",
-   "effect": "Restores 10 VP. Activated when Pokémon runs out of VP."
+   "effect": "Restores 10 VP. Activated when Pokémon runs out of VP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "VP",
+      "amount": 10
+     }
+    ],
+    "trigger": {
+     "type": "vp_empty"
+    }
+   }
   },
   {
    "name": "Lum Berry",
    "category": "Berries",
    "price": 400,
    "description": "A berry that cures any status condition.",
-   "effect": "Cures any negative status effect. Activated when Pokémon is affected with status."
+   "effect": "Cures any negative status effect. Activated when Pokémon is affected with status.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": "all"
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": "all"
+    }
+   }
   },
   {
    "name": "Lumina Berry",
    "category": "Berries",
    "price": 600,
    "description": "A berry that cures blindness.",
-   "effect": "Cures blindness. Activated when a Pokémon is blinded."
+   "effect": "Cures blindness. Activated when a Pokémon is blinded.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "blinded"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "blinded"
+     ]
+    }
+   }
   },
   {
    "name": "Lumina Orb",
    "category": "Berries",
    "price": 1250,
    "description": "A glowing berry from Lumina.",
-   "effect": "Pokémon: Cures any status condition and restores 10% max HP.\nHuman: Cures one disease or poison effect."
+   "effect": "Pokémon: Cures any status condition and restores 10% max HP.\nHuman: Cures one disease or poison effect.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": "all"
+     },
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "fractionMaxHP": 0.1
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Magnetoberry",
    "category": "Berries",
    "price": 1050,
    "description": "A metallic berry from Ferronix.",
-   "effect": "Pokémon: Steel-type moves ignore 50% of the target's Defense for 3 turns.\nHuman: Grants the ability to detect metal within 30 feet for 1 hour."
+   "effect": "Pokémon: Steel-type moves ignore 50% of the target's Defense for 3 turns.\nHuman: Grants the ability to detect metal within 30 feet for 1 hour.",
+   "review": {
+    "with": "the DM",
+    "question": "Steel moves \"ignore 50% of the target's Defense\": is that half its AC, or something else?"
+   }
   },
   {
    "name": "Mistberry",
    "category": "Berries",
    "price": 720,
    "description": "A translucent berry from Evershroud City.",
-   "effect": "Pokémon:+1 AC for 3 turns.\nHuman: Grants advantage on Stealth checks for 1 hour."
+   "effect": "Pokémon:+1 AC for 3 turns.\nHuman: Grants advantage on Stealth checks for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "ac",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "until_turn",
+        "point": "end",
+        "whose": "target",
+        "count": 3,
+        "noSkip": true
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Mystic Plum",
    "category": "Berries",
    "price": 4300,
    "description": "A rare, mystical fruit from Celestis.",
-   "effect": "Pokémon: Allows the use of a random move the Pokémon doesn't know.\nHuman: Grants the ability to understand Pokémon speech for 1 minute."
+   "effect": "Pokémon: Allows the use of a random move the Pokémon doesn't know.\nHuman: Grants the ability to understand Pokémon speech for 1 minute.",
+   "manual": "the DM picks the random move"
   },
   {
    "name": "Occa Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Fire-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a fire-type attack. Activates when hit by fire-type move."
+   "effect": "Pokémon takes half damage from a fire-type attack. Activates when hit by fire-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Fire"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Oran Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that restores a little HP.",
-   "effect": "Restores 2d4+2 HP. Activated when Pokémon drops below 50% HP."
+   "effect": "Restores 2d4+2 HP. Activated when Pokémon drops below 50% HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "2d4",
+       "flat": 2
+      }
+     }
+    ],
+    "trigger": {
+     "type": "hp_below",
+     "fraction": 0.5
+    }
+   }
   },
   {
    "name": "Passho Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Water-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a water-type attack. Activates when hit by water-type move."
+   "effect": "Pokémon takes half damage from a water-type attack. Activates when hit by water-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Water"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Payapa Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Psychic-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a psychic-type attack. Activates when hit by psychic-type move."
+   "effect": "Pokémon takes half damage from a psychic-type attack. Activates when hit by psychic-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Psychic"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Pecha Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that cures poison.",
-   "effect": "Cures poison. Activated when a Pokémon becomes poisoned."
+   "effect": "Cures poison. Activated when a Pokémon becomes poisoned.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "poisoned"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "poisoned"
+     ]
+    }
+   }
   },
   {
    "name": "Persim Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that cures confusion.",
-   "effect": "Cures confusion. Activated when Pokémon becomes confused."
+   "effect": "Cures confusion. Activated when Pokémon becomes confused.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "confused"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "confused"
+     ]
+    }
+   }
   },
   {
    "name": "Pomeg Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers HP EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon CON score by 2, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon CON score by 2, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Quagberry",
    "category": "Berries",
    "price": 1800,
    "description": "A muddy berry from the swamps near Inex.",
-   "effect": "Pokémon: Grants resitance to Ground-type moves for 3 turns.\nHuman: Grants advantage on Athletics checks to escape grapples for 1 hour."
+   "effect": "Pokémon: Grants resitance to Ground-type moves for 3 turns.\nHuman: Grants advantage on Athletics checks to escape grapples for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "resistance",
+       "damageTypes": [
+        "Ground"
+       ]
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Qualot Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers Defense EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon AC by 2, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon AC by 2, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Rawst Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that heals burns.",
-   "effect": "Cures burn. Activated when a Pokémon is burned."
+   "effect": "Cures burn. Activated when a Pokémon is burned.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "burned"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "burned"
+     ]
+    }
+   }
   },
   {
    "name": "Razz Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that makes it easier to catch wild Pokémon.",
-   "effect": "When held by an active Pokémon, trainer gains +1 to catching attempts."
+   "effect": "When held by an active Pokémon, trainer gains +1 to catching attempts.",
+   "manual": "the catching roll is made at the table"
   },
   {
    "name": "Reviva Berry",
    "category": "Berries",
    "price": 10000,
    "description": "A miraculous berry that can revive fainted Pokémon.",
-   "effect": "Can bring back creatures from death."
+   "effect": "Can bring back creatures from death.",
+   "review": {
+    "with": "the DM",
+    "question": "It brings a creature back from death: with how many HP, and can it be used in battle?"
+   }
   },
   {
    "name": "Rindo Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Grass-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a grass-type attack. Activates when hit by grass-type move."
+   "effect": "Pokémon takes half damage from a grass-type attack. Activates when hit by grass-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Grass"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Roseli Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Fairy-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a fairy-type attack. Activates when hit by fairy-type move."
+   "effect": "Pokémon takes half damage from a fairy-type attack. Activates when hit by fairy-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Fairy"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Sandglass Fruit",
    "category": "Berries",
    "price": 900,
    "description": "A hardy desert fruit from near Sandstone.",
-   "effect": "Pokémon: Ground-type moves have a 30% chance to lower the target's Speed.\nHuman: Grants a burrow speed of 10 feet for 10 minutes."
+   "effect": "Pokémon: Ground-type moves have a 30% chance to lower the target's Speed.\nHuman: Grants a burrow speed of 10 feet for 10 minutes.",
+   "review": {
+    "with": "the DM",
+    "question": "Ground moves have a 30% chance to lower Speed: by how many feet, and for how long?"
+   }
   },
   {
    "name": "Sanitum Berry",
    "category": "Berries",
    "price": 2500,
    "description": "A berry that cures madness.",
-   "effect": "Cures madness."
+   "effect": "Cures madness.",
+   "manual": "madness is not a condition in the battle"
   },
   {
    "name": "Shuca Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Ground-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a ground-type attack. Activates when hit by ground-type move."
+   "effect": "Pokémon takes half damage from a ground-type attack. Activates when hit by ground-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Ground"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Siren's Teardrop",
    "category": "Berries",
    "price": 2050,
    "description": "A translucent, teardrop-shaped berry from Pax Cove.",
-   "effect": "Pokémon: Water-type moves heal the user for 25% of the damage dealt for 3 turns.\nHuman: Grants the ability to hold breath for 1 hour."
+   "effect": "Pokémon: Water-type moves heal the user for 25% of the damage dealt for 3 turns.\nHuman: Grants the ability to hold breath for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "hits",
+        "damaging": true,
+        "moveTypes": [
+         "Water"
+        ]
+       },
+       "kind": "heal",
+       "amount": {
+        "fractionOfDamageDealt": 0.25
+       }
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Sitrus Berry",
    "category": "Berries",
    "price": 950,
    "description": "A berry that restores more HP than an Oran Berry.",
-   "effect": "Restores 30 HP. Activated when Pokémon drops below 50% HP."
+   "effect": "Restores 30 HP. Activated when Pokémon drops below 50% HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 30
+     }
+    ],
+    "trigger": {
+     "type": "hp_below",
+     "fraction": 0.5
+    }
+   }
   },
   {
    "name": "Stona Berry",
    "category": "Berries",
    "price": 2000,
    "description": "A special berry with unknown effects.",
-   "effect": "Effects unknown."
+   "effect": "Effects unknown.",
+   "manual": "its text says \"Effects unknown\""
   },
   {
    "name": "Stormfruit",
    "category": "Berries",
    "price": 1200,
    "description": "An electrically charged berry from Estwal City.",
-   "effect": "Pokémon: All Electric-type moves have a 20% chance to paralyze for 3 turns.\nHuman: Grants immunity to electric shocks for 1 hour."
+   "effect": "Pokémon: All Electric-type moves have a 20% chance to paralyze for 3 turns.\nHuman: Grants immunity to electric shocks for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "hits",
+        "moveTypes": [
+         "Electric"
+        ]
+       },
+       "kind": "condition",
+       "target": "target",
+       "apply": "paralyzed",
+       "chance": {
+        "die": "d10",
+        "min": 9
+       }
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Sunburst Citrus",
    "category": "Berries",
    "price": 900,
    "description": "A radiant fruit from the Florinex valley.",
-   "effect": "Pokémon: Grass-type moves restore 10% of the user's max HP for 3 turns.\nHuman: Grants advantage on Constitution saves against poison for 1 hour."
+   "effect": "Pokémon: Grass-type moves restore 10% of the user's max HP for 3 turns.\nHuman: Grants advantage on Constitution saves against poison for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "move_used",
+        "moveTypes": [
+         "Grass"
+        ]
+       },
+       "kind": "heal",
+       "amount": {
+        "fractionMaxHP": 0.1
+       }
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Tamato Berry",
    "category": "Berries",
    "price": 1000,
    "description": "A berry that lowers Speed EVs but raises friendship.",
-   "effect": "Permanently lowers Pokémon speed by 10, but raises Loyalty by 1."
+   "effect": "Permanently lowers Pokémon speed by 10, but raises Loyalty by 1.",
+   "manual": "a permanent change to the Pokemon, made outside battle"
   },
   {
    "name": "Tanga Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Bug-type attack against the holder.",
-   "effect": "Pokémon takes half damage from a bug-type attack. Activates when hit by bug-type move."
+   "effect": "Pokémon takes half damage from a bug-type attack. Activates when hit by bug-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Bug"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Thornfruit",
    "category": "Berries",
    "price": 800,
    "description": "A prickly berry from Thornkeep.",
-   "effect": "Pokémon: Creates a thorny aura, damaging attackers on contact for 3 turns.\nHuman: Grants a thorny aura, dealing 1d6 damage to attackers for 1 hour."
+   "effect": "Pokémon: Creates a thorny aura, damaging attackers on contact for 3 turns.\nHuman: Grants a thorny aura, dealing 1d6 damage to attackers for 1 hour.",
+   "review": {
+    "with": "the DM",
+    "question": "The aura damages attackers on contact: how much? (The human version says 1d6.)"
+   }
   },
   {
    "name": "Tidepod Berry",
    "category": "Berries",
    "price": 550,
    "description": "A salty berry from the Libra Coast.",
-   "effect": "Pokémon: Cures confusion and restores 10 VP.\nHuman: Grants water breathing for 1 minute."
+   "effect": "Pokémon: Cures confusion and restores 10 VP.\nHuman: Grants water breathing for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "confused"
+      ]
+     },
+     {
+      "kind": "heal",
+      "pool": "VP",
+      "amount": 10
+     }
+    ]
+   }
   },
   {
    "name": "Veritum Berry",
    "category": "Berries",
    "price": 800,
    "description": "A berry that cures charm.",
-   "effect": "Cures charm. Activated when a Pokémon is charmed."
+   "effect": "Cures charm. Activated when a Pokémon is charmed.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "charmed"
+      ]
+     }
+    ],
+    "trigger": {
+     "type": "condition",
+     "conditions": [
+      "charmed"
+     ]
+    }
+   }
   },
   {
    "name": "Volcapod",
    "category": "Berries",
    "price": 850,
    "description": "A spicy, red berry from near Solara.",
-   "effect": "Pokémon: Raises an attack roll by +5 but deals 1/16 max HP as damage.\nHuman: Grants fire resistance for 10 minutes but causes mild discomfort."
+   "effect": "Pokémon: Raises an attack roll by +5 but deals 1/16 max HP as damage.\nHuman: Grants fire resistance for 10 minutes but causes mild discomfort.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "attack_rolls",
+      "amount": 5,
+      "ends": [
+       {
+        "type": "uses",
+        "n": 1
+       }
+      ]
+     },
+     {
+      "kind": "lose_hp",
+      "amount": {
+       "fractionMaxHP": 0.0625
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Wacan Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Electric-type attack against the holder.",
-   "effect": "Pokémon takes half damage from an electric-type attack. Activates when hit by electric-type move."
+   "effect": "Pokémon takes half damage from an electric-type attack. Activates when hit by electric-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Electric"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Whisperfruit",
    "category": "Berries",
    "price": 1200,
    "description": "A quiet berry from the Whispering Woods.",
-   "effect": "Pokémon: Sound-based moves deal 50% more damage for 3 turns.\nHuman: Grants advantage on Perception checks based on hearing for 1 hour."
+   "effect": "Pokémon: Sound-based moves deal 50% more damage for 3 turns.\nHuman: Grants advantage on Perception checks based on hearing for 1 hour.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "damage_mod",
+       "filter": {
+        "soundBased": true,
+        "damaging": true
+       },
+       "totalMultiplier": 1.5
+      }
+     ],
+     "ends": [
+      {
+       "type": "until_turn",
+       "point": "end",
+       "whose": "target",
+       "count": 3,
+       "noSkip": true
+      }
+     ]
+    }
+   }
   },
   {
    "name": "Yache Berry",
    "category": "Berries",
    "price": 200,
    "description": "A berry that weakens a supereffective Ice-type attack against the holder.",
-   "effect": "Pokémon takes half damage from an ice-type attack. Activates when hit by ice-type move."
+   "effect": "Pokémon takes half damage from an ice-type attack. Activates when hit by ice-type move.",
+   "use": {
+    "effects": [],
+    "trigger": {
+     "type": "hit_by_type",
+     "moveTypes": [
+      "Ice"
+     ],
+     "multiplier": 0.5
+    }
+   }
   },
   {
    "name": "Zephyr Seed",
    "category": "Berries",
    "price": 950,
    "description": "A light, airy berry from Zephyria.",
-   "effect": "Pokémon: Increases speed by 10ft for 3 turns.\nHuman: Increases walking speed by 10 feet for 1 hour."
+   "effect": "Pokémon: Increases speed by 10ft for 3 turns.\nHuman: Increases walking speed by 10 feet for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "speed",
+      "amount": 10,
+      "ends": [
+       {
+        "type": "until_turn",
+        "point": "end",
+        "whose": "target",
+        "count": 3,
+        "noSkip": true
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "All-Weather Tent",
@@ -2477,252 +3261,733 @@
    "category": "Held Items",
    "price": 1000,
    "description": "A balloon that allows the holder to float.",
-   "effect": "Pokémon that hold this are immune to ground-type moves. Pops when holder is hit by an attack."
+   "effect": "Pokémon that hold this are immune to ground-type moves. Pops when holder is hit by an attack.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "immunity",
+     "damageTypes": [
+      "Ground"
+     ]
+    }
+   ],
+   "popsWhenHit": true
   },
   {
    "name": "Assault Vest",
    "category": "Held Items",
    "price": 2000,
    "description": "A vest that raises Special Defense but only allows the use of attack moves.",
-   "effect": "Pokémon that hold this gain +1 to their AC, but can only use damaging moves."
+   "effect": "Pokémon that hold this gain +1 to their AC, but can only use damaging moves.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "stat",
+     "stat": "ac",
+     "amount": 1
+    },
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "only_damaging_moves"
+    }
+   ]
   },
   {
    "name": "Black Belt",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Fighting-type moves.",
-   "effect": "Holder adds prof. bonus to damage from fighting-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from fighting-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Fighting"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Black Glasses",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Dark-type moves.",
-   "effect": "Holder adds prof. bonus to damage from dark-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from dark-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Dark"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Black Sludge",
    "category": "Held Items",
    "price": 2000,
    "description": "An item that gradually restores the HP of Poison-type Pokémon.",
-   "effect": "Restores HP = prof. bonus to poison types (or damages non-poison) at the end of their turns."
+   "effect": "Restores HP = prof. bonus to poison types (or damages non-poison) at the end of their turns.",
+   "effects": [
+    {
+     "when": {
+      "type": "end_of_turn"
+     },
+     "while": [
+      {
+       "type": "self_types",
+       "any": [
+        "Poison"
+       ]
+      }
+     ],
+     "kind": "heal",
+     "amount": {
+      "proficiency": true
+     }
+    },
+    {
+     "when": {
+      "type": "end_of_turn"
+     },
+     "while": [
+      {
+       "type": "not",
+       "gate": {
+        "type": "self_types",
+        "any": [
+         "Poison"
+        ]
+       }
+      }
+     ],
+     "kind": "lose_hp",
+     "amount": {
+      "proficiency": true
+     }
+    }
+   ]
   },
   {
    "name": "Big Root",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the amount of HP absorbed by HP-stealing moves.",
-   "effect": "HP stealing moves restore an additional 1d12 HP (without additional damage to the target)."
+   "effect": "HP stealing moves restore an additional 1d12 HP (without additional damage to the target).",
+   "effects": [
+    {
+     "when": {
+      "type": "self_drain_heal"
+     },
+     "kind": "heal",
+     "amount": {
+      "dice": "1d12"
+     }
+    }
+   ]
   },
   {
    "name": "Charcoal",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Fire-type moves.",
-   "effect": "Holder adds prof. bonus to damage from fire-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from fire-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Fire"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Dragon Fang",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Dragon-type moves.",
-   "effect": "Holder adds prof. bonus to damage from dragon-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from dragon-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Dragon"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Eject Button",
    "category": "Held Items",
    "price": 4000,
    "description": "A button that switches out the holder when it's hit by an attack.",
-   "effect": "When hit by an attack, holder may switch out as a free action. (Limit 1 per party)."
+   "effect": "When hit by an attack, holder may switch out as a free action. (Limit 1 per party).",
+   "effects": [
+    {
+     "when": {
+      "type": "hit_by"
+     },
+     "kind": "switch_option",
+     "optional": true
+    }
+   ]
   },
   {
    "name": "Flame Orb",
    "category": "Held Items",
    "price": 2000,
    "description": "An orb that burns the holder.",
-   "effect": "While held, this orb inflicts the burn status at the end of every turn."
+   "effect": "While held, this orb inflicts the burn status at the end of every turn.",
+   "effects": [
+    {
+     "when": {
+      "type": "end_of_turn"
+     },
+     "kind": "condition",
+     "apply": "burned"
+    }
+   ]
   },
   {
    "name": "Focus Band",
    "category": "Held Items",
    "price": 1000,
    "description": "A headband that occasionally prevents fainting.",
-   "effect": "Roll a d20 when suffering from the flinched status. On a 10 or higher, you do not flinch."
+   "effect": "Roll a d20 when suffering from the flinched status. On a 10 or higher, you do not flinch.",
+   "effects": [
+    {
+     "when": {
+      "type": "flinched"
+     },
+     "kind": "shake_off",
+     "chance": {
+      "die": "d20",
+      "min": 10
+     }
+    }
+   ]
   },
   {
    "name": "Hard Stone",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Rock-type moves.",
-   "effect": "Holder adds prof. bonus to damage from rock-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from rock-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Rock"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "King's Rock",
    "category": "Held Items",
    "price": 4000,
    "description": "An item that may cause the target to flinch when the holder inflicts damage.",
-   "effect": "On natural attack rolls of 19 or 20, the target flinches."
+   "effect": "On natural attack rolls of 19 or 20, the target flinches.",
+   "effects": [
+    {
+     "when": {
+      "type": "hits",
+      "naturalRollMin": 19
+     },
+     "kind": "condition",
+     "target": "target",
+     "apply": "flinched"
+    }
+   ]
   },
   {
    "name": "Leftovers",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that gradually restores HP.",
-   "effect": "Restores HP = prof. bonus at the end of each of their turns."
+   "effect": "Restores HP = prof. bonus at the end of each of their turns.",
+   "effects": [
+    {
+     "when": {
+      "type": "end_of_turn"
+     },
+     "kind": "heal",
+     "amount": {
+      "proficiency": true
+     }
+    }
+   ]
   },
   {
    "name": "Life Orb",
    "category": "Held Items",
    "price": 2000,
    "description": "An item that boosts the power of moves at the cost of some HP.",
-   "effect": "Holder adds prof. bonus to its damage rolls, but takes the same amount in damage to itself."
+   "effect": "Holder adds prof. bonus to its damage rolls, but takes the same amount in damage to itself.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    },
+    {
+     "when": {
+      "type": "hits",
+      "damaging": true
+     },
+     "kind": "lose_hp",
+     "amount": {
+      "proficiency": true
+     },
+     "limit": {
+      "uses": 1,
+      "per": "turn"
+     }
+    }
+   ]
   },
   {
    "name": "Lucky Egg",
    "category": "Held Items",
    "price": 5000,
    "description": "An item that increases the amount of Exp. Points received.",
-   "effect": "XP from battle for this Pokémon is increased by 20%"
+   "effect": "XP from battle for this Pokémon is increased by 20%",
+   "manual": "XP is given out by the DM after the battle"
   },
   {
    "name": "Magnet",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Electric-type moves.",
-   "effect": "Holder adds prof. bonus to damage from electric-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from electric-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Electric"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Metal Edge",
    "category": "Held Items",
    "price": 4000,
    "description": "An item that boosts the power of Steel-type moves.",
-   "effect": "Holder adds prof. bonus to damage from steel-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from steel-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Steel"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Miracle Seed",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Grass-type moves.",
-   "effect": "Holder adds prof. bonus to damage from grass-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from grass-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Grass"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Mystic Water",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Water-type moves.",
-   "effect": "Holder adds prof. bonus to damage from water-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from water-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Water"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Nevermelt Ice",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Ice-type moves.",
-   "effect": "Holder adds prof. bonus to damage from ice-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from ice-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Ice"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Poison Barb",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Poison-type moves.",
-   "effect": "Holder adds prof. bonus to damage from poison-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from poison-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Poison"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Polkadot Bow",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Fairy-type moves.",
-   "effect": "Holder adds prof. bonus to damage from fairy-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from fairy-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Fairy"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Quick Claw",
    "category": "Held Items",
    "price": 1000,
    "description": "An item that occasionally allows the holder to move first.",
-   "effect": "Increase initiative roll by +3 while this Pokémon is active."
+   "effect": "Increase initiative roll by +3 while this Pokémon is active.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "initiative_bonus",
+     "amount": 3
+    }
+   ]
   },
   {
    "name": "Scope Lens",
    "category": "Held Items",
    "price": 1500,
    "description": "An item that increases the holder's critical-hit ratio.",
-   "effect": "Increases critical hit range by 1 (20 to 19+, etc.)"
+   "effect": "Increases critical hit range by 1 (20 to 19+, etc.)",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "crit_range",
+     "amount": 1
+    }
+   ]
   },
   {
    "name": "Sharp Beak",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Flying-type moves.",
-   "effect": "Holder adds prof. bonus to damage from flying-type moves."
+   "effect": "Holder adds prof. bonus to damage from flying-type moves.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Flying"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Shell Bell",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that restores a little HP when the holder inflicts damage.",
-   "effect": "Holder recovers 1d4 hit points after any successful attack (Once per turn)."
+   "effect": "Holder recovers 1d4 hit points after any successful attack (Once per turn).",
+   "effects": [
+    {
+     "when": {
+      "type": "hits",
+      "damaging": true
+     },
+     "kind": "heal",
+     "amount": {
+      "dice": "1d4"
+     },
+     "limit": {
+      "uses": 1,
+      "per": "turn"
+     }
+    }
+   ]
   },
   {
    "name": "Silk Scarf",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Normal-type moves.",
-   "effect": "Holder adds prof. bonus to damage from normal-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from normal-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Normal"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Silver Powder",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Bug-type moves.",
-   "effect": "Holder adds prof. bonus to damage from bug-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from bug-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Bug"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Soft Sand",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Ground-type moves.",
-   "effect": "Holder adds prof. bonus to damage from ground-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from ground-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Ground"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Soothe Bell",
    "category": "Held Items",
    "price": 6000,
    "description": "An item that calms a Pokémon and makes it friendly.",
-   "effect": "Resets the Loyalty rating of a Pokémon to +0."
+   "effect": "Resets the Loyalty rating of a Pokémon to +0.",
+   "manual": "used outside battle"
   },
   {
    "name": "Smoke Ball",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that assures fleeing from wild Pokémon.",
-   "effect": "Guarantees a success in an attempt to flee from wild Pokémon battles."
+   "effect": "Guarantees a success in an attempt to flee from wild Pokémon battles.",
+   "manual": "fleeing is played out at the table"
   },
   {
    "name": "Spell Tag",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Ghost-type moves.",
-   "effect": "Holder adds prof. bonus to damage from ghost-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from ghost-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Ghost"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Toxic Orb",
    "category": "Held Items",
    "price": 2000,
    "description": "An orb that poisons the holder.",
-   "effect": "While held, this orb inflicts the poison status at the end of every turn."
+   "effect": "While held, this orb inflicts the poison status at the end of every turn.",
+   "effects": [
+    {
+     "when": {
+      "type": "end_of_turn"
+     },
+     "kind": "condition",
+     "apply": "poisoned"
+    }
+   ]
   },
   {
    "name": "Twisted Spoon",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Psychic-type moves.",
-   "effect": "Holder adds prof. bonus to damage from psychic-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from psychic-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Psychic"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Wide Lens",
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the accuracy of moves.",
-   "effect": "Holder gains +1 to all attack rolls."
+   "effect": "Holder gains +1 to all attack rolls.",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "attack_bonus",
+     "amount": 1
+    }
+   ]
   },
   {
    "name": "Cryptic Letter",
@@ -3212,266 +4477,745 @@
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for treating wounds.",
-   "effect": "Restores 2d4+2 HP."
+   "effect": "Restores 2d4+2 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "2d4",
+       "flat": 2
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Super Potion",
    "category": "Restoratives and Medicines",
    "price": 500,
    "description": "A more potent spray-type medicine for treating wounds.",
-   "effect": "Restores 3d6+6 HP."
+   "effect": "Restores 3d6+6 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "3d6",
+       "flat": 6
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Hyper Potion",
    "category": "Restoratives and Medicines",
    "price": 800,
    "description": "A highly potent spray-type medicine for treating wounds.",
-   "effect": "Restores 4d12+10 HP."
+   "effect": "Restores 4d12+10 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "4d12",
+       "flat": 10
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Antidote",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for curing poison.",
-   "effect": "Instantly cures and grants immunity to the \"Poisoned\" status for one round."
+   "effect": "Instantly cures and grants immunity to the \"Poisoned\" status for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "poisoned"
+      ]
+     },
+     {
+      "kind": "immune",
+      "conditions": [
+       "poisoned"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Paralyze Heal",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for curing paralysis.",
-   "effect": "Instantly cures and grants immunity to the \"Paralyzed\" status for one round."
+   "effect": "Instantly cures and grants immunity to the \"Paralyzed\" status for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "paralyzed"
+      ]
+     },
+     {
+      "kind": "immune",
+      "conditions": [
+       "paralyzed"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Burn Heal",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for treating burns.",
-   "effect": "Instantly cures and grants immunity to the \"Burned\" status for one round."
+   "effect": "Instantly cures and grants immunity to the \"Burned\" status for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "burned"
+      ]
+     },
+     {
+      "kind": "immune",
+      "conditions": [
+       "burned"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Ice Heal",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for treating freezing.",
-   "effect": "Instantly cures and grants immunity to the \"Frozen\" status for one round."
+   "effect": "Instantly cures and grants immunity to the \"Frozen\" status for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "frozen"
+      ]
+     },
+     {
+      "kind": "immune",
+      "conditions": [
+       "frozen"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Awakening",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A spray-type medicine for awakening sleeping Pokémon.",
-   "effect": "Instantly cures and grants immunity to the \"Asleep\" status for one round."
+   "effect": "Instantly cures and grants immunity to the \"Asleep\" status for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "asleep"
+      ]
+     },
+     {
+      "kind": "immune",
+      "conditions": [
+       "asleep"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Full Heal",
    "category": "Restoratives and Medicines",
    "price": 450,
    "description": "A spray-type medicine that heals all status conditions.",
-   "effect": "Instantly cures and grants immunity to all statuses for one round."
+   "effect": "Instantly cures and grants immunity to all statuses for one round.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": "all"
+     },
+     {
+      "kind": "immune",
+      "conditions": "all",
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Revive",
    "category": "Restoratives and Medicines",
    "price": 3000,
    "description": "A medicine that revives fainted Pokémon.",
-   "effect": "Revives fainted Pokémon with 2d4+2 HP."
+   "effect": "Revives fainted Pokémon with 2d4+2 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "revive",
+      "amount": {
+       "dice": "2d4",
+       "flat": 2
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Max Revive",
    "category": "Restoratives and Medicines",
    "price": 5000,
    "description": "A medicine that fully revives and restores a fainted Pokémon.",
-   "effect": "Revives fainted Pokémon with 4d12+10 HP."
+   "effect": "Revives fainted Pokémon with 4d12+10 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "revive",
+      "amount": {
+       "dice": "4d12",
+       "flat": 10
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Ether",
    "category": "Restoratives and Medicines",
    "price": 900,
    "description": "A medicine that restores the VP of a Pokémon.",
-   "effect": "Restores 2d4+2 VP."
+   "effect": "Restores 2d4+2 VP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "VP",
+      "amount": {
+       "dice": "2d4",
+       "flat": 2
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Super Ether",
    "category": "Restoratives and Medicines",
    "price": 2250,
    "description": "A medicine that restores more VP than a regular Ether.",
-   "effect": "Restores 3d6+6 VP."
+   "effect": "Restores 3d6+6 VP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "VP",
+      "amount": {
+       "dice": "3d6",
+       "flat": 6
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Hyper Ether",
    "category": "Restoratives and Medicines",
    "price": 3600,
    "description": "A medicine that fully restores the VP of a Pokémon's move.",
-   "effect": "Restores 4d12+10 VP."
+   "effect": "Restores 4d12+10 VP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "VP",
+      "amount": {
+       "dice": "4d12",
+       "flat": 10
+      }
+     }
+    ]
+   }
   },
   {
    "name": "Sacred Ash",
    "category": "Restoratives and Medicines",
    "price": 10000,
    "description": "A rare medicine that revives all fainted Pokémon.",
-   "effect": "Restores HP of all fainted Pokemon carried by the trainer. Only usable outside of battle."
+   "effect": "Restores HP of all fainted Pokemon carried by the trainer. Only usable outside of battle.",
+   "manual": "used outside battle"
   },
   {
    "name": "Lava Cookie",
    "category": "Restoratives and Medicines",
    "price": 450,
    "description": "A local specialty that heals all status conditions.",
-   "effect": "Restores all Status Effects."
+   "effect": "Restores all Status Effects.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": "all"
+     }
+    ]
+   }
   },
   {
    "name": "Mighty Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's Attack.",
-   "effect": "Increases STR by +1 for 1 minute."
+   "effect": "Increases STR by +1 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "str",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Quick Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's Speed.",
-   "effect": "Increases DEX by +1 for 1 minute."
+   "effect": "Increases DEX by +1 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "dex",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Health Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's HP.",
-   "effect": "Gives 20 temp HP for 1 minute."
+   "effect": "Gives 20 temp HP for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "temp_hp",
+      "amount": 20,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Smart Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's Special Attack.",
-   "effect": "Increases INT by +1 for 1 minute."
+   "effect": "Increases INT by +1 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "int",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Tough Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's Defense.",
-   "effect": "Increases AC by +1 for 1 minute"
+   "effect": "Increases AC by +1 for 1 minute",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "ac",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Courage Candy",
    "category": "Restoratives and Medicines",
    "price": 1000,
    "description": "A candy that temporarily boosts a Pokémon's Special Defense.",
-   "effect": "Increases WIS by +1 for 1 minute."
+   "effect": "Increases WIS by +1 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "wis",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Candy Bar",
    "category": "Restoratives and Medicines",
    "price": 150,
    "description": "A sweet snack that restores a small amount of HP.",
-   "effect": "Restores 5 HP."
+   "effect": "Restores 5 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 5
+     }
+    ]
+   }
   },
   {
    "name": "Fresh Water",
    "category": "Restoratives and Medicines",
    "price": 200,
    "description": "A bottle of mineral water that restores HP.",
-   "effect": "Restores 7 HP."
+   "effect": "Restores 7 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 7
+     }
+    ]
+   }
   },
   {
    "name": "Soda Pop",
    "category": "Restoratives and Medicines",
    "price": 275,
    "description": "A fizzy drink that restores HP.",
-   "effect": "Restores 10 HP."
+   "effect": "Restores 10 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 10
+     }
+    ]
+   }
   },
   {
    "name": "Berry Juice",
    "category": "Restoratives and Medicines",
    "price": 500,
    "description": "A 100% pure juice that restores HP.",
-   "effect": "Restores 20 HP."
+   "effect": "Restores 20 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 20
+     }
+    ]
+   }
   },
   {
    "name": "Lemonade",
    "category": "Restoratives and Medicines",
    "price": 650,
    "description": "A very sweet and refreshing drink that restores HP.",
-   "effect": "Restores 30 HP."
+   "effect": "Restores 30 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 30
+     }
+    ]
+   }
   },
   {
    "name": "MooMoo Milk",
    "category": "Restoratives and Medicines",
    "price": 1200,
    "description": "A nutritious milk that restores HP.",
-   "effect": "Restores 50 HP."
+   "effect": "Restores 50 HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": 50
+     }
+    ]
+   }
   },
   {
    "name": "Energy Powder",
    "category": "Restoratives and Medicines",
    "price": 300,
    "description": "A bitter medicine powder that restores HP.",
-   "effect": "Restores 3d6+6 HP. 1/4 chance to lower Loyalty by 1."
+   "effect": "Restores 3d6+6 HP. 1/4 chance to lower Loyalty by 1.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "3d6",
+       "flat": 6
+      }
+     },
+     {
+      "kind": "note",
+      "text": "roll a d4: on a 1 its Loyalty drops by 1"
+     }
+    ]
+   }
   },
   {
    "name": "Energy Root",
    "category": "Restoratives and Medicines",
    "price": 700,
    "description": "A very bitter root that restores HP.",
-   "effect": "Restores 4d12+10 HP. 1/4 chance to lower Loyalty by 1."
+   "effect": "Restores 4d12+10 HP. 1/4 chance to lower Loyalty by 1.",
+   "use": {
+    "effects": [
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "4d12",
+       "flat": 10
+      }
+     },
+     {
+      "kind": "note",
+      "text": "roll a d4: on a 1 its Loyalty drops by 1"
+     }
+    ]
+   }
   },
   {
    "name": "Heal Powder",
    "category": "Restoratives and Medicines",
    "price": 300,
    "description": "A bitter medicine powder that heals all status conditions.",
-   "effect": "Restores all negative status effects. 1/4 chance to lower Loyalty by 1."
+   "effect": "Restores all negative status effects. 1/4 chance to lower Loyalty by 1.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": "all"
+     },
+     {
+      "kind": "note",
+      "text": "roll a d4: on a 1 its Loyalty drops by 1"
+     }
+    ]
+   }
   },
   {
    "name": "Revival Herb",
    "category": "Restoratives and Medicines",
    "price": 4200,
    "description": "A very bitter herb that revives a fainted Pokémon.",
-   "effect": "Revives fainted Pokémon with 4d12+10 HP. 1/4 chance to lower Loyalty by 1."
+   "effect": "Revives fainted Pokémon with 4d12+10 HP. 1/4 chance to lower Loyalty by 1.",
+   "use": {
+    "effects": [
+     {
+      "kind": "revive",
+      "amount": {
+       "dice": "4d12",
+       "flat": 10
+      }
+     },
+     {
+      "kind": "note",
+      "text": "roll a d4: on a 1 its Loyalty drops by 1"
+     }
+    ]
+   }
   },
   {
    "name": "Sleep Powder",
    "category": "Restoratives and Medicines",
    "price": 790,
    "description": "A medicinal powder made from a variety of ingredients, one of them being chesto berries.",
-   "effect": "When consumed by a creature, it falls asleep."
+   "effect": "When consumed by a creature, it falls asleep.",
+   "use": {
+    "effects": [
+     {
+      "kind": "condition",
+      "apply": "asleep",
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Poison Powder",
    "category": "Restoratives and Medicines",
    "price": 575,
    "description": "A medicinal powder made from a mix of pecha berries and Venomire venom.",
-   "effect": "When consumed by a creature, it becomes poisoned."
+   "effect": "When consumed by a creature, it becomes poisoned.",
+   "use": {
+    "effects": [
+     {
+      "kind": "condition",
+      "apply": "poisoned",
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Stun Spores",
    "category": "Restoratives and Medicines",
    "price": 475,
    "description": "A medicinal powder made from spores found in Foongus rich environments.",
-   "effect": "When consumed by a creature, it becomes paralyzed."
+   "effect": "When consumed by a creature, it becomes paralyzed.",
+   "use": {
+    "effects": [
+     {
+      "kind": "condition",
+      "apply": "paralyzed",
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Delirium Powder",
    "category": "Restoratives and Medicines",
    "price": 735,
    "description": "A medicinal powder made from a variety of ingredients, one of them being persim berries.",
-   "effect": "When consumed by a creature, it becomes confused."
+   "effect": "When consumed by a creature, it becomes confused.",
+   "use": {
+    "effects": [
+     {
+      "kind": "condition",
+      "apply": "confused",
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Sedative Powder",
    "category": "Restoratives and Medicines",
    "price": 1500,
    "description": "A potent medicinal powder made from Larvasp venom. Commonly used as anaesthesia in the medical field.",
-   "effect": "When consumed by a creature, it falls unconscious for 1 hour."
+   "effect": "When consumed by a creature, it falls unconscious for 1 hour.",
+   "use": {
+    "effects": [
+     {
+      "kind": "condition",
+      "apply": "unconscious",
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Rare Candy",
    "category": "Restoratives and Medicines",
    "price": 50000,
    "description": "An extremely potent medicine, engineered to speed up the training proceess of a Pokémon.",
-   "effect": "Raises the level of a Pokémon by one when consumed."
+   "effect": "Raises the level of a Pokémon by one when consumed.",
+   "manual": "used outside battle"
   },
   {
    "name": "TM01 - Work Up",
@@ -4318,133 +6062,209 @@
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Ice Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Water Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Dark Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Bug Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Dragon Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Psychic Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Fairy Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Ghost Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Normal Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Steel Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Rock Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Ground Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Fighting Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Electric Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Flying Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Grass Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Poison Gem",
    "category": "Type Gems",
    "price": 2500,
    "description": "A gemstone glowing with elemental power. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move with the corresponding type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "Brilliant Gem",
    "category": "Type Gems",
    "price": 8000,
    "description": "A gemstone radiating elemental power, shifting slightly in color over time. Shiman societies have utilized these for various purposes throughout history.",
-   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move of any type."
+   "effect": "Has a wide array of applications, particularly for Conduits.\nCan be held by a Pokémon to be consumed for bonus damage on a move of any type.",
+   "review": {
+    "with": "the DM",
+    "question": "How much bonus damage does a held gem add when it is consumed?"
+   }
   },
   {
    "name": "City Bike",
@@ -5354,56 +7174,186 @@
    "category": "X-items",
    "price": 950,
    "description": "Sharply boosts the Attack stat of a Pokémon during battle.",
-   "effect": "Adds +2 to damage rolls for 1 minute."
+   "effect": "Adds +2 to damage rolls for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "damage_rolls",
+      "amount": 2,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "X Defend",
    "category": "X-items",
    "price": 1000,
    "description": "Sharply boosts the Defense stat of a Pokémon during battle.",
-   "effect": "Adds +2 to AC for 1 minute."
+   "effect": "Adds +2 to AC for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "ac",
+      "amount": 2,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "X Special",
    "category": "X-items",
    "price": 855,
    "description": "Sharply boosts the Special Attack stat of a Pokémon during battle.",
-   "effect": "Increases your Move DC by +2 for 1 minute."
+   "effect": "Increases your Move DC by +2 for 1 minute.",
+   "use": {
+    "effects": [],
+    "grants": {
+     "effects": [
+      {
+       "when": {
+        "type": "passive"
+       },
+       "kind": "save_dc_bonus",
+       "amount": 2
+      }
+     ],
+     "ends": [
+      {
+       "type": "rounds",
+       "n": 10
+      }
+     ]
+    }
+   }
   },
   {
    "name": "X Special Defense",
    "category": "X-items",
    "price": 855,
    "description": "Sharply boosts the Special Defense stat of a Pokémon during battle.",
-   "effect": "Increases saving throws by +2 for 1 minute."
+   "effect": "Increases saving throws by +2 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "saving_throws",
+      "amount": 2,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "X Speed",
    "category": "X-items",
    "price": 700,
    "description": "Sharply boosts the Speed stat of a Pokémon during battle.",
-   "effect": "Increases one speed type by 10 feet for 1 minute."
+   "effect": "Increases one speed type by 10 feet for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "speed",
+      "amount": 10,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Dire Hit",
    "category": "X-items",
    "price": 800,
    "description": "Raises the critical-hit ratio of a Pokémon during battle.",
-   "effect": "Critical hits on attacks occur on rolls of 19 and 20 for 1 minute."
+   "effect": "Critical hits on attacks occur on rolls of 19 and 20 for 1 minute.",
+   "use": {
+    "effects": [
+     {
+      "kind": "stat",
+      "stat": "crit",
+      "amount": 1,
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "X Accuracy",
    "category": "X-items",
    "price": 750,
    "description": "Sharply boosts the accuracy of a Pokémon during battle.",
-   "effect": "Grants advantage on next three attack rolls."
+   "effect": "Grants advantage on next three attack rolls.",
+   "use": {
+    "effects": [
+     {
+      "kind": "roll",
+      "roll": "advantage",
+      "on": "attack_rolls",
+      "ends": [
+       {
+        "type": "uses",
+        "n": 3
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Guard Spec",
    "category": "X-items",
    "price": 1400,
    "description": "Protects a Pokémon from negative status effects during battle.",
-   "effect": "Prevents the following status conditions for 1 minute: Poison, asleep, confused, paralyzed, frozen."
+   "effect": "Prevents the following status conditions for 1 minute: Poison, asleep, confused, paralyzed, frozen.",
+   "use": {
+    "effects": [
+     {
+      "kind": "immune",
+      "conditions": [
+       "poisoned",
+       "asleep",
+       "confused",
+       "paralyzed",
+       "frozen"
+      ],
+      "ends": [
+       {
+        "type": "rounds",
+        "n": 10
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "name": "Sunburst Petal",
@@ -6649,7 +8599,30 @@
    "category": "Restoratives and Medicines",
    "price": 450,
    "description": "Medicinal clay gathered from specific wetland locations, used to draw out toxins and accelerate healing.",
-   "effect": "Cures the poisoned condition.\nRestores 1d8 HP when applied to wounds.\nReduces swelling and inflammation, granting +5 temporary HP."
+   "effect": "Cures the poisoned condition.\nRestores 1d8 HP when applied to wounds.\nReduces swelling and inflammation, granting +5 temporary HP.",
+   "use": {
+    "effects": [
+     {
+      "kind": "cure",
+      "conditions": [
+       "poisoned"
+      ]
+     },
+     {
+      "kind": "heal",
+      "pool": "HP",
+      "amount": {
+       "dice": "1d8",
+       "flat": 0
+      }
+     },
+     {
+      "kind": "temp_hp",
+      "amount": 5,
+      "ends": []
+     }
+    ]
+   }
   },
   {
    "name": "Vestra River Stone",
@@ -6684,7 +8657,22 @@
    "category": "Held Items",
    "price": 4400,
    "description": "An item that boosts the power of Poison-type moves.",
-   "effect": "Holder adds prof. bonus to damage from poison-type moves (once per move)."
+   "effect": "Holder adds prof. bonus to damage from poison-type moves (once per move).",
+   "effects": [
+    {
+     "when": {
+      "type": "passive"
+     },
+     "kind": "damage_mod",
+     "filter": {
+      "moveTypes": [
+       "Poison"
+      ],
+      "damaging": true
+     },
+     "flatBonus": "proficiency"
+    }
+   ]
   },
   {
    "name": "Spectral Bark",

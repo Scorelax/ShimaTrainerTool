@@ -13,6 +13,12 @@ export const PATCH_NOTES = [
     title: 'Since the Dec 2 session',
     players: {
       items: [
+        "🍓 Held items work by themselves in battle now! Your Pokémon eats its Oran, Sitrus, Leppa, Cheri, Occa and other berries the moment it needs them, for free. You just roll if there's a roll.",
+        "🍓 Berries you eat on purpose (Frostcap, Mistberry, Zephyr Seed...) get their own Eat button on the Pokémon's card and cost its bonus action.",
+        "🎒 Using something from your bag is your trainer's action now. Pick the item, pick who it's for, roll, done. It can go to anyone in the battle.",
+        "🧲 Leftovers, Life Orb, Shell Bell, Flame Orb, Focus Band, King's Rock, Air Balloon, Scope Lens, Quick Claw, Assault Vest and friends all do their thing on their own.",
+        "🐹 Item abilities too: Cheek Pouch, Gluttony, Harvest, Klutz, Magician, Pickup and Unnerve.",
+        "💔 Eaten is eaten: a used berry or potion is really gone after the battle.",
         "◎ New Range button on the battle map (next to Cone and Line): pick one of your moves or a distance and it lights up every square in range. Pick a square to move to first and it shows the range from there.",
         "☁️ Smog, Spikes, Poison Gas and other moves you drop \"at a point\" have to go within the move's range now. Before, you could put them anywhere on the map.",
         "🔴 In the turn order, whoever is taking a reaction gets a red ring. The yellow one stays on whose turn it is, so you can see where the turn goes back to.",
@@ -120,6 +126,8 @@ export const PATCH_NOTES = [
     },
     dm: {
       items: [
+        "🍓 Held items and berries work by themselves in battle, for your creatures too. If there's a roll, it pops up on the screen of whoever controls the Pokémon. Using a bag item is the trainer's action.",
+        "❓ A few items have no number in their text, so they do nothing until you decide: how much damage a Type Gem adds, plus Crystalfruit's confusion, Magnetoberry, Sandglass Fruit, Thornfruit and Reviva Berry.",
         "✨ New Abilities tab in Admin (between Items and Status conditions): every ability with its description, which Pokémon have it and what it does in battle. Fix a description or add a new ability there. Changing one marks it 🔍 Needs a look until you press Checked, like moves. Export / Import too.",
         "👊 Iron Fist works on every move with \"punch\" in its name, your own new ones too. Defiant only kicks in when a move gives a real status condition (the ones on the Status conditions tab), not when a stat is lowered.",
         "🌀 Abilities only cost an action, bonus action or reaction when their text says so; the rest fire by themselves. Proper Form no longer costs a reaction, and Royal Decree no longer costs an action (it's a reminder for now, since its save DC isn't set).",

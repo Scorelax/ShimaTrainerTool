@@ -12,6 +12,7 @@ import json
 import os
 import re
 
+from . import items
 from . import species as species_data
 from .battle_lists import ability_entry, ability_list
 from .conditions import weathers_affecting, terrains_affecting
@@ -67,7 +68,8 @@ def file_records():
 
 def description(name):
     """The ability's rulebook text ('' if unknown) -- the DM's own wording (Admin > Abilities) over the file's."""
-    return species_data.ability_description(name) or (_by_name().get(str(name or '').lower()) or {}).get('description') or ''
+    return (species_data.ability_description(name) or (_by_name().get(str(name or '').lower()) or {}).get('description')
+            or items.description(name))
 
 
 def ability_names(participant):
@@ -110,7 +112,7 @@ def indexed_effects(participant):
         if not a or 'unknown' in a.get('categories', []):
             continue
         out += [(a['name'], i, e) for i, e in enumerate(a.get('effects') or [])]
-    return out
+    return out + items.indexed_effects(participant)  # what it holds works through the same engine
 
 
 def triggered(state, pid, event):
@@ -228,6 +230,8 @@ def gate_holds(state, pid, p, gate, target=None):
         return _hp_fraction(p) >= gate['fraction']
     if t == 'self_status':
         return bool(_conditions(p) & set(gate.get('any') or []))
+    if t == 'self_no_held_item':
+        return not str(p.get('item') or '').strip()
     if t == 'self_types':
         return bool({x.lower() for x in gate.get('any') or []} & _types(p))  # Dark Native: "if it is also Dark type"
     if t == 'self_negative_status':
@@ -428,7 +432,8 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
     # Mold Breaker / Teravolt / Turboblaze: the target's ability doesn't get a say.
     breaker = next((ab for ab, _ in passive_effects(state, attacker_id, attacker, {'ignore_target_abilities'})), None)
     if breaker and target_id != attacker_id:
-        effects = []
+        # (what it holds still does)
+        effects = [ne for ne in passive_effects(state, target_id, target, set(_DAMAGE_ORDER)) if items.tagged(ne[0])]
         if ability_names(target):
             notes.append(f"{breaker}: ignores {target.get('name')}'s ability")
     else:
@@ -480,9 +485,11 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
         if (e.get('when') or {}).get('type') != 'passive' or e.get('target', 'self') != 'self':
             continue
         f = e.get('filter') or {}
-        if set(f) - {'damaging', 'moveTypes', 'nameMatch'}:
+        if set(f) - {'damaging', 'moveTypes', 'nameMatch', 'soundBased'}:
             continue  # something the server can't tell from the move
         if f.get('moveTypes') and mtype not in {x.lower() for x in f['moveTypes']}:
+            continue
+        if f.get('soundBased') and not (record or {}).get('soundBased'):
             continue
         # Reality Ripper's "slashing attacks": moves with "slash" in the name (the user's call, 2026-12-22)
         if f.get('nameMatch') and not any(s.lower() in name.lower() for s in f['nameMatch']):
@@ -498,6 +505,10 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
         elif e.get('kind') == 'ignore_resistance' and multiplier == 0.5:
             multiplier = 1
             notes.append(f'{ab}: ignores the resistance')
+        elif e.get('kind') == 'damage_mod' and e.get('totalMultiplier') and items.tagged(ab):
+            # Frostcap, Whisperfruit: "deal 50% more damage" (an ability's own multiplier is read out in the move popup)
+            extra *= e['totalMultiplier']
+            notes.append(f"{ab}: x{e['totalMultiplier']:g}")
 
     # Damage auras: a move used within the aura holder's radius (Dark Aura, Fairy Aura -- reversed by Aura Break --
     # Gravity Well, Pure Waters).

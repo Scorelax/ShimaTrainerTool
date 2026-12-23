@@ -20,12 +20,70 @@ import { isGrounded } from './move-effects.js'; // (used at call time only -- mo
 
 let _data = {};       // ability name (lower case) -> { name, effects }
 let _abilityText = {}; // ability name -> rulebook text (reminders quote it)
+let _items = {};      // item name (lower case) -> { name, effects, use, popsWhenHit, category, text } -- what the battle plays out
 let _session = null;  // the live shared session, for weather/terrain/round/positions (set by combat-wip.js)
 
-export function setAbilityData(map, texts = {}) {
+export function setAbilityData(map, texts = {}, items = {}) {
   _data = {};
   for (const [name, effects] of Object.entries(map || {})) _data[name.toLowerCase()] = { name, effects };
-  _abilityText = texts || {};
+  _abilityText = { ...(texts || {}) };
+  _items = {};
+  for (const [name, item] of Object.entries(items || {})) {
+    _items[name.toLowerCase()] = { name, ...item };
+    _abilityText[name] ??= item.text || '';
+  }
+}
+
+// --- held items (pi-server/docs/item-effects-schema.md; the server's half is app/items.py) ----------------------------
+// An item's effects while held join its holder's ability effects (abilityEffectsOf), so everything below reads both.
+
+const GRANT_INDEX = 100; // items.py's: a used item's lasting effects (an `item_effect` status) are numbered from here
+
+/** An item the battle plays out ({ name, effects, use, category, text }), or null. */
+export function itemData(name) { return _items[String(name || '').trim().toLowerCase()] || null; }
+
+/** The items it holds that work right now: none under Embargo, inside Magic Room or with Klutz (`itemsOff`). */
+export function activeItemsOf(p) {
+  if (!p || p.itemsOff) return [];
+  return String(p.item || '').split(',').map(itemData).filter(Boolean);
+}
+
+function _itemEffectsOf(p) {
+  const out = activeItemsOf(p).flatMap(i => (i.effects || []).map((effect, index) => ({ ability: i.name, effect, index })));
+  for (const s of p?.statuses || p?.liveStatuses || []) {
+    const i = s.kind === 'condition' && s.apply === 'item_effect' ? itemData(s.value) : null;
+    (i?.use?.grants?.effects || []).forEach((effect, n) => out.push({ ability: i.name, effect, index: GRANT_INDEX + n }));
+  }
+  return out;
+}
+
+/** The held berries it can eat on purpose now: the ones with no trigger of their own (its bonus action), and one whose
+ * moment came but that's still uneaten (its roll was closed, or Unnerve stopped it) -- that one is free. */
+export function eatableItemsOf(p) {
+  return activeItemsOf(p).filter((i) => {
+    const t = i.use?.trigger;
+    if (!i.use || i.category !== 'Berries') return false;
+    if (!t) return true;
+    if (t.type === 'hp_below') return _hp(p) > 0 && _hp(p) < _maxHp(p) * t.fraction;
+    if (t.type === 'vp_empty') return (Number(p.currentVP ?? p.currentVp) || 0) <= 0;
+    return t.type === 'condition' && t.conditions !== 'all' && t.conditions.some(c => _conds(p).has(c));
+  });
+}
+
+/** What an item adds to its holder's initiative roll (Quick Claw's +3). */
+export function itemInitiativeBonus(p) {
+  return activeItemsOf(p).flatMap(i => i.effects || []).reduce((sum, e) => sum + (e.kind === 'initiative_bonus' ? e.amount : 0), 0);
+}
+
+/** Unnerve: "opponents must succeed a DC15 Wisdom saving throw in order to consume items" -- { holder, ability, dc } for
+ * the first enemy of `p` that has it, or null. */
+export function unnervedBy(p) {
+  for (const h of Object.values(_session?.participants || {})) {
+    if (h.id === p?.id || h.status !== 'participating' || _allied(h, p)) continue;
+    const hit = abilityEffectsOf(h).find(({ effect: e }) => e.kind === 'item_use_save' && _gatesHold(h, e, null));
+    if (hit) return { holder: h, ability: hit.ability, dc: abilitySaveDc(h, hit.effect.save) || 15 };
+  }
+  return null;
 }
 
 export function setAbilitySession(session) { _session = session; }
@@ -56,7 +114,7 @@ export function abilityEffectsOf(p) {
     const a = _data[n.toLowerCase()];
     if (a) a.effects.forEach((effect, index) => out.push({ ability: a.name, effect, index }));
   }
-  return out;
+  return out.concat(_itemEffectsOf(p));
 }
 
 /** Effects the creature uses on its own turn (`when.type` 'activated': Healing Rain, Between Worlds, Transformer...),
@@ -702,7 +760,8 @@ export function moveAbilityMods(combatant, move, info = {}) {
         // Blaze's "50% more dice": rolled on its own (abilityExtraDice), the move's own dice stay as they are.
         if (e.diceMultiplier) { mods.diceMultiplier *= e.diceMultiplier; mods.diceMultiplierFrom.push(ability); }
         if (e.extraDice) { const d = _scaledDice(e, Number(p?.level) || 1); mods.extraDice.push(d); mods.dmgParts.push(`${ability} +${d}${e.damageType ? ` ${e.damageType}` : ''}`); }
-        if (e.totalMultiplier) mods.notes.push(`${ability}: ${e.totalMultiplier === 0.5 ? 'halve' : `×${e.totalMultiplier}`} the total damage`);
+        if (e.totalMultiplier && itemData(ability)) mods.notes.push(`${ability}: ×${e.totalMultiplier} damage, added when it lands`);
+        else if (e.totalMultiplier) mods.notes.push(`${ability}: ${e.totalMultiplier === 0.5 ? 'halve' : `×${e.totalMultiplier}`} the total damage`);
         if (e.rerollKeep) mods.notes.push(`${ability}: roll the damage twice and keep ${e.rerollKeep === 'higher' ? 'the higher' : 'either'} total`);
         break;
       case 'stab_mod':

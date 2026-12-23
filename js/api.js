@@ -1284,6 +1284,19 @@ export class CombatAPI {
     return API.request('combat', 'request-forced-switch', { id, moveName, sourceId }, { useCache: false });
   }
 
+  /** An item used on purpose (routes_combat.py's _use_item): a trainer's from the bag on `targetId` (the trainer's action),
+   * or a Pokemon's own held berry (its bonus action). `amount` = its roll, the item's bonus included; `failed` = the
+   * creature failed its Unnerve save, so the cost is paid and the item kept. */
+  static async useItem(id, item, targetId, amount = null, failed = false) {
+    commitMove(); // a move waiting to be paid for is paid now (move-commit.js)
+    return API.request('combat', 'use-item', { id, item, targetId, ...(amount == null ? {} : { amount }), ...(failed ? { failed: '1' } : {}) }, { useCache: false });
+  }
+
+  /** The roll an item was waiting for (session.pendingItems); null = closed without one. */
+  static async resolveItem(id, value) {
+    return API.request('combat', 'resolve-item', { id, value: value ?? '' }, { useCache: false });
+  }
+
   static async clearForcedSwitch() {
     return API.request('combat', 'clear-forced-switch', {}, { useCache: false });
   }

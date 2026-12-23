@@ -86,11 +86,21 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   Two more card buttons: 👁 switches Reality Weaver's "third eye is open" on or off (while it's on, the app offers its
   reaction to make a d20 roll within 60ft be rolled again), and 🎭 lets a Mischief Maker Pokémon go next, go last, or
   take the first turn of the next round. Negating Cone (a bonus action) points where its token faces, so turn the token
-  to aim it. Abilities tied to held items (Klutz, Unnerve, Pickup, Gluttony, Harvest...) are still up to the table.
+  to aim it. Of the abilities tied to held items, Pickpocket and Frisk are still up to the table; Klutz, Unnerve, Pickup,
+  Magician, Gluttony, Harvest and Cheek Pouch work by themselves.
   Some ability saves use the holder's own score as the DC (Frigid Aura and Vector: its CON score; Peace Aura and Royal
   Decree: its WIS score). Aura saves at the start or end of a creature's turn (Peace Aura, Freezing Aura, Time Warp)
   pop up on that creature's screen. Arena Trap and Shadow Tag stop the enemies near them from using ⇄ Switch, but a
   move like U-turn still works. The trainer's ⇄ Switch button is greyed out then, with a 🔒 line saying who holds it.
+- **Held items** work by themselves (Leftovers, Life Orb, Shell Bell, type boosters like Magnet, Flame Orb, Focus Band,
+  Quick Claw, Assault Vest...). A berry with a trigger is eaten for free when its moment comes: Oran and Sitrus below half
+  HP, Leppa at 0 VP, Cheri and the like on their condition, Occa and the like on a hit of their type (halved). A roll pops
+  up for whoever controls the creature. A berry without a trigger (Frostcap, Mistberry...) has a 🍓 Eat button on the card
+  and costs the Pokémon's bonus action. Items do nothing under Embargo, in Magic Room or with Klutz.
+- **Items from the bag** cost the trainer's action: 🎒 Inventory on the trainer's card, pick the item, pick who it's for.
+  Used items really leave the bag or the Pokémon. NPC trainers have no bag in the app: change HP or conditions by hand.
+- These items wait for the DM's ruling and do nothing extra yet: Type Gems (how much damage?), Crystalfruit's confusion,
+  Magnetoberry, Sandglass Fruit, Thornfruit, Reviva Berry. Every held item on the list works at once for now.
 - A creature that's incapacitated, stunned, asleep, frozen, petrified or unconscious can't use moves — its Use Move
   button says so (a failed confusion check makes it incapacitated for the rest of that turn). Snore / Sleep Talk still
   work while asleep, and the fire moves that thaw the user (Flame Wheel, Flare Blitz, Fusion Flare) while frozen.

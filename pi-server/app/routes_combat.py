@@ -38,6 +38,7 @@ import uuid
 from datetime import datetime, timezone
 
 from . import abilities, battle_lists, gamedata, live, media
+from . import items as item_rules
 from .conditions import is_levitating, untargetable_state, UNTARGETABLE_STATES, INCAPACITATING_CONDITIONS, REACTION_BLOCKING_CONDITIONS, condition_turn_damage, effective_speed_multiplier, zero_speed_condition, blocking_shield, incoming_damage_multiplier, outgoing_damage_multiplier, speed_override, granted_speed_entries, disabled_moves, move_lock, speed_bonus_entries, speed_multiplier_entries, incoming_flat_reduction, terrain_kind, terrain_blocked_status, terrain_blocks_bonus_actions, MISTY_BLOCKED_CONDITIONS, footprint_cells, footprint_size, terrains_affecting, weathers_affecting, weather_damage_for, weather_damage_kind, grounded_in, altitude_limits
 from .jsutil import js_parse_int
 
@@ -99,6 +100,7 @@ _EMPTY_STATE = {
     # {promptId: {id, participantId, owner, kind, args, askedBy, answered, answer}}. The asker removes it once read.
     'pendingPrompts': {},
     'statusNotices': [],
+    'pendingItems': {},  # rolls an item is waiting for (_pend_item)
     'participants': {},
     'fieldEffects': [],
     # Shared weather/terrain -- {name, effect} freeform (the DM types both,
@@ -211,6 +213,7 @@ _REQUEST = threading.local()
 def handle(conn, action, params):
     with _SESSION_LOCK:
         _REQUEST.hide_log = str(params.get('hideLog') or '') == '1'
+        _REQUEST.item_changes = []  # see _save_item_changes
         # The DM console sends dmOverride=1 on every battle request: the DM's own creatures may act out of turn (it asked
         # the DM "it's not its turn -- are you sure?" first). See _holds_floor.
         _REQUEST.dm_override = str(params.get('dmOverride') or '') == '1'
@@ -633,6 +636,17 @@ def _handle(conn, action, params):
             raise ValueError('Missing participant id')
         return _mutate(conn, lambda s: _update_item(s, params['id'], params.get('item', '')))
 
+    if action == 'use-item':
+        if not params.get('id') or not params.get('item'):
+            raise ValueError('Missing participant id or item')
+        return _mutate(conn, lambda s: _use_item(conn, s, params['id'], params['item'], params.get('targetId') or None,
+                                                 js_parse_int(params.get('amount')), str(params.get('failed') or '') == '1'))
+
+    if action == 'resolve-item':
+        if not params.get('id'):
+            raise ValueError('Missing id')
+        return _mutate(conn, lambda s: _resolve_item(s, params['id'], js_parse_int(params.get('value'))))
+
     if action == 'set-board-template':
         cols = js_parse_int(params.get('cols'))
         rows = js_parse_int(params.get('rows'))
@@ -904,7 +918,8 @@ def start_prepared_session(conn, setup):
             if creature.get('kind') == 'pokemon' and creature.get('trainerId'):
                 data['trainerId'] = creature['trainerId']  # one of an NPC trainer's party (not wild): it can be switched
             if js_parse_int(data.get('initiative')) is None:
-                data['initiative'] = random.randint(1, 20) + (js_parse_int(creature.get('initiativeBonus')) or 0)
+                data['initiative'] = random.randint(1, 20) + (js_parse_int(creature.get('initiativeBonus')) or 0) + sum(
+                    e['amount'] for _, _, e in item_rules.indexed_effects(data) if e.get('kind') == 'initiative_bonus')  # Quick Claw
             _fill_species_size(conn, data)
             _add_participant(state, data)
             pid = data['id'] or next(reversed(state['participants']))  # _add_participant made one up if it had none
@@ -1269,10 +1284,14 @@ def _mutate(conn, fn):
     state = load_state(conn)
     if not state.get('active'):
         raise ValueError('No active combat session')
-    before = _concentrators_health(state)
+    _REQUEST.item_changes = []
+    before, item_before = _concentrators_health(state), _item_health(state)
     fn(state)
     _check_concentration_after_damage(state, before)
     _sync_weather_types(state)
+    _sync_items_off(state)
+    _check_held_items(state, item_before)
+    _save_item_changes(conn)
     return _save_and_publish(conn, state)
 
 
@@ -2561,6 +2580,7 @@ def _advance_turn(state, after_departure=None):
     if ending_id:
         _custom_status_point(state, 'turn_end', ending_id)
         _ability_auto(state, ending_id, 'end_of_turn')  # Rain Dish, Ice Body, Dry Skin
+        _harvest(state, ending_id)
         _ability_turn_auras(state, ending_id, 'end')  # Bad Dreams, Freezing Aura
         _apply_condition_turn_damage(state, ending_id, 'end')
         _queue_status_ticks(state, ending_id, 'end')
@@ -3594,6 +3614,10 @@ def _status_label(s):
             return f"resistance upgraded ({scope})"
         if s.get('apply') == 'granted_immunity':
             return f"immune to {s.get('value') or ''}"
+        if s.get('apply') == 'condition_immunity':
+            return 'immune to ' + ('all status conditions' if s.get('value') == 'all' else f"being {s.get('value')}")
+        if s.get('apply') == 'item_effect':
+            return f"under the effect of {s.get('value')}"
         if s.get('apply') == 'concentrating':
             return f"concentrating on {s.get('moveName') or 'a move'}"
         if s.get('apply') == 'charging':
@@ -3703,6 +3727,9 @@ def _apply_status(state, target_id, spec):
         or abilities.stat_lock_block(state, target_id, spec))
     if ability_block:
         raise ValueError(f"{target['name']} is immune to that ({ability_block})")
+    kept_off = item_rules.condition_immune(target, spec.get('apply')) if spec['kind'] == 'condition' else None
+    if kept_off:
+        raise ValueError(f"{target['name']} is immune to that ({kept_off})")
     raw_ends = spec.get('ends') or []
     for e in raw_ends:
         if not isinstance(e, dict) or e.get('type') not in _END_TYPES:
@@ -4577,6 +4604,8 @@ def _ability_auto(state, pid, event, **ctx):
         amount = abilities.resolve_amount(holder, e.get('amount'))
         if _client_prompted(event, e):
             continue
+        if item_rules.tagged(ab) and (holder.get('currentHP') or 0) <= 0:
+            continue  # Leftovers don't bring a fainted Pokemon back
         if (kind in ('heal', 'lose_hp', 'temp_hp') and amount is None) \
                 or (e.get('optional') and kind != 'extra_action') or e.get('chance') or e.get('save'):
             # dice, a choice or a roll -- the table's (Moxie's "may take another action" just re-opens the action)
@@ -4611,6 +4640,11 @@ def _ability_auto(state, pid, event, **ctx):
                                               f" -- {str(e.get('what', '')).replace('_', ' ')}", actorId=pid, actorName=holder['name'])
         elif kind == 'stat':
             _ability_stat(state, pid, pid, ab, e)
+        elif kind == 'condition' and item_rules.tagged(ab):
+            # Flame Orb, Toxic Orb -- one it already has isn't given again every turn
+            if not any(s.get('kind') == 'condition' and s.get('apply') == e['apply'] for s in _statuses_of(holder)) \
+                    and not item_rules.type_immune(holder, e['apply']):
+                _item_status(state, pid, {'kind': 'condition', 'apply': e['apply'], 'sourceId': pid, 'moveName': ab, 'ends': []})
         elif kind == 'extra_action':
             holder['actionUsed'] = False
             _log_event(state, 'ability', text=f"{holder['name']}'s {ab}: may take another action", actorId=pid, actorName=holder['name'])
@@ -4852,6 +4886,18 @@ def _ability_trigger(conn, state, holder_id, ability, index, target_id, amount, 
         # Imperial Authority's override: the other creature's ability stops working.
         _apply_status(state, target_id, {**spec_base, 'kind': 'condition', 'apply': 'abilities_suppressed'})
         return
+    if kind == 'lose_hp':
+        # Life Orb: "takes the same amount in damage to itself"
+        pool = 'VP' if e.get('pool') == 'VP' else 'HP'  # Energy Intensive loses VP
+        if pool == 'VP':
+            holder['currentVP'] = max(0, (holder.get('currentVP') or 0) - (value or 0))
+        else:
+            hp_before = holder['currentHP']
+            holder['currentHP'] -= _absorb_temp_hp(state, holder, value or 0)
+            _note_faint(holder, hp_before)
+        _log_event(state, 'status-damage', text=f"{holder['name']}'s {ab}: -{value or 0} {pool}", actorId=holder_id, actorName=holder['name'],
+                   amount=value or 0, pool=pool.lower())
+        return
     if kind in ('retaliate', 'deal_damage'):
         if not value or value <= 0:
             return
@@ -5004,6 +5050,15 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
     if flat_reduction:
         actual_damage = max(0, actual_damage - flat_reduction)
     softened_note = ''
+    berry = item_rules.resist_item(target, move_type) if record and actual_damage > 0 and pid != target_id else None
+    if berry and _unnerved_by(state, target_id):
+        _ability_reminder(state, target_id, berry['name'], text='Unnerve kept it from eating the berry in time')
+    elif berry:
+        # Occa Berry & co.: "takes half damage from a fire-type attack" -- eaten as the hit lands
+        cut = actual_damage - int(actual_damage * berry['use']['trigger']['multiplier'])
+        actual_damage -= cut
+        softened_note = f" -- its {berry['name']} takes {cut} off"
+        _eat(state, target_id, berry, None)
     if soften and actual_damage > 0:
         # Sturdy / Fur Coat... asked before the hit (the client previewed it): the share it takes away never lands.
         # One that can't be used after all (its uses spent, the reaction gone) leaves the hit whole -- an error here
@@ -5015,7 +5070,7 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
         if soft_holder:
             cut = max(0, int(actual_damage * (1 - soft_mult)))
             actual_damage -= cut
-            softened_note = f" -- {soft_holder['name']}'s {soft_ab} softens it by {cut}"
+            softened_note += f" -- {soft_holder['name']}'s {soft_ab} softens it by {cut}"
     leftover = _absorb_temp_hp(state, target, actual_damage)
     hp_before = target['currentHP']
     target['currentHP'] -= leftover  # no floor, same reasoning as elsewhere in this module
@@ -5045,10 +5100,346 @@ def _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, m
         actorId=pid, actorName=attacker['name'], targetId=target_id, targetName=target['name'],
         move=move_name, moveType=move_type, amount=actual_damage, multiplier=multiplier, crit=bool(crit),
     )
+    if record and actual_damage > 0 and pid != target_id:
+        for popped in [i for i in item_rules.active_items(target) if i.get('popsWhenHit')]:
+            _take_held(state, target_id, popped['name'], used=False)
+            _log_event(state, 'item', text=f"{target['name']}'s {popped['name']} pops", actorId=target_id, actorName=target['name'])
     # hpBefore / hpAfter: the target's real HP around this hit -- Wimp Out / Emergency Exit read them (a multi-hit move's
     # second hit can't trust the client's copy, which may not have caught up with the first yet).
     return {'multiplier': multiplier, 'damageApplied': actual_damage, 'targetFainted': target['currentHP'] <= 0,
             'hpBefore': hp_before, 'hpAfter': target['currentHP']}
+
+
+# ---------------------------------------------------------------------------
+# Items (items.py has the lookups, docs/item-effects-schema.md the data). What an item does while HELD runs through the
+# ability engine (abilities.indexed_effects). This is the rest: a held berry eaten by itself the moment its trigger
+# happens (_check_held_items, after every action), one eaten on purpose (the Pokemon's bonus action) and one used from a
+# trainer's bag (the trainer's action) -- the user's calls, 2026-12-23. Anything to roll waits in `pendingItems` for the
+# screen of whoever controls the holder (combat-wip.js's _answerPendingItems), which answers with resolve-item.
+# What's eaten or found also changes the Pokemon's own record and the bag (_REQUEST.item_changes, _save_item_changes).
+# ---------------------------------------------------------------------------
+
+def _sync_items_off(state):
+    """`itemsOff` on every participant: why its held items do nothing right now (Embargo, Magic Room, Klutz), else ''."""
+    for pid, p in state['participants'].items():
+        if any(s.get('kind') == 'condition' and s.get('apply') == 'embargo' for s in _statuses_of(p)):
+            why = 'Embargo'
+        elif any(t.get('rule') == 'magic_room' for t in terrains_affecting(state, pid)):
+            why = 'Magic Room'
+        else:
+            why = next((ab for ab, e in abilities.ability_effects(p) if e.get('kind') == 'no_held_item'), '')
+        p['itemsOff'] = why
+
+
+def _item_health(state):
+    """id -> (HP, VP) before an action runs (_mutate), for the berries eaten when either drops past a line."""
+    return {pid: (p.get('currentHP') or 0, p.get('currentVP') or 0) for pid, p in state['participants'].items()}
+
+
+def _item_change(owner, species, name, quantity):
+    """An item gone from (or added to) a player's Pokemon's record, or with no `species` the trainer's bag -- written
+    once the action has gone through (_save_item_changes). The DM's creatures only live in the battle."""
+    if owner and owner != DM_OWNER:
+        _REQUEST.item_changes.append((owner, species, name, quantity))
+
+
+def _save_item_changes(conn):
+    from . import owned, trainers
+    changes, _REQUEST.item_changes = _REQUEST.item_changes, []
+    for owner, species, name, quantity in changes:
+        if species is None:
+            tid, trainer = trainers.find(conn, owner)
+            if tid is None:
+                continue
+            trainers.add_item(trainer, name, quantity, custom=not _in_list(trainer.get('inventory'), name)
+                              and _in_list(trainer.get('customItems'), name))
+            trainers.save(conn, tid, trainer)
+        else:
+            oid, mon = owned.find(conn, owner, species)
+            if oid is None:
+                continue
+            if quantity > 0:
+                mon['heldItem'] = ', '.join(x for x in [str(mon.get('heldItem') or '').strip(), name] if x)
+            else:
+                mon['heldItem'], _ = item_rules.remove_one(mon.get('heldItem'), name)
+            owned.save(conn, oid, mon)
+    for owner in {c[0] for c in changes}:
+        live.publish({'type': 'trainer-data', 'trainer': owner})
+
+
+def _in_list(entries, name):
+    return any(str(i.get('name', '')).lower() == str(name).lower() and (js_parse_int(i.get('quantity')) or 0) > 0 for i in entries or [])
+
+
+def _unnerved_by(state, pid):
+    """Unnerve: "opponents must succeed a DC15 Wisdom saving throw in order to consume items" -- (holder, DC) or None."""
+    p = state['participants'][pid]
+    for hid, h in state['participants'].items():
+        if hid == pid or h.get('status') != 'participating' or not _hostile(state, h, p):
+            continue
+        for _, e in abilities.ability_effects(h):
+            if e.get('kind') == 'item_use_save' and abilities.gates_hold(state, hid, h, e):
+                return h, abilities.save_dc(h, e.get('save')) or 15
+    return None
+
+
+def _item_dice(item):
+    """The roll using this item takes ({dice, flat}), or None."""
+    return next((e['amount'] for e in (item.get('use') or {}).get('effects') or []
+                 if isinstance(e.get('amount'), dict) and e['amount'].get('dice')), None)
+
+
+def _item_conditions(conditions):
+    return item_rules.CURABLE if conditions == 'all' else set(conditions or [])
+
+
+def _pend_item(state, pid, kind, item_name, **extra):
+    """Asks the holder's controller for a roll about an item -- once: one already waiting stays."""
+    waiting = state.setdefault('pendingItems', {})
+    if any(w['participantId'] == pid and w['item'] == item_name and w['kind'] == kind for w in waiting.values()):
+        return
+    wid = uuid.uuid4().hex[:10]
+    waiting[wid] = {'id': wid, 'participantId': pid, 'owner': state['participants'][pid].get('owner') or '', 'kind': kind,
+                    'item': item_name, **extra}
+
+
+def _check_held_items(state, before):
+    """After every action: the berries whose moment just came (HP under half, out of VP, a condition), and Focus Band."""
+    for pid, p in list(state['participants'].items()):
+        hp, vp, top = p.get('currentHP') or 0, p.get('currentVP') or 0, p.get('maxHP') or 0
+        if p.get('status') != 'participating' or hp <= 0 or not p.get('item'):
+            continue
+        was_hp, was_vp = before.get(pid, (hp, vp))
+        for ab, _, e in abilities.triggered(state, pid, 'flinched'):
+            flinch = next((s for s in _statuses_of(p) if s.get('apply') == 'flinched' and not s.get('itemRolled')), None)
+            if flinch and e.get('kind') == 'shake_off':
+                flinch['itemRolled'] = True
+                _pend_item(state, pid, 'flinch', ab, dice=f"1{e['chance']['die']}", min=e['chance']['min'])
+        gluttony = any(e.get('kind') == 'consume_held_berry' for _, e in abilities.ability_effects(p))
+        for item in item_rules.active_items(p):
+            trigger = (item.get('use') or {}).get('trigger') or {}
+            kind = trigger.get('type')
+
+            def dropped_below(fraction):
+                return was_hp >= top * fraction > hp
+            due = (
+                (kind == 'hp_below' and dropped_below(trigger['fraction']))
+                or (kind == 'vp_empty' and was_vp > 0 >= vp)
+                or (kind == 'condition' and any(s.get('kind') == 'condition' and s.get('apply') in _item_conditions(trigger['conditions'])
+                                                for s in _statuses_of(p)))
+                # Gluttony: "must eat its held berry when it falls below half of its maximum HP" -- whichever berry it is
+                or (gluttony and item.get('use') and item_rules.is_berry(item['name']) and dropped_below(0.5)))
+            if due and p.get('unnervedFrom') != f"{item['name']}:{state['round']}":
+                unnerve = _unnerved_by(state, pid)
+                if unnerve:
+                    _pend_item(state, pid, 'unnerve', item['name'], dc=unnerve[1], by=unnerve[0]['name'])
+                else:
+                    _eat_or_ask(state, pid, item)
+
+
+def _eat_or_ask(state, pid, item):
+    dice = _item_dice(item)
+    if dice:
+        _pend_item(state, pid, 'roll', item['name'], dice=dice['dice'], flat=dice.get('flat') or 0,
+                   pool=next((e.get('pool') for e in item['use']['effects'] if e.get('kind') == 'heal'), None) or 'HP')
+    else:
+        _eat(state, pid, item, None)
+
+
+def _eat(state, pid, item, rolled):
+    p = state['participants'][pid]
+    _log_event(state, 'item', text=f"{p['name']} {'eats' if item_rules.is_berry(item['name']) else 'uses'} its {item['name']}",
+               actorId=pid, actorName=p['name'])
+    _take_held(state, pid, item['name'])
+    _item_effects(state, pid, pid, item, rolled)
+    _after_eating(state, pid, item['name'])
+
+
+def _after_eating(state, pid, name):
+    if item_rules.is_berry(name):
+        state['participants'][pid]['berryEaten'] = name  # Harvest looks at it when the turn ends
+        _ability_auto(state, pid, 'berry_eaten')  # Cheek Pouch
+
+
+def _take_held(state, pid, name, used=True):
+    """One held item gone, here and on the Pokemon's record. `used`: Pickup copies a consumed one."""
+    p = state['participants'][pid]
+    p['item'], had = item_rules.remove_one(p.get('item'), name)
+    if not had:
+        return
+    _item_change(p.get('owner'), p.get('speciesName') or p['name'], name, -1)
+    if used:
+        for qid, q in state['participants'].items():
+            if q.get('status') == 'participating' and qid != pid and _hostile(state, q, p):
+                for ab, _, e in abilities.triggered(state, qid, 'enemy_used_consumable_item'):
+                    if e.get('kind') == 'copy_item':
+                        _give_held(state, qid, name, f"{q['name']}'s {ab}: it picks up a {name}")
+
+
+def _give_held(state, pid, name, text):
+    p = state['participants'][pid]
+    p['item'] = ', '.join([*item_rules.names_of(p), name])
+    _item_change(p.get('owner'), p.get('speciesName') or p['name'], name, 1)
+    _log_event(state, 'item', text=text, actorId=pid, actorName=p['name'])
+
+
+def _item_status(state, target_id, spec):
+    """A status from an item; one that can't land (immune) is a line in the log, never an error -- the item is used."""
+    target = state['participants'][target_id]
+    if spec['kind'] == 'condition' and item_rules.type_immune(target, spec.get('apply')):
+        _log_event(state, 'item', text=f"{target['name']}'s type is immune to being {spec['apply']}", targetId=target_id, targetName=target['name'])
+        return
+    try:
+        _apply_status(state, target_id, spec)
+    except ValueError as err:
+        _log_event(state, 'item', text=str(err), targetId=target_id, targetName=target['name'])
+
+
+def _item_effects(state, user_id, target_id, item, rolled):
+    """What using up `item` does to `target_id`. `rolled` = the total of its dice, the item's own bonus included."""
+    target, name, use = state['participants'][target_id], item['name'], item['use']
+    human = re.search(r'Human:\s*(.+)', item.get('effect') or '', re.S)
+    if human and target.get('combatantType') == 'trainer':
+        _ability_reminder(state, target_id, name, text=human.group(1).strip())  # "Human: ..." -- the table's to play out
+        return
+    for e in use.get('effects') or []:
+        kind, amount = e['kind'], e.get('amount')
+        if isinstance(amount, dict):
+            amount = int((target.get('maxHP') or 0) * amount['fractionMaxHP']) if 'fractionMaxHP' in amount else rolled or 0
+        base = {'sourceId': user_id, 'moveName': name, 'ends': e.get('ends') or []}
+        if kind == 'heal':
+            _ability_heal(state, target, amount, name, e.get('pool') or 'HP', source=state['participants'][user_id])
+        elif kind == 'revive':
+            target['currentHP'] = max(1, min(target.get('maxHP') or amount, amount))
+            _log_event(state, 'heal', text=f"{target['name']} is back up with {target['currentHP']} HP ({name})",
+                       actorId=user_id, targetId=target_id, targetName=target['name'], amount=target['currentHP'])
+        elif kind == 'lose_hp':
+            hp_before = target['currentHP']
+            target['currentHP'] -= amount
+            _note_faint(target, hp_before)
+            _log_event(state, 'status-damage', text=f"{target['name']} loses {amount} HP ({name})", targetId=target_id,
+                       targetName=target['name'], amount=amount, pool='hp')
+        elif kind == 'cure':
+            for s in [s for s in _statuses_of(target) if s.get('kind') == 'condition' and s.get('apply') in _item_conditions(e['conditions'])]:
+                level = js_parse_int(s.get('value')) or 1
+                if e.get('levels') and s['apply'] == 'exhaustion' and level > e['levels']:
+                    s['value'] = level - e['levels']
+                    _log_event(state, 'item', text=f"{target['name']}'s exhaustion drops to level {s['value']} ({name})",
+                               targetId=target_id, targetName=target['name'])
+                elif s in _statuses_of(target):
+                    _remove_status(state, target_id, s['id'], f'cured by {name}')
+        elif kind == 'immune':
+            kept_off = 'all' if e['conditions'] == 'all' else ', '.join(e['conditions'])
+            _item_status(state, target_id, {**base, 'kind': 'condition', 'apply': 'condition_immunity', 'value': kept_off})
+        elif kind == 'first_next_round':
+            target['mischiefFirstRound'] = state['round'] + 1
+            _log_event(state, 'item', text=f"{target['name']} goes first next round ({name})", targetId=target_id, targetName=target['name'])
+        elif kind == 'note':
+            _ability_reminder(state, target_id, name, text=e['text'])
+        else:  # stat, roll, condition, temp_hp
+            _item_status(state, target_id, {**base, **{k: e[k] for k in ('kind', 'stat', 'amount', 'roll', 'on', 'apply') if k in e}})
+    grants = use.get('grants')
+    if grants:
+        _item_status(state, target_id, {'kind': 'condition', 'apply': 'item_effect', 'value': name, 'sourceId': target_id,
+                                        'moveName': name, 'ends': grants.get('ends') or []})
+
+
+def _use_item(conn, state, user_id, name, target_id, rolled, failed):
+    """An item used on purpose. A trainer's comes from the bag, costs the trainer's action and goes to any creature in the
+    battle; a Pokemon's is the one it holds, costs its bonus action (free if the item has a trigger of its own) and works
+    on itself. `failed` = the creature failed its Unnerve save: the cost is paid, the item stays."""
+    from . import trainers
+    user, item = state['participants'].get(user_id), item_rules.tagged(name)
+    target = state['participants'].get(target_id or user_id)
+    if not user or not target:
+        raise ValueError('Unknown participant')
+    if not item or not item.get('use'):
+        raise ValueError(f"The battle can't use {name} by itself")
+    name, dice = item['name'], _item_dice(item)
+    if not _holds_floor(state, user_id):
+        raise ValueError(f"{user['name']} can only use an item on its own turn")
+    incap = _incapacitating_status(user)
+    if incap:
+        raise ValueError(f"{user['name']} is {incap['apply']} and can't act")
+    if target.get('status') != 'participating':
+        raise ValueError(f"{target['name']} isn't in the battle right now")
+    if any(e['kind'] == 'revive' for e in item['use']['effects']) and target['currentHP'] > 0:
+        raise ValueError(f"{target['name']} hasn't fainted")
+    if dice and rolled is None and not failed:
+        raise ValueError(f"{name} needs its {dice['dice']} roll")
+    bag = user.get('combatantType') == 'trainer'
+    if bag:
+        if user.get('actionUsed'):
+            raise ValueError(f"{user['name']} has already used their action this turn")
+        if user.get('owner') != DM_OWNER:
+            _, record = trainers.find(conn, user.get('owner'))
+            if not record or not (_in_list(record.get('inventory'), name) or _in_list(record.get('customItems'), name)):
+                raise ValueError(f"There's no {name} in {user['name']}'s bag")
+        user['actionUsed'] = True
+    else:
+        if target is not user:
+            raise ValueError(f"{user['name']} can only use what it holds on itself")
+        if name not in [i['name'] for i in item_rules.active_items(user)]:
+            why = f" ({user['itemsOff']})" if user.get('itemsOff') else ''
+            raise ValueError(f"{user['name']} can't use a {name} right now{why}")
+        if not item['use'].get('trigger'):
+            _use_bonus_action(state, user_id, name)
+    state['started'] = True
+    if failed:
+        _log_event(state, 'item', text=f"{target['name']} is too unnerved to use the {name}", actorId=user_id, actorName=user['name'],
+                   targetId=target['id'], targetName=target['name'])
+        return
+    if not bag:
+        _eat(state, user_id, item, rolled)
+        return
+    _item_change(user.get('owner'), None, name, -1)
+    _log_event(state, 'item', text=f"{user['name']} uses a {name} on {target['name'] if target is not user else 'themself'}",
+               actorId=user_id, actorName=user['name'], targetId=target['id'], targetName=target['name'])
+    _item_effects(state, user_id, target['id'], item, rolled)
+    if target.get('combatantType') != 'trainer':
+        _after_eating(state, target['id'], name)
+
+
+def _resolve_item(state, wait_id, value):
+    """The answer to a `pendingItems` roll: 'roll' the total, 'unnerve' 1 passed / 0 failed, 'flinch' and 'harvest' the die.
+    None = closed without one."""
+    wait = state.setdefault('pendingItems', {}).pop(wait_id, None)
+    p = state['participants'].get(wait['participantId']) if wait else None
+    if not p:
+        return
+    pid, name, kind = p['id'], wait['item'], wait['kind']
+    if kind == 'flinch':
+        shaken = value is not None and value >= wait['min']
+        _log_event(state, 'item', text=f"{p['name']}'s {name}: {'closed without a roll' if value is None else f'rolled {value}'}"
+                                       f" -- {'it does not flinch' if shaken else 'it flinches'}", actorId=pid, actorName=p['name'])
+        if shaken:
+            for s in [s for s in _statuses_of(p) if s.get('apply') == 'flinched']:
+                _remove_status(state, pid, s['id'], name)
+        return
+    if kind == 'harvest':
+        if value is not None and value >= wait['min']:
+            _give_held(state, pid, name, f"{p['name']}'s Harvest: rolled {value}, it gets its {name} back")
+        return
+    item = next((i for i in item_rules.active_items(p) if i['name'] == name), None)
+    if not item or value is None or p.get('status') != 'participating':
+        return  # knocked off, switched out or closed in the meantime
+    if kind == 'unnerve':
+        if value:
+            _eat_or_ask(state, pid, item)
+        else:
+            p['unnervedFrom'] = f"{name}:{state['round']}"  # it can try again next round
+            _log_event(state, 'item', text=f"{p['name']} is too unnerved to eat its {name}", actorId=pid, actorName=p['name'])
+        return
+    _eat(state, pid, item, value)
+
+
+def _harvest(state, pid):
+    """Harvest: "at the end of this Pokemon's turn, if it used a berry, roll 1d4; on a 3 or 4 it regains that berry"."""
+    p = state['participants'].get(pid) or {}
+    berry = p.pop('berryEaten', None)
+    e = next((e for _, e in abilities.ability_effects(p) if e.get('kind') == 'restore_item'), None) if berry else None
+    if e:
+        _pend_item(state, pid, 'harvest', berry, dice=f"1{e['chance']['die']}", min=e['chance']['min'])
 
 
 # ---------------------------------------------------------------------------
@@ -5223,7 +5614,7 @@ def _list_move_categories():
             flags[m['name']] = marks
     # Ability effects for the client's half of the engine (js/utils/ability-mods.js): name -> effects, unknown-tagged ones left out.
     return {'status': 'success', 'categories': categories, 'effects': effects, 'flags': flags,
-            'abilities': abilities.client_effects(), 'abilityTexts': abilities.client_texts()}
+            'abilities': abilities.client_effects(), 'abilityTexts': abilities.client_texts(), 'items': item_rules.client_items()}
 
 
 def _set_board_background(state, url):

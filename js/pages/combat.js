@@ -9,7 +9,7 @@ import { showMovePopup, playBattleAnimationFloating } from '../utils/move-popup.
 import { spriteMediaHtml } from '../utils/sprite-media.js';
 import { preloadBattleAnimation } from '../utils/battle-animation.js';
 import { multiplyDiceString, addDiceString, terrainDamageNote, weatherMoveType, weatherRequirementUnmet, roundRequirementUnmet, selfRequirementUnmet, zoneRuleActive, isMeleeMoveRow, tierAt } from '../utils/move-effects.js';
-import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost, abilityGateToggles, negatingConeOver } from '../utils/ability-mods.js';
+import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost, abilityGateToggles, negatingConeOver, abilityEffectsOf, eatableItemsOf, itemData } from '../utils/ability-mods.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { showCombatConfirm, showCombatAlert, showCombatPrompt } from '../utils/combat-alert.js';
 import { beginMove, commitMove } from '../utils/move-commit.js';
@@ -92,7 +92,7 @@ function loadMoveCategories() {
     _moveCategories = normalized;
     _moveEffects = result.effects || {};
     _moveFlags = result.flags || {};
-    setAbilityData(result.abilities || {}, result.abilityTexts || {}); // the shared battle's ability engine (ability-mods.js)
+    setAbilityData(result.abilities || {}, result.abilityTexts || {}, result.items || {}); // the shared battle's ability engine (ability-mods.js)
     // A card drawn before this arrived knew no move's flags (a charged move's free release, Outrage's rampage round):
     // the shared battle draws it again (combat-wip.js).
     window.dispatchEvent(new CustomEvent('app:move-data-loaded'));
@@ -457,6 +457,10 @@ export function setOnUseTrainerBuff(fn) { _onUseTrainerBuff = fn || null; }
 export function setOnAddStatus(fn) { _onAddStatus = fn || null; }
 export function setOnLocalStatusClick(fn) { _onLocalStatusClick = fn || null; }
 export function setOnBasicAction(fn) { _onBasicAction = fn || null; }
+// The shared battle's bag: an item it can play out is used through the server (combat-wip.js's _useBagItem) instead of
+// this page's own local version.
+let _onUseBagItem = null;
+export function setOnUseBagItem(fn) { _onUseBagItem = fn || null; }
 
 /** The DM console, one of the DM's own creatures out of turn (`dmOutOfTurn`, bridged by combat-wip.js): asks first
  * (the user's call, 2026-12-02). -> Promise<boolean>, true at once for anyone else. */
@@ -1386,6 +1390,12 @@ function renderExpandedSection(c, statusBadges, { compactWip, readOnly, isActive
           return used.length ? `<button class="combat-basic-action-btn" data-action="ability" data-combatant-id="${c.id}" ${isActive || dmAnyTime ? '' : 'disabled'}
             title="Use ${used[0].ability}">🌀 ${used[0].ability}</button>` : '';
         })()}
+        ${c.type === 'pokemon' ? eatableItemsOf(c).map((it) => {
+          const free = !!it.use.trigger;
+          const off = !(isActive || dmAnyTime) || (!free && (!!c.bonusActionUsed || !!c.bonusActionBlockedBy));
+          return `<button class="combat-basic-action-btn" data-action="eat:${it.name}" data-combatant-id="${c.id}" ${off ? 'disabled' : ''}
+            title="${free ? 'Free' : 'Its bonus action'}">🍓 Eat ${it.name}</button>`;
+        }).join('') : ''}
         ${abilityGateToggles(c).map((g, i) => `<button class="combat-basic-action-btn" data-action="ability-gate:${i}" data-combatant-id="${c.id}"
           title="${g.ability}: switch this on or off">👁 ${g.text}: ${g.on ? 'yes' : 'no'}</button>`).join('')}
         ${c.mischief?.next ? `<button class="combat-basic-action-btn" data-action="mischief-next" data-combatant-id="${c.id}"
@@ -3331,6 +3341,9 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
     : c.reacting === false && moveEffectsFor(moveName).some(e => e.kind === 'block_attack' || e.kind === 'damage_multiplier')
       ? `${moveName} only works as a reaction -- press React when an attack comes`
     : (c.disabledMoves || []).includes(moveName) ? `${moveName} is disabled right now`
+    // Assault Vest: "can only use damaging moves"
+    : _isSharedCombat && !_dealsDamage(move, c) && abilityEffectsOf(c).some(x => x.effect.kind === 'only_damaging_moves')
+      ? `${abilityEffectsOf(c).find(x => x.effect.kind === 'only_damaging_moves').ability}: ${c.name} can only use damaging moves`
     // Negating Cone: "all moves that are not normal type are negated within the affected area" (the beholder's own aren't).
     : _isSharedCombat && move.type !== 'Normal' && negatingConeOver(c.id, c.id) ? `${negatingConeOver(c.id, c.id)}: non-normal moves don't work inside its cone`
     // Truant: "cannot use the same move in back to back rounds" (combat-wip.js bridges last round's moves).
@@ -3372,7 +3385,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   const specializationsStr = trainerData.specializations.join(', ');
 
   // Magic Room suppresses held items for everyone inside it; Embargo for the one it hit.
-  const _itemsSuppressed = zoneRuleActive(_zones, 'magic_room') || !!c.itemsEmbargoed;
+  const _itemsSuppressed = zoneRuleActive(_zones, 'magic_room') || !!c.itemsEmbargoed || !!c.itemsOff;
   const heldItemNames = _itemsSuppressed ? [] : (c.item || '').split(',').map(s => s.trim()).filter(Boolean);
   const cachedItems = getCachedItems();
   const heldItemEffects = heldItemNames.map(name => {
@@ -3402,7 +3415,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
       damageRollBonus: c.damageRollBonus,
     },
     { path: trainerPath, level: trainerLevel, specializationsStr },
-    heldItemEffects
+    _isSharedCombat ? [] : heldItemEffects // the shared battle has the items' own effects (moveAbilityMods above)
   );
 
   // The ability's numbers (see _abilityMods above): attack bonus, extra dice, flat damage, save DC, and Overgrow's "50%
@@ -3448,7 +3461,7 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   if (moveFlagsFor(moveName).noCastDamage) { computedData.damageDice = null; computedData.nextTierDice = null; }
 
   const heldItemsHTML = _itemsSuppressed && (c.item || '').trim()
-    ? '<strong>Held Items:</strong><div style="margin-top:0.3rem;opacity:0.8;">Suppressed (Magic Room or Embargo).</div>'
+    ? `<strong>Held Items:</strong><div style="margin-top:0.3rem;opacity:0.8;">Not working right now (${c.itemsOff || 'Magic Room or Embargo'}).</div>`
     : heldItemNames.length > 0
     ? '<strong>Held Items:</strong>' + heldItemNames.map(name => {
         const dbItem = cachedItems.find(i => i.name === name);
@@ -3857,6 +3870,13 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
 
 let _combatSelectedItem = null;
 
+/** Is this a damaging move (Assault Vest allows nothing else)? It has damage dice, or deals its damage another way. */
+const _DAMAGE_WITHOUT_DICE = new Set(['Attack', 'Struggle', 'Sonic Boom', "Nature's Madness", 'Super Fang', 'Final Gambit', 'Bide', 'Revenge',
+  'Counter', 'Mirror Coat', 'Metal Burst', 'Static Shield', 'Omen Sense', 'Venom Dart', 'Me First']);
+function _dealsDamage(move, c) {
+  return _DAMAGE_WITHOUT_DICE.has(move.name) || !!parseDamageDice(move.description || '', move.scaling || '', c.level, move.baseDamageDice || null);
+}
+
 function parseHealingEffect(effectText) {
   if (!effectText) return null;
   const match = effectText.match(/[Rr]estores?\s+(\d+d\d+)\s*(?:\+\s*(\d+))?\s*(HP|VP)/);
@@ -3937,6 +3957,17 @@ function useCombatStatusCureItem(itemName, targetId, statusesToCure) {
 function populateCombatItemActionArea(item) {
   const area = document.getElementById('combatItemActionArea');
   if (!area) return;
+
+  if (_onUseBagItem && itemData(item.name)?.use) {
+    area.innerHTML = '<button class="use-buff-button" id="combatApplyItemBtn">Use (your action)</button>';
+    area.querySelector('#combatApplyItemBtn').addEventListener('click', async () => {
+      // Out of the way while it's asked who it's for and what was rolled; back again if it wasn't used after all.
+      const bag = document.getElementById('combatInventoryPopup');
+      bag.style.display = 'none';
+      if (!(await _onUseBagItem(item.name)) && bag.isConnected) bag.style.display = 'flex';
+    });
+    return;
+  }
 
   const healing    = parseHealingEffect(item.effect);
   const statusCure = !healing ? parseStatusCure(item.effect) : null;

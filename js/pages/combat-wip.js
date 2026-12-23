@@ -25,7 +25,8 @@ import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
 import { setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
-  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves, switchLockOf } from '../utils/ability-mods.js';
+  luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves, switchLockOf,
+  itemData, itemInitiativeBonus, unnervedBy } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
 import { promptHazard, closeHazardPopup, isHazardPopupOpen } from '../utils/hazard-popup.js';
 import { playBattleAnimationFloating } from '../utils/move-popup.js';
@@ -56,7 +57,7 @@ import {
   renderInitiativePhase, attachInitiativeListeners,
   buildTrainerCombatant, buildPokemonCombatant,
   renderBattlePhase, attachBattleListeners, rerenderBattle, setBattleCardOptions, renderCombatCard,
-  setCombatStateKey, setOnCombatStateSave, setOnLogEvent, setOnSwitchPokemon, setOnAddStatus, setOnLocalStatusClick, setOnBasicAction, setOnUseTrainerBuff, openSwitchPopup, moveCategoriesFor, moveEffectsFor, moveFlagsFor, findMoveRow,
+  setCombatStateKey, setOnCombatStateSave, setOnLogEvent, setOnSwitchPokemon, setOnAddStatus, setOnLocalStatusClick, setOnUseBagItem, setOnBasicAction, setOnUseTrainerBuff, openSwitchPopup, moveCategoriesFor, moveEffectsFor, moveFlagsFor, findMoveRow,
   persistedMoveCharges, COMBAT_CSS, showMoveDetailsReadOnly, refreshCombatMoves,
 } from './combat.js';
 import { loadTrainer, storeTrainer } from '../utils/trainer-data.js';
@@ -1026,6 +1027,7 @@ function _enterBattleSync() {
   setOnAddStatus(_addSharedStatus);
   setOnLocalStatusClick(_openLocalStatusDetail);
   setOnBasicAction(_onBasicAction);
+  setOnUseBagItem(_useBagItem);
   setOnUseTrainerBuff(_useTrainerBuff);
   setNoTargetHandler(_onTargetCheck); // a move with nobody in reach costs nothing
   setOnMovePaid(_onMovePaid); // a concentration move starts concentrating once it's paid for
@@ -1055,6 +1057,7 @@ function _exitBattleSync() {
   setOnAddStatus(null);
   setOnLocalStatusClick(null);
   setOnBasicAction(null);
+  setOnUseBagItem(null);
   setOnUseTrainerBuff(null);
   setNoTargetHandler(null);
   setOnMovePaid(null);
@@ -2009,7 +2012,7 @@ function _maybePromptForcedSwitch(state) {
     return;
   }
   // In turn with the screen's other popups (popup-queue.js); the switch picker it opens then holds the next ones back
-  enqueuePopup(`forced-switch:${key}`, () => showCombatAlert(`${name} is too frightened to stay in battle (${req.moveName || 'forced switch'}) -- choose who to send in.`, { title: 'Switch Pokémon' })
+  enqueuePopup(`forced-switch:${key}`, () => showCombatAlert(itemData(req.moveName) ? `${name} leaves the battle (${req.moveName}) -- choose who to send in.` : `${name} is too frightened to stay in battle (${req.moveName || 'forced switch'}) -- choose who to send in.`, { title: 'Switch Pokémon' })
     .then(() => openSwitchPopup(dmMon ? { outId: req.pokemonId, bench: available } : { outId: req.pokemonId })), { stillWanted: () => session?.pendingForcedSwitch?.pokemonId === req.pokemonId });
 }
 
@@ -2155,7 +2158,7 @@ function _benchFor(session, myName) {
   }
   keys.sort((a, b) => a.slot - b.slot);
   return keys.map(({ key }) => {
-    const bench = { ...buildPokemonCombatant(key) };
+    const bench = _withItemInitiative({ ...buildPokemonCombatant(key) });
     const existing = mine.find(p => p.name === bench.name);
     if (existing && existing.status === 'participating') return null; // already out there
     if (existing) {
@@ -2340,6 +2343,8 @@ function _syncLocalCombatState(session) {
     merged.pendingBideDamage = p.pendingBideDamage ?? null;
     // Psychic Terrain: grounded creatures can't use bonus actions at all (the server rejects it too).
     merged.activeTerrains = terrainsAffecting(session, p.id); // only the terrains this combatant is standing in
+    merged.item = p.item || ''; // what it holds now -- eaten, stolen or knocked off since it joined
+    merged.itemsOff = p.itemsOff || ''; // why its items do nothing (Embargo, Magic Room, Klutz)
     merged.itemsEmbargoed = (p.statuses || []).some((s) => s.kind === 'condition' && s.apply === 'embargo'); // Embargo: held items do nothing
     merged.activeWeathers = weathersAffecting(session, p.id); // ...and the weather (Solar Beam's "in harsh sunlight" reads this)
     // Forecast: the type its ability gives it in this weather is its type for STAB too (the server's chart reads it already).
@@ -3820,6 +3825,7 @@ export function attachCombatWipListeners() {
     _showNewAbilityReminders(session);
     _answerPromptsForMe(session); // another player's attack asking this player to roll (their Sturdy, Rough Skin...)
     _answerConcentrationChecks(session); // one of this player's creatures took damage while concentrating
+    _answerPendingItems(session); // one of this player's creatures eats a berry that needs a roll
     _showStatusNotices(session); // one of the DM's own status conditions went off on one of this player's creatures
     if (_joinStage === 'placement') {
       if (_placementQueue.length) {
@@ -3930,10 +3936,10 @@ export function attachCombatWipListeners() {
       onStart: ({ trainerCombatant, activePokemon, chosen }) => {
         if (_isAdventure()) {
           // No initiative on an adventure: straight in -- with every Pokemon picked -- then placed on the map.
-          _joinWith([trainerCombatant, ...(chosen || [])].filter(Boolean).map(c => ({ ...c, initiativeTotal: null })));
+          _joinWith([trainerCombatant, ...(chosen || [])].filter(Boolean).map(c => ({ ..._withItemInitiative(c), initiativeTotal: null })));
           return;
         }
-        _joinState = { combatants: [trainerCombatant, activePokemon] };
+        _joinState = { combatants: [trainerCombatant, _withItemInitiative(activePokemon)] };
         _joinStage = 'initiative';
         _rerenderFull();
       },
@@ -6278,6 +6284,12 @@ async function _handleDealDamageToAttacker({ reactorId, effect, moveName }) {
 async function _handleRecoil({ casterId, effect, moveName, ctx, computedData }) {
   const caster = session?.participants?.[casterId];
   if (!caster) return;
+  // Driftseed: "negates all recoil damage" -- the damage or miss a move throws back, not what it costs (Belly Drum, Dawn Dance)
+  const noRecoil = !['max_hp', 'dice', 'heal_rolled'].includes(effect.basis) && abilityEffectsOf(caster).find(({ effect: e }) => e.kind === 'no_recoil');
+  if (noRecoil) {
+    CombatAPI.logEvent({ type: 'item', actorId: casterId, actorName: caster.name, text: `${caster.name}'s ${noRecoil.ability}: no recoil from ${moveName}` }).catch(() => {});
+    return;
+  }
   let base = Number.isFinite(ctx?.damageDealt) ? ctx.damageDealt : null;
   let fraction = effect.fraction || 0;
   if (effect.basis === 'max_hp') {
@@ -6818,6 +6830,16 @@ async function _handleApplyHeal({ targetId, effect, moveName, casterId, casterNa
     note = `${effect.amount.dice}${moveModBonus ? ` + ${moveModBonus}` : ''}`;
   } else {
     return;
+  }
+  // Big Root: "HP stealing moves restore an additional 1d12 HP"
+  if (effect.amount?.fractionOfDamage && pool === 'HP') {
+    for (const { ability, effect: e } of abilityTriggers(target, 'self_drain_heal')) {
+      const extra = await _askOwnerOf(target, 'roll', { dice: e.amount.dice, moveName: ability,
+        description: `${target.name}'s ${ability} -- roll ${e.amount.dice}: it heals that much more.` }, `${target.name}'s ${ability} roll`);
+      if (!(extra > 0)) continue;
+      amount += extra;
+      note += ` + ${extra} from ${ability}`;
+    }
   }
   if (amount <= 0) return;
 
@@ -8232,7 +8254,7 @@ async function _openLocalStatusDetail(c, se, remove) {
 
 // The kinds the server's ability-trigger applies straight away (routes_combat.py's _ability_trigger). damage_taken_mod
 // (a hit softened after it landed) has its own flow -- _abilityDamageReactions.
-const _TRIGGER_KINDS = new Set(['retaliate', 'condition', 'stat', 'roll', 'heal', 'extra_action']);
+const _TRIGGER_KINDS = new Set(['retaliate', 'condition', 'stat', 'roll', 'heal', 'extra_action', 'lose_hp']);
 
 /** Ability effects for one simple event with nothing to roll: Analytic (attack_missed -> advantage next time). */
 async function _abilityEventTriggers(holderId, trigger, otherId) {
@@ -8649,6 +8671,96 @@ function _answerConcentrationChecks(s) {
     }, { stillWanted: () => !!session?.concentrationChecks?.[check.id] });
   }
 }
+// --- Items (pi-server/docs/item-effects-schema.md; the server's half: routes_combat.py's "Items") --------------------------
+// What an item does while held runs with the abilities (abilityEffectsOf). Here: the rolls a berry eaten by itself is
+// waiting for, and an item used on purpose -- from the bag (the trainer's action) or a held berry (its bonus action).
+
+/** A combatant with what it holds counted into its initiative (Quick Claw). */
+function _withItemInitiative(c) {
+  const bonus = c ? itemInitiativeBonus(c) : 0;
+  return bonus ? { ...c, initiativeScore: c.initiativeScore + bonus, initiativeTotal: c.initiativeTotal + bonus } : c;
+}
+
+/** The rolls this player's creatures' items are waiting for (session.pendingItems): a berry's dice, the save against an
+ * enemy's Unnerve, Focus Band's d20, Harvest's d4. Each once, in turn with the screen's other popups. */
+function _answerPendingItems(s) {
+  const me = _currentTrainerName();
+  if (!me || _spectating) return;
+  for (const w of Object.values(s?.pendingItems || {}).filter(x => x.owner === me)) {
+    enqueuePopup(`item:${w.id}`, async () => {
+      const p = session?.participants?.[w.participantId];
+      let value = null;
+      if (p && w.kind === 'unnerve') {
+        const outcome = await confirmSecondarySave(p, p.name, { dc: w.dc, ability: 'WIS', title: `Unnerve -- WIS save to eat its ${w.item}`,
+          note: `${w.by}'s Unnerve: ${p.name} has to pass this to eat its ${w.item}.` }).catch(() => null);
+        value = outcome ? (outcome.passed ? 1 : 0) : null;
+      } else if (p && w.kind === 'roll') {
+        value = await promptHealRoll({ dice: w.dice, moveModBonus: w.flat, targetName: p.name, moveName: w.item, pool: w.pool, bonusSource: w.item }).catch(() => null);
+      } else if (p) {
+        value = await promptValueRoll({ dice: w.dice, moveName: w.kind === 'harvest' ? 'Harvest' : w.item,
+          description: w.kind === 'harvest' ? `${p.name}'s Harvest: roll a ${w.dice}. On ${w.min} or higher it gets its ${w.item} back.`
+            : `${p.name} flinched. Its ${w.item}: roll a ${w.dice}. On ${w.min} or higher it doesn't.` }).catch(() => null);
+      }
+      await CombatAPI.resolveItem(w.id, value).catch(() => {});
+    }, { stillWanted: () => !!session?.pendingItems?.[w.id] });
+  }
+}
+
+/** combat.js's bag popup: `name` out of this trainer's bag, on a creature picked here. True once it's used. */
+async function _useBagItem(name) {
+  const me = _currentTrainerName();
+  const trainer = Object.values(session?.participants || {}).find(p => p.owner === me && p.combatantType === 'trainer' && p.status === 'participating');
+  if (!trainer) { showCombatAlert('Your trainer has to be in the battle to use an item.', { title: name }); return false; }
+  if (trainer.actionUsed) { showCombatAlert(`${trainer.name} has already used their action this turn.`, { title: name }); return false; }
+  const revives = itemData(name)?.use.effects.some(e => e.kind === 'revive');
+  const list = Object.values(session.participants).filter(p => p.status === 'participating' && visibleToViewer(p, 'name') && (!revives || (p.currentHP ?? 0) <= 0))
+    .sort((a, b) => _hostileTo(a, trainer) - _hostileTo(b, trainer) || (b.owner === me) - (a.owner === me));
+  if (!list.length) { showCombatAlert('Nobody has fainted.', { title: name }); return false; }
+  const target = await _pickParticipant(list, name, `Who is it for? Using it is ${trainer.name}'s action.`);
+  return target ? _useItemOn(trainer.id, name, target.id) : false;
+}
+
+/** Uses an item: asks for its roll and the save against an enemy's Unnerve first, so backing out costs nothing. */
+async function _useItemOn(userId, name, targetId) {
+  const user = session?.participants?.[userId];
+  const target = session?.participants?.[targetId];
+  const item = itemData(name);
+  if (!user || !target || !item?.use) return false;
+  if (user === target && !(await showCombatConfirm(item.text || `Eat the ${name}?`, { title: name, yesLabel: `Eat ${name}`, noLabel: 'Cancel' }))) return false;
+  const unnerve = unnervedBy(target);
+  let amount = null, failed = false;
+  if (unnerve) {
+    const outcome = await confirmSecondarySave(target, target.name, { dc: unnerve.dc, ability: 'WIS', title: `${unnerve.ability} -- WIS save to use the ${name}`,
+      moveUser: unnerve.holder, note: `${unnerve.holder.name}'s ${unnerve.ability}: ${target.name} has to pass this to use the ${name}.` });
+    if (!outcome) return false;
+    failed = !outcome.passed;
+  }
+  const rolled = item.use.effects.find(e => e.amount?.dice);
+  const human = target.combatantType === 'trainer' && /Human:/.test(item.text || ''); // its own text -- the table's
+  if (rolled && !failed) {
+    if (human) amount = 0;
+    else amount = await promptHealRoll({ dice: rolled.amount.dice, moveModBonus: rolled.amount.flat || 0, targetName: target.name, moveName: name, pool: rolled.pool || 'HP', bonusSource: name });
+    if (amount == null) return false;
+  }
+  try {
+    await CombatAPI.useItem(userId, name, targetId, amount, failed);
+    return true;
+  } catch (err) {
+    showCombatAlert(err.message, { title: name });
+    return false;
+  }
+}
+
+/** Eject Button: "when hit by an attack, holder may switch out as a free action" -- asked on its trainer's screen, and a
+ * yes opens the switch there (the same way Dragon Tail's does). A wild Pokemon has nobody to switch with. */
+async function _offerItemSwitch(holder, item, attackerId) {
+  if (!holder.owner || holder.combatantType !== 'pokemon' || (session?.participants?.[holder.id]?.currentHP ?? 0) <= 0) return;
+  if (!holder.trainerId && !Object.values(session.participants).some(p => p.combatantType === 'trainer' && p.owner === holder.owner && p.side === holder.side)) return;
+  const ok = await _askOwnerOf(holder, 'confirm', { text: `${holder.name} was hit. Use its ${item} to switch out for free?`,
+    opts: { title: item, yesLabel: 'Switch out', noLabel: 'Stay in' } }, `use ${holder.name}'s ${item}?`);
+  if (ok) await CombatAPI.requestForcedSwitch(holder.id, item, attackerId).catch(err => showCombatAlert(err.message, { title: item }));
+}
+
 // The button that closes each kind's popup without an answer.
 const _PROMPT_CLOSE_BUTTON = { roll: 'healPopupClose', confirm: 'combatConfirmNo2', save: 'savePickerClose', pick: 'statusPickerCancel' };
 
@@ -8745,12 +8857,20 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
   const handled = t => _TRIGGER_KINDS.has(t.effect.kind) && !t.effect.reaction
     && (!t.effect.valueFrom || t.effect.valueFrom === 'hit_move_type') // Color Change gets the move's type below
     && !(t.effect.save && abilitySaveDc(t.holder, t.effect.save) == null); // a save with no DC -- the table's
-  const fired = all.filter(handled);
+  // Shell Bell and Life Orb work once per turn: the second creature an area move hits doesn't set them off again.
+  const fired = all.filter(handled).filter(t => !(itemData(t.ability) && _abilityUsesSpent(t.holder, t.ability, t.index, t.effect)));
+  for (const t of all) {
+    if (t.effect.kind === 'steal_item' && t.effect.when?.type === 'hits') { // Magician (only empty-handed -- its gate)
+      if (String(t.other.item || '').trim()) await _handleStealItem({ attackerId: t.holder.id, targetId: t.other.id, moveName: t.ability });
+    } else if (t.effect.kind === 'switch_option' && !fainted) {
+      await _offerItemSwitch(t.holder, t.ability, attackerId); // Eject Button
+    }
+  }
   // The rest is the table's -- a reminder each (Mummy, Ether Mirror, Water Compaction, Wimp Out, Anger Point...). The
   // softening reactions (_abilityDamageReactions) and Pressure (_abilityTargetedTriggers) were already handled.
   const reminded = new Set();
   for (const { ability, index, effect: e, holder, other } of all) {
-    if (handled({ effect: e, holder }) || e.kind === 'vp_cost_mod'
+    if (handled({ effect: e, holder }) || ['vp_cost_mod', 'steal_item', 'switch_option'].includes(e.kind)
       || (e.kind === 'damage_taken_mod' && (!e.ends?.length || e.ends[0].type === 'instant'))) continue;
     if (reminded.has(`${holder.id}:${ability}`)) continue;
     reminded.add(`${holder.id}:${ability}`);
@@ -8909,6 +9029,7 @@ function _mischiefOptions(p) {
 }
 
 async function _onBasicAction(action, participantId) {
+  if (action.startsWith('eat:')) return _useItemOn(participantId, action.slice(4), participantId);
   if (action === 'ability') return _useActivatedAbility(participantId);
   if (action.startsWith('ability-gate:')) {
     // Reality Weaver's "third eye is open" (an ability's DM-confirmed condition): switched on / off.

@@ -59,6 +59,9 @@ def read_file(path):
 _items = (None, None, [])  # (the file's list, the overlay it was made with, the items)
 
 
+_ITEM_FIELDS = ('name', 'category', 'price', 'description', 'effect')
+
+
 def items():
     """[{name, category, price, description, effect}] -- price a number, None, or a text ("Not sold"). The file's, with the
     DM's added / edited ones laid over (an edited one keeps its place, an added one comes after the file's)."""
@@ -67,6 +70,8 @@ def items():
     if _items[0] is not base or _items[1] is not overlay:
         extra = {k: v for k, v in (overlay or {}).items() if isinstance(v, dict) and v.get('name')}
         merged = [extra.pop(str(i.get('name', '')).lower(), i) for i in base] + list(extra.values())
+        # The battle tags (effects, use...) stay on the Pi -- app/items.py reads them straight off the file.
+        merged = [{k: v for k, v in i.items() if k in _ITEM_FIELDS} for i in merged]
         _items = (base, overlay, merged)
     return _items[2]
 

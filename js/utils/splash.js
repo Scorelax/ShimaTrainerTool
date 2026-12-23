@@ -104,6 +104,27 @@ export async function selectAndPreloadSplashImage() {
   return preloadImage(splashUrl);
 }
 
+// The splash of the next login. The start screen gets it ready on a device that remembers its trainer, so Continue
+// Journey opens on it right away (the user's call, 2026-12-23: never the title picture first).
+let _loginSplash = null;
+
+/** { url: '' until it's loaded, ready: a promise of the url } -- the same one until a login takes it. */
+export function loginSplash() {
+  if (!_loginSplash) {
+    const splash = { url: '' };
+    splash.ready = selectAndPreloadSplashImage().then(url => (splash.url = url));
+    _loginSplash = splash;
+  }
+  return _loginSplash;
+}
+
+/** loginSplash() for the login that shows it; the next one gets a new picture. */
+export function takeLoginSplash() {
+  const splash = loginSplash();
+  _loginSplash = null;
+  return splash;
+}
+
 /**
  * Show loading screen with a splash image
  * @param {string} splashUrl - URL of the splash image to use

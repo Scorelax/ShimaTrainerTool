@@ -1,6 +1,7 @@
 // Landing Page (Index) - Continue Journey or Start New Adventure
 import { ON_OLD_GITHUB_ADDRESS } from '../api.js';
 import { audioManager } from '../utils/audio.js';
+import { loginSplash } from '../utils/splash.js';
 import { forgetTrainer, getSettings, rememberedTrainer, saveSettings } from '../utils/settings.js';
 import { patchNotesHtml, hasUnseenPatchNotes, markPatchNotesSeen } from '../patch-notes.js';
 
@@ -672,13 +673,18 @@ export function attachIndexListeners() {
   const updateTag = document.getElementById('appUpdateTag');
   if (updateTag) updateTag.textContent = formatLastUpdate(localStorage.getItem('lastDataUpdate'));
 
-  // Show TitleScreen loading screen immediately when Continue Journey is clicked
+  // This device's trainer goes straight in: get the login's splash ready now
+  if (rememberedTrainer()) loginSplash();
+
+  // Show the loading screen immediately when Continue Journey is clicked: the splash (black until it's there) when the
+  // trainer is remembered, else the title picture while the trainer list loads
   const continueBtn = document.querySelector('[data-route="continue-journey"]');
   if (continueBtn) {
     continueBtn.addEventListener('click', () => {
       const loadingScreen = document.getElementById('loading-screen');
       if (loadingScreen) {
-        loadingScreen.style.backgroundImage = "url('assets/TitleScreen.png')";
+        const splash = rememberedTrainer() ? loginSplash() : null;
+        loadingScreen.style.backgroundImage = !splash ? "url('assets/TitleScreen.png')" : splash.url ? `url('${splash.url}')` : 'none';
         const progressContainer = loadingScreen.querySelector('.loading-progress-container');
         if (progressContainer) progressContainer.style.display = 'none';
         loadingScreen.classList.add('active');

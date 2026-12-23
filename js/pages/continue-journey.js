@@ -1,7 +1,7 @@
 // Continue Journey Page - Trainer Selection with PIN
 import { esc } from '../utils/html.js';
 import { TrainerAPI } from '../api.js';
-import { selectAndPreloadSplashImage } from '../utils/splash.js';
+import { selectAndPreloadSplashImage, takeLoginSplash } from '../utils/splash.js';
 import { showTapToContinue } from '../utils/idle-splash.js';
 import { prefetchSprite } from '../utils/sprite-media.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
@@ -579,14 +579,13 @@ export async function renderContinueJourney() {
 export function attachContinueJourneyListeners({ chooseTrainer = false } = {}) {
   let selectedTrainer = null;
   let loggingIn = false;
-  let preloadedSplashImage = null;
 
-  // Preload splash image in background while user selects trainer
+  // Preload splash image in background while user selects trainer (or the one the start screen already has ready)
+  const splash = takeLoginSplash();
   console.log('[Splash] Preloading splash image...');
-  selectAndPreloadSplashImage().then(url => {
-    preloadedSplashImage = url;
-    // (this device's own trainer: loading started before there was a picture)
-    if (loggingIn) document.getElementById('loading-screen').style.backgroundImage = `url('${url}')`;
+  splash.ready.then(url => {
+    // (this device's own trainer: loading started before there was a picture; none on the Pi: the default one)
+    if (loggingIn) document.getElementById('loading-screen').style.backgroundImage = url ? `url('${url}')` : '';
     console.log('[Splash] Preloaded:', url);
   }).catch(err => {
     console.log('[Splash] Preload error:', err);
@@ -625,12 +624,14 @@ export function attachContinueJourneyListeners({ chooseTrainer = false } = {}) {
   };
 
   // Loads the selected trainer and goes to their card
-  const logIn = async () => {
+  const logIn = async ({ byItself = false } = {}) => {
     loggingIn = true;
     // Show fullscreen loading background immediately with preloaded splash image
     const loadingScreen = document.getElementById('loading-screen');
-    if (preloadedSplashImage) {
-      loadingScreen.style.backgroundImage = `url('${preloadedSplashImage}')`;
+    if (splash.url) {
+      loadingScreen.style.backgroundImage = `url('${splash.url}')`;
+    } else if (byItself) {
+      loadingScreen.style.backgroundImage = 'none'; // black until the splash is there, not the title picture
     }
     loadingScreen.classList.add('active');
     updateLoadingProgress(0, 'Connecting to server...');
@@ -921,6 +922,6 @@ export function attachContinueJourneyListeners({ chooseTrainer = false } = {}) {
     return false;
   }
   selectedTrainer = { id: box.dataset.trainerId, name: remembered };
-  logIn();
+  logIn({ byItself: true });
   return true;
 }

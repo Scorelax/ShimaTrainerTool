@@ -115,6 +115,13 @@ def indexed_effects(participant):
     return out + items.indexed_effects(participant)  # what it holds works through the same engine
 
 
+def reaches_others(p):
+    """Whether this creature's ability reaches others: in the battle and not fainted (the user's call, 2026-12-23: auras
+    stop when their Pokemon faints). ability-mods.js's _reaches."""
+    hp = p.get('currentHP')
+    return p.get('status') == 'participating' and (hp is None or hp > 0)
+
+
 def triggered(state, pid, event):
     """The participant's effects for this trigger (`when.type`) whose gates hold: [(ability, index, effect), ...]."""
     p = state['participants'].get(pid)
@@ -145,7 +152,7 @@ def switch_lock(state, pid, distance_ft, hostile):
     2026-12-22); Arena Trap's `targetFilter.grounded` lets a flyer / levitating creature go."""
     me = state['participants'].get(pid) or {}
     for hid, h in state['participants'].items():
-        if hid == pid or h.get('status') != 'participating':
+        if hid == pid or not reaches_others(h):
             continue
         for ab, e in ability_effects(h):
             if e.get('kind') != 'condition' or e.get('apply') != 'switch_locked' or (e.get('when') or {}).get('type', 'passive') != 'passive':
@@ -278,7 +285,7 @@ def weather_abilities_off(state):
     no effect"), or None. Weather gates then never hold (Swift Swim, Chlorophyll, Rain Dish...) and Forecast stays
     Normal; the weather itself (and what a weather-setting ability started) carries on."""
     for p in state['participants'].values():
-        if p.get('status') == 'participating':
+        if reaches_others(p):
             hit = _passive_any(p, 'suppress_weather_abilities')
             if hit:
                 return hit[0][0]
@@ -351,7 +358,7 @@ def presence_areas(state, mover_id, hostile):
     mover = state['participants'].get(mover_id) or {}
     out = []
     for pid, p in state['participants'].items():
-        if pid == mover_id or p.get('status') != 'participating':
+        if pid == mover_id or not reaches_others(p):
             continue
         for _, e in ability_effects(p):
             if e.get('kind') != 'difficult_terrain' or (e.get('when') or {}).get('type', 'passive') != 'passive':
@@ -519,13 +526,13 @@ def adjust_incoming_damage(state, attacker_id, target_id, move_type, record, cri
             d = distance_ft(state, holder_id, attacker_id)
             return d is not None and d <= radius
         auras_broken = any(e.get('kind') == 'aura_break' and within(pid, e.get('radiusFt') or 0)
-                           for pid, p in state['participants'].items() if p.get('status') == 'participating'
+                           for pid, p in state['participants'].items() if reaches_others(p)
                            for _, e in ability_effects(p))
         # The same aura counts once, however many in range hold it -- two Dark Auras doubled twice (x4; a test battle,
         # 2026-12-15). Different auras still add up.
         counted = set()
         for pid, p in state['participants'].items():
-            if p.get('status') != 'participating':
+            if not reaches_others(p):
                 continue
             for ab, e in ability_effects(p):
                 if e.get('kind') != 'damage_mod' or not e.get('totalMultiplier') or e.get('target') not in ('all', 'others'):
@@ -566,7 +573,7 @@ def condition_block(state, target_id, spec, distance_ft, hostile):
             return ab
     target_types = {str(target.get(k) or '').lower() for k in ('type1', 'type2')} - {''}
     for pid, p in state['participants'].items():
-        if pid == target_id or p.get('status') != 'participating' or hostile(state, p, target):
+        if pid == target_id or not reaches_others(p) or hostile(state, p, target):
             continue
         for ab, e in ability_effects(p):
             if e.get('kind') != 'immunity' or (e.get('when') or {}).get('type') != 'passive':

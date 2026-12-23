@@ -60,6 +60,7 @@ function _itemEffectsOf(p) {
 /** The held berries it can eat on purpose now: the ones with no trigger of their own (its bonus action), and one whose
  * moment came but that's still uneaten (its roll was closed, or Unnerve stopped it) -- that one is free. */
 export function eatableItemsOf(p) {
+  if (_hp(p) <= 0) return []; // fainted
   return activeItemsOf(p).filter((i) => {
     const t = i.use?.trigger;
     if (!i.use || i.category !== 'Berries') return false;
@@ -79,7 +80,7 @@ export function itemInitiativeBonus(p) {
  * the first enemy of `p` that has it, or null. */
 export function unnervedBy(p) {
   for (const h of Object.values(_session?.participants || {})) {
-    if (h.id === p?.id || h.status !== 'participating' || _allied(h, p)) continue;
+    if (h.id === p?.id || !_reaches(h) || _allied(h, p)) continue;
     const hit = abilityEffectsOf(h).find(({ effect: e }) => e.kind === 'item_use_save' && _gatesHold(h, e, null));
     if (hit) return { holder: h, ability: hit.ability, dc: abilitySaveDc(h, hit.effect.save) || 15 };
   }
@@ -173,7 +174,7 @@ export function attackRollReminders(attacker, target, moveType, { damaging = tru
     if (e.when?.type === 'attack_roll_against' && _gatesHold(target, e, attacker)) say(target, ability, e);
   }
   for (const p of Object.values(_session?.participants || {})) {
-    if (p.status !== 'participating' || p.id === attacker.id || !_sameSide(p, target)) continue;
+    if (!_reaches(p) || p.id === attacker.id || !_sameSide(p, target)) continue;
     for (const { ability, effect: e } of abilityEffectsOf(p)) {
       const w = e.when || {};
       if (w.type === 'enemy_attack_roll' && _gatesHold(p, e, attacker)) say(p, ability, e);
@@ -200,6 +201,9 @@ function _describe(ability) {
 
 const _statuses = (p) => p?.statuses || p?.liveStatuses || [];
 const _conds = (p) => new Set(_statuses(p).filter(s => s.kind === 'condition').map(s => s.apply));
+/** Whether this creature's ability reaches others: in the battle and not fainted (the user's call, 2026-12-23: auras stop
+ * when their Pokemon faints). Mirrors abilities.py's reaches_others. */
+const _reaches = (p) => p?.status === 'participating' && !(Number(p.currentHP ?? p.currentHp ?? 1) <= 0);
 const _hp = (p) => Number(p?.currentHP ?? p?.currentHp) || 0;
 const _maxHp = (p) => Number(p?.maxHP ?? p?.maxHp) || 0;
 const _types = (p) => [p?.type1, p?.type2, ...(p?.types || [])].filter(Boolean).map(t => String(t).toLowerCase());
@@ -259,7 +263,7 @@ export function gateHolds(p, gate, target = null) {
     case 'dm_confirms': return !!_live(p)?.abilityGates?.[gate.text];
     // Plus / Minus: another creature on its side (any trainer's, in PvE) that's in the battle right now.
     case 'ally_has_ability': return _session ? Object.values(_session.participants || {}).some(o => o.id !== p.id
-      && o.status === 'participating' && _allied(o, p) && abilityNamesOf(o).some(n => (gate.any || []).includes(n))) : null;
+      && _reaches(o) && _allied(o, p) && abilityNamesOf(o).some(n => (gate.any || []).includes(n))) : null;
     default: break;
   }
   if (!target) return null;
@@ -279,7 +283,7 @@ export function gateHolds(p, gate, target = null) {
  * name while one is in the battle, else null. Weather gates then never hold (abilities.py's weather_abilities_off). */
 export function weatherAbilitiesOff() {
   for (const p of Object.values(_session?.participants || {})) {
-    if (p.status !== 'participating') continue;
+    if (!_reaches(p)) continue;
     const hit = abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'suppress_weather_abilities' && (e.when?.type || 'passive') === 'passive');
     if (hit) return hit.ability;
   }
@@ -313,7 +317,7 @@ function _allyAuras(p, kinds) {
   if (!_session || !me.id) return [];
   const out = [];
   for (const holder of Object.values(_session.participants || {})) {
-    if (holder.id === me.id || holder.status !== 'participating' || !_allied(holder, me)) continue;
+    if (holder.id === me.id || !_reaches(holder) || !_allied(holder, me)) continue;
     for (const { ability, effect: e } of abilityEffectsOf(holder)) {
       if ((e.when?.type || 'passive') !== 'passive' || e.target !== 'allies' || !kinds.includes(e.kind)) continue;
       const types = e.targetFilter?.types;
@@ -358,7 +362,7 @@ export function saveConditionHints(saver) {
     if (_isPassiveSelf(e) && e.kind === 'roll' && e.on === 'saving_throws' && e.vsConditions && _gatesHold(me, e, null)) say(ability, e);
   }
   for (const holder of Object.values(_session?.participants || {})) {
-    if (holder.status !== 'participating') continue;
+    if (!_reaches(holder)) continue;
     for (const { ability, effect: e } of abilityEffectsOf(holder)) {
       if ((e.when?.type || 'passive') !== 'passive' || e.kind !== 'roll' || e.on !== 'saving_throws' || !e.vsConditions) continue;
       if (e.target !== 'all' && !(e.target === 'allies' && holder.id !== me.id && _allied(holder, me))) continue;
@@ -418,7 +422,7 @@ export function luckReroll(roller) {
   const me = _live(roller);
   if (!me?.id) return null;
   const holders = [me, ...(me.combatantType === 'trainer' ? Object.values(_session?.participants || {})
-    .filter(p => p.status === 'participating' && p.combatantType === 'pokemon' && p.trainerId === me.id) : [])];
+    .filter(p => _reaches(p) && p.combatantType === 'pokemon' && p.trainerId === me.id) : [])];
   for (const h of holders) {
     const hit = abilityEffectsOf(h).find(({ effect: e }) => e.kind === 'reroll_ones' && (e.when?.type || 'passive') === 'passive' && _gatesHold(h, e, null));
     if (!hit) continue;
@@ -434,7 +438,7 @@ export function realityWeavers(roller) {
   const me = _live(roller);
   const out = [];
   for (const h of Object.values(_session?.participants || {})) {
-    if (h.status !== 'participating' || h.reactionUsed) continue;
+    if (!_reaches(h) || h.reactionUsed) continue;
     for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
       if (e.kind !== 'force_reroll' || (e.when?.type || 'passive') !== 'passive' || !_gatesHold(h, e, null)) continue;
       const ft = h.id === me.id ? 0 : _feetBetween(h, me);
@@ -452,7 +456,7 @@ export function presenceSlowCheck(mover) {
   const me = _live(mover);
   const areas = [];
   for (const p of Object.values(_session?.participants || {})) {
-    if (p.id === me.id || p.status !== 'participating') continue;
+    if (p.id === me.id || !_reaches(p)) continue;
     const tok = _session?.board?.tokens?.[p.id];
     if (!tok) continue;
     for (const { effect: e } of abilityEffectsOf(p)) {
@@ -473,7 +477,7 @@ export function switchLockOf(pid) {
   const me = _session?.participants?.[pid];
   if (!me) return null;
   for (const h of Object.values(_session.participants || {})) {
-    if (h.id === pid || h.status !== 'participating') continue;
+    if (h.id === pid || !_reaches(h)) continue;
     for (const { ability, effect: e } of abilityEffectsOf(h)) {
       if (e.kind !== 'condition' || e.apply !== 'switch_locked' || (e.when?.type || 'passive') !== 'passive') continue;
       if (e.target === 'enemies' && _allied(h, me)) continue;
@@ -494,7 +498,7 @@ export function switchLockOf(pid) {
 export function negatingConeOver(pid, casterId = null) {
   if (!pid || !_session?.board?.tokens) return null;
   for (const h of Object.values(_session.participants || {})) {
-    if (h.status !== 'participating' || h.id === casterId || h.id === pid) continue;
+    if (!_reaches(h) || h.id === casterId || h.id === pid) continue;
     const st = _statuses(h).find(s => s.kind === 'condition' && s.apply === 'negation_cone');
     const tok = st && _session.board.tokens[h.id];
     if (!tok || !_session.board.tokens[pid]) continue;
@@ -510,7 +514,7 @@ export function allyDrainHealers(healed, healedHp) {
   const me = _live(healed);
   const out = [];
   for (const h of Object.values(_session?.participants || {})) {
-    if (h.id === me.id || h.status !== 'participating' || !_allied(h, me)) continue;
+    if (h.id === me.id || !_reaches(h) || !_allied(h, me)) continue;
     for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
       if (e.when?.type !== 'ally_drain_heal' || e.kind !== 'heal' || !_gatesHold(h, e, null)) continue;
       const ft = _feetBetween(h, me);
@@ -542,7 +546,7 @@ export function turnAuraSaves(p, timing) {
   const when = `creature_${timing === 'end_of_turn' ? 'end' : 'start'}_of_turn_within`;
   const out = [];
   for (const h of Object.values(_session?.participants || {})) {
-    if (h.id === me.id || h.status !== 'participating') continue;
+    if (h.id === me.id || !_reaches(h)) continue;
     for (const { ability, effect: e, index } of abilityEffectsOf(h)) {
       if (e.when?.type !== when || !e.save || e.optional || e.chance) continue;
       if (!['condition', 'roll', 'stat', 'deal_damage'].includes(e.kind)) continue;
@@ -610,7 +614,7 @@ export function secondaryEffectsSuppressed(attacker, moveType, damaging) {
   if (!attacker || !damaging || !_session) return null;
   const me = _live(attacker);
   for (const holder of Object.values(_session.participants || {})) {
-    if (holder.status !== 'participating' || holder.id === me.id) continue;
+    if (!_reaches(holder) || holder.id === me.id) continue;
     for (const { ability, effect: e } of abilityEffectsOf(holder)) {
       if (e.kind !== 'suppress_secondary_effects' || (e.when?.type || 'passive') !== 'passive') continue;
       const types = e.filter?.moveTypes;
@@ -642,7 +646,7 @@ export function abilityActionCost(combatant, moveName, { bonus = false, healing 
     return null;
   }
   for (const holder of Object.values(_session?.participants || {})) {
-    if (holder.status !== 'participating' || _conds(holder).has('blinded')) continue;
+    if (!_reaches(holder) || _conds(holder).has('blinded')) continue;
     for (const { ability, effect: e } of abilityEffectsOf(holder)) {
       if (e.kind !== 'action_cost_override' || e.target !== 'all' || (e.when?.type || 'passive') !== 'passive') continue;
       if (e.from && !/bonus/i.test(e.from)) continue;

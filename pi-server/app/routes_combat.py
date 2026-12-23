@@ -2231,7 +2231,7 @@ def _perform_switch(state, pending):
                actorId=in_id, actorName=inn['name'])
     if state.get('started'):
         for hid, h in state['participants'].items():  # Stakeout: double damage against the replacement
-            if h.get('status') == 'participating' and (h.get('owner') or '') != (inn.get('owner') or ''):
+            if abilities.reaches_others(h) and (h.get('owner') or '') != (inn.get('owner') or ''):
                 for ab, _, e in abilities.triggered(state, hid, 'enemy_switched_in'):
                     _ability_reminder(state, hid, ab, e, about_id=in_id)
     if state.get('started') and in_id in state['board']['tokens']:
@@ -4673,7 +4673,7 @@ def _ability_turn_auras(state, pid, point):
     if not creature or creature.get('status') != 'participating':
         return
     for hid, holder in state['participants'].items():
-        if hid == pid or holder.get('status') != 'participating':
+        if hid == pid or not abilities.reaches_others(holder):
             continue
         for ab, i, e in abilities.triggered(state, hid, f'creature_{point}_of_turn_within'):
             # Another player's creature on the same side is an ally, not an enemy (PvE with several trainers).
@@ -5175,7 +5175,7 @@ def _unnerved_by(state, pid):
     """Unnerve: "opponents must succeed a DC15 Wisdom saving throw in order to consume items" -- (holder, DC) or None."""
     p = state['participants'][pid]
     for hid, h in state['participants'].items():
-        if hid == pid or h.get('status') != 'participating' or not _hostile(state, h, p):
+        if hid == pid or not abilities.reaches_others(h) or not _hostile(state, h, p):
             continue
         for _, e in abilities.ability_effects(h):
             if e.get('kind') == 'item_use_save' and abilities.gates_hold(state, hid, h, e):
@@ -5270,7 +5270,7 @@ def _take_held(state, pid, name, used=True):
     _item_change(p.get('owner'), p.get('speciesName') or p['name'], name, -1)
     if used:
         for qid, q in state['participants'].items():
-            if q.get('status') == 'participating' and qid != pid and _hostile(state, q, p):
+            if abilities.reaches_others(q) and qid != pid and _hostile(state, q, p):
                 for ab, _, e in abilities.triggered(state, qid, 'enemy_used_consumable_item'):
                     if e.get('kind') == 'copy_item':
                         _give_held(state, qid, name, f"{q['name']}'s {ab}: it picks up a {name}")
@@ -5379,6 +5379,8 @@ def _use_item(conn, state, user_id, name, target_id, rolled, failed):
     else:
         if target is not user:
             raise ValueError(f"{user['name']} can only use what it holds on itself")
+        if (user.get('currentHP') or 0) <= 0:
+            raise ValueError(f"{user['name']} has fainted and can't eat its {name}")
         if name not in [i['name'] for i in item_rules.active_items(user)]:
             why = f" ({user['itemsOff']})" if user.get('itemsOff') else ''
             raise ValueError(f"{user['name']} can't use a {name} right now{why}")

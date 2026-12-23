@@ -189,6 +189,9 @@ the dice boost and the VP-cost increase).
 
 ## Events (`when.type`)
 
+An ability that reaches other creatures (auras, Unnerve, Shadow Tag, Air Lock...) stops while its holder has fainted
+(the user, 2026-12-23): `reaches_others` in abilities.py, `_reaches` in ability-mods.js.
+
 | type | fires when | optional filters |
 |---|---|---|
 | `passive` | always on while the Pokemon is in battle | |

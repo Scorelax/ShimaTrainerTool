@@ -718,7 +718,7 @@ export function renderEditPokemon(pokemonName) {
           <!-- Held Items Section -->
           <div class="form-group full-width">
             <label for="heldItems">Held Items</label>
-            <div style="font-size:0.85rem;opacity:0.8;margin-bottom:0.5rem;">An item from your bag stays in your inventory, marked as held. Take one off and it goes to your bag.</div>
+            <div style="font-size:0.85rem;opacity:0.8;margin-bottom:0.5rem;">An item you give it leaves your inventory. Take it off again and it goes back.</div>
             <div style="display: flex; gap: clamp(0.5rem, 1.2vw, 0.75rem); margin-bottom: clamp(0.5rem, 1vh, 0.75rem);">
               <div class="autocomplete-container" style="flex: 1;">
                 <input type="text" id="heldItemInput" placeholder="Type to search items..." autocomplete="off" />
@@ -1500,7 +1500,7 @@ async function handleFormSubmit(pokemonName, originalNature) {
     PokemonAPI.update(pokemonData, held).then((res) => {
       if (!held || res?.status !== 'success') return;
       // What it holds and what's in the bag now, as the Pi worked it out (held_items.py)
-      storePokemon({ ...(cachedPokemon(pokemonData.name) || pokemonData), heldItem: res.heldItem, itemsFromBag: res.itemsFromBag });
+      storePokemon({ ...(cachedPokemon(pokemonData.name) || pokemonData), heldItem: res.heldItem });
       storeTrainer({ ...loadTrainer(), inventory: res.inventory, customItems: res.customItems });
     }).catch(error => {
       console.error('Error updating Pokemon in database:', error);

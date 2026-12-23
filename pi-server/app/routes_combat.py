@@ -5144,7 +5144,7 @@ def _item_change(owner, species, name, quantity):
 
 
 def _save_item_changes(conn):
-    from . import held_items, owned, trainers
+    from . import owned, trainers
     changes, _REQUEST.item_changes = _REQUEST.item_changes, []
     for owner, species, name, quantity in changes:
         if species is None:
@@ -5161,9 +5161,7 @@ def _save_item_changes(conn):
             if quantity > 0:
                 mon['heldItem'] = ', '.join(x for x in [str(mon.get('heldItem') or '').strip(), name] if x)
             else:
-                tid, trainer = trainers.find(conn, owner)
-                if held_items.use_up(mon, trainer, name):  # it came out of the bag: one less there too
-                    trainers.save(conn, tid, trainer)
+                mon['heldItem'], _ = item_rules.remove_one(mon.get('heldItem'), name)
             owned.save(conn, oid, mon)
     for owner in {c[0] for c in changes}:
         live.publish({'type': 'trainer-data', 'trainer': owner})
@@ -5350,7 +5348,7 @@ def _use_item(conn, state, user_id, name, target_id, rolled, failed):
     """An item used on purpose. A trainer's comes from the bag, costs the trainer's action and goes to any creature in the
     battle; a Pokemon's is the one it holds, costs its bonus action (free if the item has a trigger of its own) and works
     on itself. `failed` = the creature failed its Unnerve save: the cost is paid, the item stays."""
-    from . import held_items, trainers
+    from . import trainers
     user, item = state['participants'].get(user_id), item_rules.tagged(name)
     target = state['participants'].get(target_id or user_id)
     if not user or not target:
@@ -5377,9 +5375,6 @@ def _use_item(conn, state, user_id, name, target_id, rolled, failed):
             _, record = trainers.find(conn, user.get('owner'))
             if not record or not (_in_list(record.get('inventory'), name) or _in_list(record.get('customItems'), name)):
                 raise ValueError(f"There's no {name} in {user['name']}'s bag")
-            if held_items.free_count(conn, record, name) <= 0:
-                who = ' and '.join(p.get('nickname') or p['name'] for p in held_items.holders(conn, record['name'], name))
-                raise ValueError(f"No {name} left in the bag -- {who} is holding it")
         user['actionUsed'] = True
     else:
         if target is not user:

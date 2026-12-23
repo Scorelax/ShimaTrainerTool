@@ -172,27 +172,31 @@ def update_pokemon_data(conn, pokemon, held_was=None, items_used=()):
     if pid is None:
         return {'status': 'error', 'message': 'Pokémon not found.'}
     wanted = pokemon.get('heldItem')
-    pokemon['heldItem'], pokemon['itemsFromBag'] = current.get('heldItem') or '', list(current.get('itemsFromBag') or [])
+    pokemon['heldItem'] = current.get('heldItem') or ''
+    pokemon.pop('itemsFromBag', None)  # an old copy's (held_items.marks_out_of_bag)
     if held_was is None:
         owned.save(conn, pid, pokemon)
         return {'status': 'success'}
     tid, trainer = trainers.find(conn, pokemon.get('trainer'))
-    bag_changed = held_items.change(conn, pid, pokemon, trainer, held_was, wanted, items_used)
+    bag_changed = held_items.change(pokemon, trainer, held_was, wanted, items_used)
     owned.save(conn, pid, pokemon)
     if bag_changed:
         trainers.save(conn, tid, trainer)
     if pokemon['heldItem'] != (current.get('heldItem') or ''):
         live.publish({'type': 'trainer-data', 'trainer': pokemon.get('trainer')})
-    return {'status': 'success', 'heldItem': pokemon['heldItem'], 'itemsFromBag': pokemon['itemsFromBag'],
+    return {'status': 'success', 'heldItem': pokemon['heldItem'],
             'inventory': (trainer or {}).get('inventory') or [], 'customItems': (trainer or {}).get('customItems') or []}
 
 
 def delete_pokemon_for_trainer(conn, trainer_name, pokemon_name):
     """edit-pokemon.js's Release button -- removes exactly that trainer's Pokemon (another trainer's of the same
-    species is never touched)."""
-    pid, _ = owned.find(conn, trainer_name, pokemon_name)
+    species is never touched). What it held goes to the trainer's bag."""
+    pid, pokemon = owned.find(conn, trainer_name, pokemon_name)
     if pid is None:
         return {'status': 'error', 'message': 'Pokémon not found.'}
+    tid, trainer = trainers.find(conn, trainer_name)
+    if trainer and held_items.all_to_bag(pokemon, trainer):
+        trainers.save(conn, tid, trainer)
     owned.delete(conn, pid)
     live.publish({'type': 'trainer-data', 'trainer': trainer_name})
     return {'status': 'success', 'message': f'{pokemon_name} released.'}

@@ -35,7 +35,7 @@ def run(conn):
     _pokemon_score_rules(conn)
     if _has_table(conn, 'owned_pokemon') and _has_table(conn, 'trainers'):
         from . import held_items
-        held_items.link_existing(conn)
+        held_items.marks_out_of_bag(conn)
 
 
 def _has_table(conn, name):

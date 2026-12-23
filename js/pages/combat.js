@@ -1,7 +1,7 @@
 // Combat Page — Full encounter tracker with initiative, status effects, and move integration
 
 import { viewerSeesEverything } from '../utils/combat-visibility.js';
-import { abilitiesOf, allCachedPokemon, heldByText, currentHP, currentVP, displayName, knownMoveNames, pokemonKey } from '../utils/owned-pokemon.js';
+import { abilitiesOf, allCachedPokemon, currentHP, currentVP, displayName, knownMoveNames, pokemonKey } from '../utils/owned-pokemon.js';
 import { PokemonAPI, TrainerAPI, CombatAPI } from '../api.js';
 import { showToast } from '../utils/notifications.js';
 import { getMoveTypeColor, getTextColorForBackground, parseDamageDice, computeMoveData } from '../utils/pokemon-types.js';
@@ -4342,7 +4342,7 @@ function showCombatInventoryPopup() {
       </div>
       <div class="item-list">
         ${groupedItems[type].map(item =>
-          `<div class="inventory-list-item" data-item-name="${item.name}">${item.name} (x${item.qty})<span style="font-size:0.85em;opacity:0.8;">${heldByText(item.name, item.qty)}</span></div>`
+          `<div class="inventory-list-item" data-item-name="${item.name}">${item.name} (x${item.qty})</div>`
         ).join('')}
       </div>
     </li>`;
@@ -4370,7 +4370,7 @@ function showCombatInventoryPopup() {
         searchResults.innerHTML = '<li class="inventory-search-no-results">No items found</li>';
       } else {
         searchResults.innerHTML = matches.map(item =>
-          `<li class="inventory-list-item" data-item-name="${item.name}">${item.name} (x${item.qty})<span style="font-size:0.85em;opacity:0.8;">${heldByText(item.name, item.qty)}</span></li>`
+          `<li class="inventory-list-item" data-item-name="${item.name}">${item.name} (x${item.qty})</li>`
         ).join('');
         searchResults.querySelectorAll('.inventory-list-item').forEach(el => {
           el.addEventListener('click', () => {

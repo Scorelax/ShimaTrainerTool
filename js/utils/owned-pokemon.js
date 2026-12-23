@@ -54,27 +54,6 @@ export function allCachedPokemon() {
     .filter(p => p && p.name);
 }
 
-/** " · held by Rattata" for an inventory line: the trainer's Pokemon holding one of the bag's `name` (their itemsFromBag,
- * pi-server/app/held_items.py), at most `quantity` of them; '' when nobody does. */
-export function heldByText(name, quantity, pokemon = allCachedPokemon()) {
-  const who = bagHolders(name, quantity, pokemon);
-  return who.length ? ` · held by ${who.join(', ')}` : '';
-}
-
-/** Who holds one of the bag's `name`: a name per held copy, at most `quantity`. The rest of the count is free to use or remove. */
-export function bagHolders(name, quantity, pokemon = allCachedPokemon()) {
-  const wanted = String(name || '').trim().toLowerCase();
-  return pokemon.flatMap(p => (p.itemsFromBag || []).filter(n => String(n).trim().toLowerCase() === wanted).map(() => displayName(p)))
-    .slice(0, Math.max(0, Number(quantity) || 0));
-}
-
-/** Why the inventory's Use / Remove can't touch an item: every copy is held by a Pokemon. '' when one is free. */
-export function allHeldMessage(name, quantity) {
-  const who = bagHolders(name, quantity);
-  if (!who.length || who.length < Number(quantity)) return '';
-  return `No ${name} left in the bag: ${who.join(' and ')} ${who.length > 1 ? 'are' : 'is'} holding ${who.length > 1 ? 'them' : 'it'}. Take it off in Edit Pokémon first.`;
-}
-
 /** Whether sessionStorage still holds Pokemon as the old 62-cell rows (a session from before the change). */
 export function hasOldRows() {
   return Object.keys(sessionStorage).filter(k => k.startsWith(KEY_PREFIX))

@@ -3580,6 +3580,12 @@ export function attachTrainerInfoListeners() {
       showCombatAlert('Please enter a valid quantity (0 or greater).', { title: 'Error' });
       return;
     }
+    // Never fewer than the ones Pokemon hold
+    const held = bagHolders(selectedItemData.name, selectedItemData.quantity);
+    if (newQuantity < held.length) {
+      showCombatAlert(`${selectedItemData.name} can't go below ${held.length}: held by ${held.join(', ')}. Take it off in Edit Pokémon first.`, { title: 'Held item' });
+      return;
+    }
 
     const trainerDataRaw = sessionStorage.getItem('trainerData');
     if (!trainerDataRaw) {

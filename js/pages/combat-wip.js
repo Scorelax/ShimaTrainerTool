@@ -24,7 +24,7 @@ import { showAdventureMap, updateAdventureMap, setAdventureSwitch } from '../uti
 import { pickTerrainArea, radiusFtFromRange } from '../utils/terrain-area-picker.js';
 import { lineFtFromRange } from '../utils/line-area.js';
 import { coneFtFromRange } from '../utils/line-area-picker.js';
-import { keepsItem, setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
+import { heldNames, setAbilitySession, abilityTriggers, abilityEffectsOf, activatedAbilityEffects, noDamageOnPassedSave, NEGATIVE_CONDITION_NAMES, moveAbilityMods, repeatBlocked, saveFailRescueEffect, multiHitMinimum, secondaryEffectsSuppressed,
   luckReroll, realityWeavers, abilityGateToggles, allyDrainHealers, negatingConeOver, abilitySaveDc, turnAuraSaves, switchLockOf,
   itemData, itemInitiativeBonus, unnervedBy } from '../utils/ability-mods.js';
 import { injectBattleMapStyles, zoneKind, spriteTransform } from '../utils/battle-map-view.js';
@@ -2344,6 +2344,8 @@ function _syncLocalCombatState(session) {
     // Psychic Terrain: grounded creatures can't use bonus actions at all (the server rejects it too).
     merged.activeTerrains = terrainsAffecting(session, p.id); // only the terrains this combatant is standing in
     merged.item = p.item || ''; // what it holds now -- eaten, stolen or knocked off since it joined
+    merged.ateBerry = !!p.ateBerry; // Belch
+    merged.lastItemUsed = p.lastItemUsed || null; // Recycle: { name, round }
     merged.itemsOff = p.itemsOff || ''; // why its items do nothing (Embargo, Magic Room, Klutz)
     merged.itemsEmbargoed = (p.statuses || []).some((s) => s.kind === 'condition' && s.apply === 'embargo'); // Embargo: held items do nothing
     merged.activeWeathers = weathersAffecting(session, p.id); // ...and the weather (Solar Beam's "in harsh sunlight" reads this)
@@ -4800,116 +4802,24 @@ async function _handleStatTransfer({ mode, attackerId, targetId, moveName, field
   }
 }
 
-/** Sticky Hold keeps the target's item where it is: says so, and true when it does. */
-function _itemKept(target, moveName) {
-  const ability = (target.item || '').trim() && keepsItem(target);
-  if (ability) showCombatAlert(`${target.name}'s ${ability}: ${moveName} can't take its item.`, { title: moveName });
-  return !!ability;
-}
-
-/** Covet/Thief's own "steal the opponent's held item if you are not
- * currently holding one" -- a plain client-authoritative move/remove
- * against the `item` field (a comma-separated freeform string, same shape
- * as `abilities`), via the new update-item action. Unlike a temporary
- * status, this is PERMANENT -- no duration, no restore-on-expiry to design
- * around, just moving one name from the target's own list onto the
- * attacker's. If the target holds more than one item, takes the
- * first-listed one -- a documented simplification rather than a new
- * "choose which item" picker, since this app's own data rarely populates
- * more than one anyway. Both of Covet's own "if you are not currently
- * holding one" and Thief's own "if the user does not have an item held"
- * gates are checked here, inside the handler, rather than via the generic
- * `when` vocabulary -- neither reads naturally as an attack-roll/save
- * condition, they're both about the ATTACKER's own unrelated state. */
-async function _handleStealItem({ attackerId, targetId, moveName }) {
-  const attacker = session?.participants?.[attackerId];
+/** A held item changing hands or going away (Covet, Trick, Knock Off, Bestow, Fling, Golden Touch, Magician): the server
+ * moves it, on the Pokemon's records too, or says why it can't (_move_item). */
+async function _moveItem(mode, { userId, targetId, moveName }) {
+  const user = session?.participants?.[userId];
   const target = session?.participants?.[targetId];
-  if (!attacker || !target) return;
-  if ((attacker.item || '').trim()) {
-    showCombatAlert(`${attacker.name} is already holding an item -- ${moveName} only works empty-handed.`, { title: moveName });
-    return;
+  if (!user) return;
+  let item;
+  if (mode === 'give' || mode === 'gild') {
+    const held = heldNames(user);
+    item = held.length > 1 ? await pickOneMoveName(held, { title: moveName, message: mode === 'give' ? `Which item does ${user.name} give away?`
+      : `Which item does ${user.name} turn into gold?` }) : held[0];
+    if (!item && held.length) return;
+    // "a willing creature": another player's (or the DM's) is asked
+    if (mode === 'give' && target && target.owner !== user.owner && !(await _askOwnerOf(target, 'confirm', {
+      text: `${user.name} offers ${target.name} its ${item}. Take it?`, opts: { title: moveName, yesLabel: 'Take it', noLabel: 'No thanks' } },
+    `take ${user.name}'s ${item}?`))) return;
   }
-  const items = (target.item || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!items.length) {
-    showCombatAlert(`${target.name} isn't holding an item -- nothing for ${moveName} to steal.`, { title: moveName });
-    return;
-  }
-  if (_itemKept(target, moveName)) return;
-  const [stolen, ...rest] = items;
-  try {
-    await CombatAPI.updateItem(attackerId, stolen);
-    await CombatAPI.updateItem(targetId, rest.join(', '));
-  } catch (err) {
-    showCombatAlert(err.message, { title: 'Error' });
-    return;
-  }
-  CombatAPI.logEvent({
-    type: 'save', actorId: attackerId, actorName: attacker.name, targetId, targetName: target.name,
-    text: `${attacker.name} used ${moveName} to steal ${target.name}'s ${stolen}`,
-  }).catch(() => {});
-}
-
-/** Knock Off's own "any held item of the target falls to the ground... for
- * the rest of battle" -- unlike steal_item, nothing moves to the attacker
- * at all, the item is just GONE. Same plain client-authoritative `item`
- * field write as steal_item, just a clear instead of a move -- no gate on
- * the attacker's own state either, since Knock Off doesn't care whether
- * they're already holding something. A target with no item at all is a
- * harmless no-op (shown, not silently swallowed), same tone as every other
- * "nothing to do here" spot in this app. */
-async function _handleDropItem({ targetId, moveName }) {
-  const target = session?.participants?.[targetId];
-  if (!target) return;
-  if (!(target.item || '').trim()) {
-    showCombatAlert(`${target.name} isn't holding an item -- nothing for ${moveName} to knock off.`, { title: moveName });
-    return;
-  }
-  if (_itemKept(target, moveName)) return;
-  const dropped = target.item;
-  try {
-    await CombatAPI.updateItem(targetId, '');
-  } catch (err) {
-    showCombatAlert(err.message, { title: 'Error' });
-    return;
-  }
-  CombatAPI.logEvent({
-    type: 'save', actorId: targetId, actorName: target.name,
-    text: `${target.name}'s ${dropped} is knocked to the ground by ${moveName}`,
-  }).catch(() => {});
-}
-
-/** Switcheroo/Trick's own "swap held items with a creature" -- a full
- * two-way exchange of the whole `item` field on both sides, unlike
- * steal_item's one-way "only if you're empty-handed, take just their
- * first-listed item" shape. Deliberately swaps the ENTIRE string on each
- * side (not just a first-listed item) since there's no "only one item
- * moves" constraint here the way steal_item has -- a straight exchange.
- * This also covers Switcheroo's own explicit "if you do not have a held
- * item, you simply take theirs without replacement" for free: swapping an
- * empty string INTO the target is exactly "no replacement given", no
- * special-casing needed. */
-async function _handleSwapItem({ attackerId, targetId, moveName }) {
-  const attacker = session?.participants?.[attackerId];
-  const target = session?.participants?.[targetId];
-  if (!attacker || !target) return;
-  const attackerItem = attacker.item || '';
-  const targetItem = target.item || '';
-  if (!attackerItem.trim() && !targetItem.trim()) {
-    showCombatAlert(`Neither ${attacker.name} nor ${target.name} is holding an item -- nothing for ${moveName} to swap.`, { title: moveName });
-    return;
-  }
-  if (_itemKept(target, moveName)) return;
-  try {
-    await CombatAPI.updateItem(attackerId, targetItem);
-    await CombatAPI.updateItem(targetId, attackerItem);
-  } catch (err) {
-    showCombatAlert(err.message, { title: 'Error' });
-    return;
-  }
-  CombatAPI.logEvent({
-    type: 'save', actorId: attackerId, actorName: attacker.name, targetId, targetName: target.name,
-    text: `${attacker.name} and ${target.name} swap held items with ${moveName}`,
-  }).catch(() => {});
+  await CombatAPI.moveItem(mode, userId, { targetId, item, moveName }).catch(err => showCombatAlert(err.message, { title: moveName }));
 }
 
 /** Ally Switch's own "switching places on the battlefield" -- reads both
@@ -5446,7 +5356,15 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     }
     if (effect.kind === 'consume_item') {
       // Fling -- the caster's thrown item is gone. attackerId (closure) is the caster.
-      await _handleConsumeItem({ casterId: attackerId, moveName });
+      await _moveItem('consume', { userId: attackerId, moveName });
+      continue;
+    }
+    if (effect.kind === 'give_item' || effect.kind === 'gild_item') { // Bestow, Golden Touch
+      await _moveItem(effect.kind === 'give_item' ? 'give' : 'gild', { userId: attackerId, targetId: pick.targetId, moveName });
+      continue;
+    }
+    if (effect.kind === 'recycle_item') {
+      await CombatAPI.recycleItem(attackerId).catch(err => showCombatAlert(err.message, { title: moveName }));
       continue;
     }
     if (effect.kind === 'quash') {
@@ -5548,7 +5466,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
       // Covet/Thief -- a normal attack-flow effect (unlike every other
       // handler above), so pick.targetId here is the real target, same as
       // any other on-hit/save-gated effect.
-      await _handleStealItem({ attackerId, targetId: pick.targetId, moveName });
+      await _moveItem('steal', { userId: attackerId, targetId: pick.targetId, moveName });
       continue;
     }
     if (effect.kind === 'disable_sound_moves') {
@@ -5567,12 +5485,12 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     }
     if (effect.kind === 'drop_item') {
       // Knock Off -- pick.targetId is the real target, same convention.
-      await _handleDropItem({ targetId: pick.targetId, moveName });
+      await _moveItem('drop', { userId: attackerId, targetId: pick.targetId, moveName });
       continue;
     }
     if (effect.kind === 'swap_item') {
       // Switcheroo/Trick -- attackerId (closure) is the caster, pick.targetId the real target.
-      await _handleSwapItem({ attackerId, targetId: pick.targetId, moveName });
+      await _moveItem('swap', { userId: attackerId, targetId: pick.targetId, moveName });
       continue;
     }
     if (effect.kind === 'ground_target') {
@@ -6367,25 +6285,6 @@ async function _handleHpEqualize({ casterId, targetId, effect, moveName }) {
       CombatAPI.logEvent({ type: 'save', actorId: casterId, actorName: caster.name, targetId, targetName: target.name,
         text: `${target.name}'s HP is brought down to ${caster.currentHP} -- ${moveName}` }).catch(() => {});
     }
-  } catch (err) {
-    showCombatAlert(err.message, { title: 'Error' });
-  }
-}
-
-/** Fling's "the item is consumed": the caster's first-listed held item is removed (same first-listed convention as
- * steal_item). The thrown item's own extra effects are the GM's call, per the move text. */
-async function _handleConsumeItem({ casterId, moveName }) {
-  const caster = session?.participants?.[casterId];
-  if (!caster) return;
-  const items = String(caster.item || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!items.length) {
-    showCombatAlert(`${caster.name} isn't holding an item to throw with ${moveName}.`, { title: moveName });
-    return;
-  }
-  try {
-    await CombatAPI.updateItem(casterId, items.slice(1).join(', '));
-    CombatAPI.logEvent({ type: 'save', actorId: casterId, actorName: caster.name,
-      text: `${caster.name} flings ${items[0]} -- consumed (the GM may rule extra effects)` }).catch(() => {});
   } catch (err) {
     showCombatAlert(err.message, { title: 'Error' });
   }
@@ -8871,7 +8770,7 @@ async function _abilityHitTriggers({ attackerId, targetId, moveName, move, attac
   const fired = all.filter(handled).filter(t => !(itemData(t.ability) && _abilityUsesSpent(t.holder, t.ability, t.index, t.effect)));
   for (const t of all) {
     if (t.effect.kind === 'steal_item' && t.effect.when?.type === 'hits') { // Magician (only empty-handed -- its gate)
-      if (String(t.other.item || '').trim()) await _handleStealItem({ attackerId: t.holder.id, targetId: t.other.id, moveName: t.ability });
+      if (String(t.other.item || '').trim()) await _moveItem('steal', { userId: t.holder.id, targetId: t.other.id, moveName: t.ability });
     } else if (t.effect.kind === 'switch_option' && !fainted) {
       await _offerItemSwitch(t.holder, t.ability, attackerId); // Eject Button
     }

@@ -42,3 +42,12 @@ Held items do nothing under Embargo, inside Magic Room and with Klutz (`itemsOff
 rolled one waits in `pendingItems` with `taken`) or `burn` (Incinerate). Done by the server as the hit lands (`_hit_berry`), so
 the target can't eat it first; a berry that halves that hit is eaten by its holder before that. Sticky Hold (`itemRemoval`) stops
 `eat`, stealing, swapping and knocking off, not `burn`.
+
+## Moves about held items (2026-12-23, `migrate_effects_items.py`)
+
+- `steal_item`, `swap_item`, `give_item` (Bestow), `drop_item`, `consume_item` (Fling), `gild_item` (Golden Touch): all through the
+  server's `move-item` (`_move_item`), which writes the Pokemon's records too -- except `drop_item`, for the battle only.
+- `recycle_item`: `lastItemUsed` {name, round} on the participant, 1-5 rounds later. A berry that waits for a hit is held again
+  (`recycled` on the participant: never on the record).
+- `requires_self.item`: `held` / `berry` / `berry_eaten` (`ateBerry`) / `used` (+ `withinRounds`) locks the move until it's true.
+- `move_type_by_item`: {berry: type}, Natural Gift.

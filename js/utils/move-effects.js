@@ -139,7 +139,7 @@ function _requirementMet(requires, ctx) {
  *                unselected and let a human judge
  *   'no'         didn't trigger */
 // Effect kinds that are read in place by the move popup / roll flow, never offered as an apply-this button.
-const NOT_OFFERED_KINDS = new Set(['damage_note', 'halve_damage', 'requires_weather', 'requires_round', 'requires_self', 'attack_roll_weather', 'move_type_by_weather']);
+const NOT_OFFERED_KINDS = new Set(['damage_note', 'halve_damage', 'requires_weather', 'requires_round', 'requires_self', 'attack_roll_weather', 'move_type_by_weather', 'move_type_by_item']);
 
 export function evaluateEffect(effect, ctx) {
   if (NOT_OFFERED_KINDS.has(effect.kind)) return 'no';
@@ -366,6 +366,7 @@ const STAT_TRANSFER_LABELS = {
 const ABILITY_SWAP_LABELS = { give: 'Give the target an ability', take: "Take the target's ability", swap: 'Swap abilities with the target', replace_with: "Replace the target's ability" };
 const KIND_LABELS = {
   reposition_near: 'Move near / away from the target', halve_damage: 'Take half damage from the hit', drop_item: "Knock the target's item away",
+  give_item: 'Give it your held item', recycle_item: 'Use your last used item once more', gild_item: 'Turn your held item into gold',
   steal_buff: 'Steal the stat boost', swap_item: 'Swap held items', steal_item: "Take the target's item", disable_sound_moves: 'Disable its sound-based moves',
   retype_damage: "Change the attack's type", drain_attacker_vp: "Drain the attacker's VP", clear_field: 'Clear all weather and terrain',
   redirect_avoided_damage: 'Redirect the damage you avoided', negate_damage: 'Ignore the damage', deal_damage: 'Deal damage back', disable_move: 'Disable one of its moves',
@@ -1429,6 +1430,12 @@ export function weatherMoveType(effects, weathers) {
   return null;
 }
 
+/** Natural Gift's type: the first held berry on its chart, or null (its own type). */
+export function itemMoveType(effects, berries) {
+  const types = (effects || []).find(e => e.kind === 'move_type_by_item')?.types;
+  return types ? types[(berries || []).find(b => types[b])] || null : null;
+}
+
 /** Combines the attack roll's existing mode with a weather rule's: equal modes stay, opposite ones cancel. */
 export function mergeRollMode(current, extra) {
   if (!extra || extra === 'normal') return current;
@@ -1536,6 +1543,13 @@ export function selfRequirementUnmet(effects, self) {
     if (e.hpAbove != null && frac !== null && !(frac > e.hpAbove)) return e.message || `Needs to be above ${Math.round(e.hpAbove * 100)}% HP`;
     if (e.status && Array.isArray(self?.statuses) && !self.statuses.some(s => s.kind === 'condition' && s.apply === e.status)) return e.message || `Only while ${e.status}`;
     if (e.noHostileWithinFt != null && Number.isFinite(self?.nearestHostileFt) && self.nearestHostileFt <= e.noHostileWithinFt) return e.message || `Not with an enemy within ${e.noHostileWithinFt}ft`;
+    // Bestow, Golden Touch, Natural Gift, Recycle, Belch: what it holds or has used up (`self.items`, the shared battle only).
+    if (e.item && self?.items) {
+      const { held, berries, ateBerry, lastUsed } = self.items;
+      const ago = lastUsed ? self.items.round - lastUsed.round : 0;
+      const has = { held: held.length, berry: berries.length, berry_eaten: ateBerry, used: ago >= 1 && ago <= e.withinRounds }[e.item];
+      if (!has) return e.message;
+    }
     // Fake Out / First Impression: only in the first round this creature is in the battle (a switch-in starts it over).
     if (e.firstRoundInBattle && Number.isFinite(self?.round) && self.round > (Number(self?.enteredRound) || 1)) return e.message || 'Only in your first round in the battle';
   }

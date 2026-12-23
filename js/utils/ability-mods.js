@@ -76,9 +76,13 @@ export function itemInitiativeBonus(p) {
   return activeItemsOf(p).flatMap(i => i.effects || []).reduce((sum, e) => sum + (e.kind === 'initiative_bonus' ? e.amount : 0), 0);
 }
 
-/** Sticky Hold: "held items cannot be stolen or knocked away" -- the ability's name, or null (abilities.py's keeps_item). */
-export function keepsItem(p) {
-  return abilityEffectsOf(p).find(({ effect: e }) => e.kind === 'immunity' && e.itemRemoval)?.ability || null;
+/** What it holds, by name. */
+export const heldNames = (p) => String(p?.item || '').split(',').map(s => s.trim()).filter(Boolean);
+
+/** The berries it holds that work right now -- ones the battle has no tags for (Razz Berry) count too. */
+export function heldBerriesOf(p) {
+  return p?.itemsOff ? [] : heldNames(p).map(n => itemData(n) || { name: n, category: / berry$/i.test(n) && !/^golden /i.test(n) ? 'Berries' : '' })
+    .filter(i => i.category === 'Berries').map(i => i.name);
 }
 
 /** Unnerve: "opponents must succeed a DC15 Wisdom saving throw in order to consume items" -- { holder, ability, dc } for

@@ -7742,7 +7742,26 @@
       "moveStat": "None",
       "vpCost": "50",
       "scaling": "",
-      "attackRoll": false
+      "attackRoll": false,
+      "effects": [
+        {
+          "kind": "requires_self",
+          "item": "held",
+          "message": "Golden Touch needs a held item"
+        },
+        {
+          "kind": "gild_item",
+          "target": "self",
+          "when": {
+            "type": "always"
+          },
+          "ends": [
+            {
+              "type": "instant"
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "Harmony Breath",
@@ -19870,7 +19889,25 @@
       "moveStat": "None",
       "vpCost": "1",
       "scaling": "",
-      "attackRoll": false
+      "attackRoll": false,
+      "effects": [
+        {
+          "kind": "requires_self",
+          "item": "held",
+          "message": "Bestow needs a held item to give"
+        },
+        {
+          "kind": "give_item",
+          "when": {
+            "type": "always"
+          },
+          "ends": [
+            {
+              "type": "instant"
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "Bide",
@@ -23065,7 +23102,48 @@
       "moveStat": "STR/DEX",
       "vpCost": "8",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
-      "attackRoll": true
+      "attackRoll": true,
+      "effects": [
+        {
+          "kind": "requires_self",
+          "item": "berry",
+          "message": "Natural Gift needs a held berry"
+        },
+        {
+          "kind": "move_type_by_item",
+          "types": {
+            "Chilan Berry": "Normal",
+            "Cheri Berry": "Fire",
+            "Occa Berry": "Fire",
+            "Chesto Berry": "Water",
+            "Passho Berry": "Water",
+            "Pecha Berry": "Electric",
+            "Wacan Berry": "Electric",
+            "Rawst Berry": "Grass",
+            "Rindo Berry": "Grass",
+            "Aspear Berry": "Ice",
+            "Yache Berry": "Ice",
+            "Leppa Berry": "Fighting",
+            "Chople Berry": "Fighting",
+            "Oran Berry": "Poison",
+            "Kebia Berry": "Poison",
+            "Persim Berry": "Ground",
+            "Shuca Berry": "Ground",
+            "Lum Berry": "Flying",
+            "Coba Berry": "Flying",
+            "Sitrus Berry": "Psychic",
+            "Payapa Berry": "Psychic",
+            "Tanga Berry": "Bug",
+            "Charti Berry": "Rock",
+            "Kasib Berry": "Ghost",
+            "Haban Berry": "Dragon",
+            "Colbur Berry": "Dark",
+            "Babiri Berry": "Steel",
+            "Razz Berry": "Steel",
+            "Roseli Berry": "Fairy"
+          }
+        }
+      ]
     },
     {
       "name": "Nature Power",
@@ -23700,7 +23778,27 @@
       "moveStat": "None",
       "vpCost": "3",
       "scaling": "",
-      "attackRoll": false
+      "attackRoll": false,
+      "effects": [
+        {
+          "kind": "requires_self",
+          "item": "used",
+          "withinRounds": 5,
+          "message": "Recycle needs an item this Pokemon used up in the last 5 rounds, not this round"
+        },
+        {
+          "kind": "recycle_item",
+          "target": "self",
+          "when": {
+            "type": "always"
+          },
+          "ends": [
+            {
+              "type": "instant"
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "Reflect Type",
@@ -26552,7 +26650,14 @@
       "vpCost": "7",
       "scaling": "The damage dice for this move changes to 3d8 at level 5, 4d8 at level 10, and 6d8 at level 17.",
       "attackRoll": false,
-      "baseDamageDice": "2d8"
+      "baseDamageDice": "2d8",
+      "effects": [
+        {
+          "kind": "requires_self",
+          "item": "berry_eaten",
+          "message": "Belch only works after eating a berry in this battle"
+        }
+      ]
     },
     {
       "name": "Clear Smog",

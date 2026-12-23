@@ -1000,11 +1000,15 @@ export class CombatAPI {
     return API.request('combat', 'update-stats', { id, currentHP, currentVP }, { useCache: false });
   }
 
-  /** Covet/Thief's own mechanism -- sets a participant's whole `item` field
-   * (a comma-separated freeform string, see routes_combat.py's own
-   * _update_item), same client-authoritative sync model as updateStats. */
-  static async updateItem(id, item) {
-    return API.request('combat', 'update-item', { id, item }, { useCache: false });
+  /** A held item changing hands or going away: `mode` steal / swap / give / drop / consume / gild (routes_combat.py's
+   * _move_item, which also writes the Pokemon's records). */
+  static async moveItem(mode, id, { targetId, item, moveName } = {}) {
+    return API.request('combat', 'move-item', { mode, id, targetId, item, moveName }, { useCache: false });
+  }
+
+  /** Recycle: the last item it used up works once more. */
+  static async recycleItem(id) {
+    return API.request('combat', 'recycle-item', { id }, { useCache: false });
   }
 
   /** Reports a combatant's manual stat edits (AC, ability scores + modifiers, crit

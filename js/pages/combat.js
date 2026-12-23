@@ -8,8 +8,8 @@ import { getMoveTypeColor, getTextColorForBackground, parseDamageDice, computeMo
 import { showMovePopup, playBattleAnimationFloating } from '../utils/move-popup.js';
 import { spriteMediaHtml } from '../utils/sprite-media.js';
 import { preloadBattleAnimation } from '../utils/battle-animation.js';
-import { multiplyDiceString, addDiceString, terrainDamageNote, weatherMoveType, weatherRequirementUnmet, roundRequirementUnmet, selfRequirementUnmet, zoneRuleActive, isMeleeMoveRow, tierAt } from '../utils/move-effects.js';
-import { setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost, abilityGateToggles, negatingConeOver, abilityEffectsOf, eatableItemsOf, itemData } from '../utils/ability-mods.js';
+import { multiplyDiceString, addDiceString, terrainDamageNote, weatherMoveType, itemMoveType, weatherRequirementUnmet, roundRequirementUnmet, selfRequirementUnmet, zoneRuleActive, isMeleeMoveRow, tierAt } from '../utils/move-effects.js';
+import { heldNames, heldBerriesOf, setAbilityData, moveAbilityMods, activatedAbilityEffects, abilityExtraDice, abilityActionCost, abilityGateToggles, negatingConeOver, abilityEffectsOf, eatableItemsOf, itemData } from '../utils/ability-mods.js';
 import { scaledMaxCharges } from '../utils/move-charges.js';
 import { showCombatConfirm, showCombatAlert, showCombatPrompt } from '../utils/combat-alert.js';
 import { beginMove, commitMove } from '../utils/move-commit.js';
@@ -3298,6 +3298,8 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   // downstream -- STAB, the popup colour/label, and the damage handed to the shared-combat callbacks below.
   const _weatherType = weatherMoveType(moveEffectsFor(moveName), _weathers);
   if (_weatherType && _weatherType !== move.type) move = { ...move, type: _weatherType };
+  const _berryType = itemMoveType(moveEffectsFor(moveName), heldBerriesOf(c)); // Natural Gift
+  if (_berryType) move = { ...move, type: _berryType };
   // The zones this combatant is standing in (a tile-limited zone only counts for whoever is on it).
   const _zones = c.activeTerrains || (state.terrain ? [state.terrain] : []);
   // Ion Deluge: "any normal-type move activated within 50 feet of you is considered electric-type".
@@ -3328,7 +3330,8 @@ async function showCombatMoveDetails(moveName, combatantId, state, { onDamageRes
   // nearest enemy are only known in the shared battle (bridged onto `c` by combat-wip.js); unknowns never block.
   const _weatherBlock = weatherRequirementUnmet(moveEffectsFor(moveName), _weathers) || roundRequirementUnmet(moveEffectsFor(moveName), state.round)
     || selfRequirementUnmet(moveEffectsFor(moveName), { hp: c.currentHp, maxHp: c.maxHp, statuses: c.liveStatuses, nearestHostileFt: c.nearestHostileFt,
-      round: c.enteredRound != null ? state.round : null, enteredRound: c.enteredRound });
+      round: c.enteredRound != null ? state.round : null, enteredRound: c.enteredRound,
+      items: _isSharedCombat ? { held: heldNames(c), berries: heldBerriesOf(c), ateBerry: c.ateBerry, lastUsed: c.lastItemUsed, round: state.round } : null });
   // The shared battle's "can't use this one now" (bridged onto `c` by combat-wip.js; never set on the legacy engine):
   // Disable / Imprison / Throat Chop, Encore's lock, and burrowed underground -- from down there only a move like Dig
   // or one on itself alone (range "Self") works; anything else has to wait until it's back up on the surface.

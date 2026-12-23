@@ -631,10 +631,16 @@ def _handle(conn, action, params):
             js_parse_int(params.get('currentVP')),
         ))
 
-    if action == 'update-item':
+    if action == 'move-item':
         if not params.get('id'):
             raise ValueError('Missing participant id')
-        return _mutate(conn, lambda s: _update_item(s, params['id'], params.get('item', '')))
+        return _mutate(conn, lambda s: _move_item(s, params.get('mode'), params['id'], params.get('targetId') or None,
+                                                  params.get('item') or '', params.get('moveName') or ''))
+
+    if action == 'recycle-item':
+        if not params.get('id'):
+            raise ValueError('Missing participant id')
+        return _mutate(conn, lambda s: _recycle_item(s, params['id']))
 
     if action == 'use-item':
         if not params.get('id') or not params.get('item'):
@@ -2304,21 +2310,104 @@ def _update_stats(state, pid, current_hp, current_vp):
         participant['currentVP'] = current_vp
 
 
-def _update_item(state, pid, item):
-    """Covet/Thief's own mechanism needs SOME way to move a held item between
-    two participants, and `item` (a comma-separated freeform string, same
-    shape as `abilities`) had no write path during combat at all before this
-    -- only ever set once, at participant-creation time, from the sheet's
-    own data. Unlike `abilities`' own overlay-less mutation problem (see
-    move-effects-schema.md's own "not covered yet" note on Entrainment/Role
-    Play/Simple Beam/Skill Swap), an item transfer is PERMANENT, not "for a
-    duration" -- there's no restore-on-expiry to design around, just a plain
-    client-authoritative field sync, same trust model `_update_stats`
-    already uses for HP/VP."""
-    participant = state['participants'].get(pid)
-    if not participant:
+def _move_item(state, mode, pid, target_id, name, move_name):
+    """A held item changing hands or going away through a move or ability. It stays that way after the battle, on the
+    Pokemon's own records (the user's call, 2026-12-23) -- except `drop` (Knock Off: "for the rest of battle"), which its
+    owner picks up again. The DM's creatures only live in the battle.
+      steal    Covet, Thief, Magician: the target's first item, only empty-handed
+      swap     Trick, Switcheroo: everything both hold
+      give     Bestow: `name`, to a creature holding nothing
+      drop     Knock Off: all the target holds
+      consume  Fling: the user's first item, used up
+      gild     Golden Touch: `name` becomes "Golden <name>", which does nothing in battle"""
+    user, target = state['participants'].get(pid), state['participants'].get(target_id or pid)
+    if not user or not target:
+        raise ValueError('Unknown participant')
+    mine, theirs = item_rules.names_of(user), item_rules.names_of(target)
+    log = {'actorId': pid, 'actorName': user['name'], 'targetId': target['id'], 'targetName': target['name'], 'move': move_name}
+    if mode in ('steal', 'swap', 'drop') and theirs and abilities.keeps_item(target):
+        raise ValueError(f"{target['name']}'s {abilities.keeps_item(target)}: {move_name} can't take its item.")
+    if mode in ('steal', 'drop') and not theirs:
+        raise ValueError(f"{target['name']} isn't holding an item -- nothing for {move_name} to take.")
+    if mode in ('give', 'consume', 'gild'):
+        name = next((n for n in mine if not name or n.lower() == name.lower()), None)
+        if not name:
+            raise ValueError(f"{user['name']} isn't holding an item for {move_name}.")
+    if mode == 'steal':
+        if mine:
+            raise ValueError(f"{user['name']} is already holding an item -- {move_name} only works empty-handed.")
+        _hand_over(state, target, user, theirs[0])
+        text = f"{user['name']} used {move_name} to steal {target['name']}'s {theirs[0]}"
+    elif mode == 'swap':
+        if not mine and not theirs:
+            raise ValueError(f"Neither {user['name']} nor {target['name']} is holding an item -- nothing for {move_name} to swap.")
+        for n in mine:
+            _hand_over(state, user, target, n)
+        for n in theirs:
+            _hand_over(state, target, user, n)
+        text = f"{user['name']} and {target['name']} swap held items with {move_name}"
+    elif mode == 'give':
+        if target is user:
+            raise ValueError(f"{move_name} gives the item to another creature.")
+        if theirs:
+            raise ValueError(f"{target['name']} is already holding an item.")
+        _hand_over(state, user, target, name)
+        text = f"{user['name']} gives its {name} to {target['name']} ({move_name})"
+    elif mode == 'drop':
+        text = f"{target['name']}'s {target['item']} is knocked to the ground by {move_name}"
+        target['item'], target['recycled'] = '', []
+    elif mode == 'consume':
+        _take_held(state, pid, name, used=False)
+        text = f"{user['name']} flings its {name} -- used up (the DM may rule extra effects)"
+    elif mode == 'gild':
+        if name.lower().startswith('golden '):
+            raise ValueError(f"The {name} is gold already.")
+        _take_held(state, pid, name, used=False)
+        user['item'] = ', '.join([*item_rules.names_of(user), f'Golden {name}'])
+        _item_change(user.get('owner'), user.get('speciesName') or user['name'], f'Golden {name}', 1)
+        text = f"{user['name']} turns its {name} into gold: worth more (the DM sets the price), but no use in battle"
+    else:
+        raise ValueError(f'Unknown item move: {mode}')
+    _log_event(state, 'item', text=text, **log)
+
+
+def _hand_over(state, giver, taker, name):
+    giver['item'], _ = item_rules.remove_one(giver.get('item'), name)
+    trainer = taker.get('combatantType') == 'trainer'  # a trainer holds nothing: it goes in the bag
+    if not trainer:
+        taker['item'] = ', '.join([*item_rules.names_of(taker), name])
+    if name in (giver.get('recycled') or []):  # one Recycle brought back is only there for this battle
+        giver['recycled'].remove(name)
+        taker['recycled'] = [*(taker.get('recycled') or []), name]
+        return
+    _item_change(giver.get('owner'), giver.get('speciesName') or giver['name'], name, -1)
+    _item_change(taker.get('owner'), None if trainer else taker.get('speciesName') or taker['name'], name, 1)
+
+
+RECYCLE_ROUNDS = 5
+
+
+def _recycle_item(state, pid):
+    """Recycle: "if you used a consumable held item any time within the last 5 turns ... take advantage of the same effect
+    one last time", not in the round it was used. The effect happens now; a berry that waits for a hit (Occa...) is held
+    again for this battle instead."""
+    p = state['participants'].get(pid)
+    if not p:
         raise ValueError('Unknown participant: ' + pid)
-    participant['item'] = item
+    used = p.get('lastItemUsed') or {}
+    if not used or not 1 <= state['round'] - used['round'] <= RECYCLE_ROUNDS:
+        raise ValueError(f"{p['name']} hasn't used up an item in the last {RECYCLE_ROUNDS} rounds (this round doesn't count).")
+    item = item_rules.tagged(used['name'])
+    p['lastItemUsed'] = None
+    _log_event(state, 'item', text=f"{p['name']} recycles its {used['name']}", actorId=pid, actorName=p['name'], move='Recycle')
+    if not (item['use'].get('effects') or item['use'].get('grants')):
+        p['item'] = ', '.join([*item_rules.names_of(p), item['name']])
+        p['recycled'] = [*(p.get('recycled') or []), item['name']]
+    elif _item_dice(item):
+        _ask_item_roll(state, pid, item, taken=True)
+    else:
+        _item_effects(state, pid, pid, item, None)
+        _after_eating(state, pid, item['name'])
 
 
 _BASE_STAT_KEYS = ('ac', 'str', 'dex', 'con', 'int', 'wis', 'cha',
@@ -2447,8 +2536,8 @@ def _apply_condition_turn_damage(state, pid, point):
     temp-HP-absorbs-first, no-floor-at-0 damage path as every other source
     of damage in this module."""
     participant = state['participants'].get(pid)
-    if not participant:
-        return
+    if not participant or (participant.get('currentHP') or 0) <= 0:
+        return  # a fainted creature takes no burn or poison damage (the user's call, 2026-12-23)
     for apply_name, amount in condition_turn_damage(participant, point):
         healer = abilities.heals_from_condition(state, pid, participant, apply_name)
         if healer:
@@ -5257,7 +5346,9 @@ def _eat(state, pid, item, rolled):
     p = state['participants'][pid]
     _log_event(state, 'item', text=f"{p['name']} {'eats' if item_rules.is_berry(item['name']) else 'uses'} its {item['name']}",
                actorId=pid, actorName=p['name'])
+    recycled = item['name'] in (p.get('recycled') or [])
     _take_held(state, pid, item['name'])
+    p['lastItemUsed'] = None if recycled else {'name': item['name'], 'round': state['round']}  # Recycle: "one last time"
     _item_effects(state, pid, pid, item, rolled)
     _after_eating(state, pid, item['name'])
 
@@ -5294,6 +5385,7 @@ def _hit_berry(state, pid, target_id, record):
 def _after_eating(state, pid, name):
     if item_rules.is_berry(name):
         state['participants'][pid]['berryEaten'] = name  # Harvest looks at it when the turn ends
+        state['participants'][pid]['ateBerry'] = True  # Belch: "you must first have eaten a berry"
         _ability_auto(state, pid, 'berry_eaten')  # Cheek Pouch
 
 
@@ -5303,7 +5395,10 @@ def _take_held(state, pid, name, used=True):
     p['item'], had = item_rules.remove_one(p.get('item'), name)
     if not had:
         return
-    _item_change(p.get('owner'), p.get('speciesName') or p['name'], name, -1)
+    if name in (p.get('recycled') or []):
+        p['recycled'].remove(name)  # Recycle's: never was on the record
+    else:
+        _item_change(p.get('owner'), p.get('speciesName') or p['name'], name, -1)
     if used:
         for qid, q in state['participants'].items():
             if abilities.reaches_others(q) and qid != pid and _hostile(state, q, p):

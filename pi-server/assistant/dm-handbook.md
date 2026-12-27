@@ -384,8 +384,8 @@ The game's data the DM adds to or changes, with their pictures. Tabs:
 - **✨ Abilities** — every ability: its description, the Pokémon that have it (with slot; set on their Pokédex entry),
   what it does in battle (read only — the code's automation, one line per effect), and any open question for the DM.
   Edit a description or **＋ New ability** (an ability keeps its name). A new ability, or a changed description, is
-  marked **🔍 Needs a look** until **✓ Checked** (its automation may no longer match). Filters: needs a look, changed
-  here, waiting on a question, automated / not automated, no Pokémon has it. Export / Import a whole file too. The new
+  marked **🔍 Needs a look** until **✓ Checked** (its automation may no longer match). Filters: needs a look,
+  waiting on a question, automated / not automated, no Pokémon has it. Export / Import a whole file too. The new
   text shows in the Pokédex and on Pokémon pages at once; an open battle page quotes it after a reload.
 - **🌀 Status conditions** — the rulebook's, and the DM's own (a name, a description, a battle trigger, and an
   optional automatic effect).

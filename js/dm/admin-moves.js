@@ -101,7 +101,6 @@ export async function drawMoves(body) {
         <select class="dm-select" id="admMoveFilter">
           <option value="">Every move</option>
           <option value="review">🔍 Needs a look</option>
-          <option value="edited">✎ Changed or added here</option>
           <optgroup label="Type">${types.map(t => `<option value="type:${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}</optgroup>
         </select>
         <button class="dm-btn primary" id="admMoveNew">＋ New move</button>
@@ -118,13 +117,13 @@ export async function drawMoves(body) {
   const list = () => {
     const q = val('admMoveSearch').trim().toLowerCase(), f = val('admMoveFilter');
     const hits = _moves.filter(m => (!q || m.name.toLowerCase().includes(q))
-      && (!f || (f === 'review' ? m.review : f === 'edited' ? m.edited || m.added : m.type === f.slice(5))));
+      && (!f || (f === 'review' ? m.review : m.type === f.slice(5))));
     // the ones waiting for a look first
     if (!f) hits.sort((a, b) => (b.review ? 1 : 0) - (a.review ? 1 : 0));
     document.getElementById('admMoveList').innerHTML = hits.map(m => `
       <button class="dm-pdx-row dm-mv-row${_move && !_move.isNew && _move.name === m.name ? ' selected' : ''}" data-move="${escapeHtml(m.name)}">
         <span class="dm-pdx-main"><strong>${escapeHtml(m.name)}</strong><small>${typeBadges(m.type)} ${escapeHtml(m.action || '')}${m.vpCost !== '' ? ` · ${escapeHtml(m.vpCost)} VP` : ''}</small></span>
-        <span class="dm-mv-marks">${m.review ? `<span class="dm-pill todo" title="Needs a look: ${escapeHtml(m.review.why.map(w => WHY[w] || w).join(', '))}">🔍</span>` : ''}${m.added ? '<span class="dm-pill ok" title="Added here">New</span>' : m.edited ? '<span class="dm-pill ok" title="Changed here">✎</span>' : ''}</span>
+        <span class="dm-mv-marks">${m.review ? `<span class="dm-pill todo" title="Needs a look: ${escapeHtml(m.review.why.map(w => WHY[w] || w).join(', '))}">🔍</span>` : ''}</span>
       </button>`).join('')
       + (hits.length ? '' : `<div class="dm-hint" style="padding:0.4rem">${f === 'review' ? 'No move is waiting for a look.' : 'No move matches.'}</div>`);
   };

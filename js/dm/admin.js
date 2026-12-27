@@ -36,7 +36,7 @@ const PICTURE_SLOTS = [['still', false, 'Still', 'still'], ['still', true, 'Stil
 
 let _root = null;
 let _tab = 'events';
-let _items = null;           // [{name, category, price, description, effect, image, edited}]
+let _items = null;           // [{name, category, price, description, effect, image}]
 let _item = null;            // the item on the form ({...} -- `isNew` while it hasn't been saved)
 let _speciesName = null;     // the Pokedex entry on the form (null: a new one)
 let _record = null;          // its admin-species answer
@@ -181,7 +181,6 @@ async function drawItems(body) {
       <button class="dm-pdx-row${_item && !_item.isNew && _item.name === i.name ? ' selected' : ''}" data-item="${escapeHtml(i.name)}">
         <span class="dm-pdx-thumb dm-adm-thumb">${i.image ? `<img src="${escapeHtml(i.image)}" alt="" loading="lazy">` : '🎒'}</span>
         <span class="dm-pdx-main"><strong>${escapeHtml(i.name)}</strong><small>${escapeHtml(i.category || '')}${i.price != null && i.price !== '' ? ` · ${escapeHtml(i.price)}${typeof i.price === 'number' ? ' ₽' : ''}` : ''}</small></span>
-        <span>${i.edited ? '<span class="dm-pill todo" title="Added or changed here">✎</span>' : ''}</span>
       </button>`).join('')
       + (hits.length ? '' : '<div class="dm-hint" style="padding:0.4rem">No item matches.</div>');
   };

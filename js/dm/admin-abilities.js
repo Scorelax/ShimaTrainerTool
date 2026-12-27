@@ -75,7 +75,6 @@ export async function drawAbilities(body) {
         <select class="dm-select" id="admAbFilter">
           <option value="">Every ability</option>
           <option value="review">🔍 Needs a look</option>
-          <option value="edited">✎ Changed or added here</option>
           <option value="question">❓ Waiting on a question</option>
           <option value="auto">⚙️ Automated in battle</option>
           <option value="manual">✋ Not automated</option>
@@ -92,7 +91,7 @@ export async function drawAbilities(body) {
   const list = () => {
     const q = val('admAbSearch').trim().toLowerCase(), f = val('admAbFilter');
     const keep = {
-      '': () => true, review: a => a.review, edited: a => a.edited || a.added, question: a => a.question,
+      '': () => true, review: a => a.review, question: a => a.question,
       auto: a => automated(a), manual: a => !automated(a), unused: a => !a.pokemon.length,
     }[f] || (() => true);
     const hits = _abilities.filter(a => keep(a)
@@ -102,7 +101,7 @@ export async function drawAbilities(body) {
     document.getElementById('admAbList').innerHTML = hits.map(a => `
       <button class="dm-pdx-row dm-mv-row${_ability && !_ability.isNew && _ability.name === a.name ? ' selected' : ''}" data-ability="${escapeHtml(a.name)}">
         <span class="dm-pdx-main"><strong>${escapeHtml(a.name)}</strong><small>${a.pokemon.length} Pokémon · ${automated(a) ? '⚙️ automated' : '✋ not automated'}</small></span>
-        <span class="dm-mv-marks">${a.review ? `<span class="dm-pill todo" title="Needs a look: ${escapeHtml(a.review.why.map(w => WHY[w] || w).join(', '))}">🔍</span>` : ''}${a.question ? `<span class="dm-pill todo" title="${escapeHtml(a.question)}">❓</span>` : ''}${a.added ? '<span class="dm-pill ok" title="Added here">New</span>' : a.edited ? '<span class="dm-pill ok" title="Changed here">✎</span>' : ''}</span>
+        <span class="dm-mv-marks">${a.review ? `<span class="dm-pill todo" title="Needs a look: ${escapeHtml(a.review.why.map(w => WHY[w] || w).join(', '))}">🔍</span>` : ''}${a.question ? `<span class="dm-pill todo" title="${escapeHtml(a.question)}">❓</span>` : ''}</span>
       </button>`).join('')
       + (hits.length ? '' : `<div class="dm-hint" style="padding:0.4rem">${f === 'review' ? 'No ability is waiting for a look.' : 'No ability matches.'}</div>`);
   };

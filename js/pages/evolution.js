@@ -20,14 +20,15 @@ let pokedexUpdateHandler = null;
 let evolutionVideoUrl = null;
 let evolutionVideoBlobUrl = null;
 let evolutionVideoReady = null;
-// The pair the table's display was told to get ready for ([from, to]) -- told 'play' / 'stop' for the same one.
+// The pair the other screens were told about ([from, to]) -- told 'play' / 'stop' for the same one.
 let displayCue = null;
 
-/** The table's display, along with this phone (the user's call, 2026-11-28): 'prepare' | 'play' | 'stop' for a video,
+/** The table's display and the DM console, along with this phone (the user's calls, 2026-11-28 and 12-27): 'open' as
+ * the form opens (the DM console's notice), 'prepare' | 'play' | 'stop' for a video,
  * 'default-start' | 'default-flash' | 'default-end' for the evolution without one (with its pictures in `extra`). */
 function cueDisplay(stage, extra = {}) {
   if (!displayCue) return;
-  PokemonAPI.evolutionCue(stage, ...displayCue, extra);
+  PokemonAPI.evolutionCue(stage, ...displayCue, { trainer: currentPokemon?.trainer || '', ...extra });
   if (stage === 'stop' || stage === 'default-end') displayCue = null;
 }
 
@@ -834,12 +835,16 @@ async function checkAndPreloadEvolutionVideo() {
   // evolution) ever appears, instead of the two coinciding and sounding like a restart right as it starts. It plays
   // on until the finish sound; Cancel stops it.
   audioManager.playEvolutionSequence();
+  const pair = [currentPokemon.name, selectedPokemon.name];
+  displayCue = pair;
+  cueDisplay('open');
   try {
     const result = await PokemonAPI.getEvolutionVideo(currentPokemon.name, selectedPokemon.name);
+    // cancelled, or confirmed (the default evolution is on), before the answer came
+    if (displayCue !== pair) return;
     if (result.status === 'success' && result.url) {
       evolutionVideoUrl = result.url;
       // the display starts fetching it too, while the form is filled in
-      displayCue = [currentPokemon.name, selectedPokemon.name];
       cueDisplay('prepare');
       // Fetch the full clip into memory rather than prefetchSprite()'s
       // header-only fetch -- that resolves once response headers arrive,
@@ -1278,6 +1283,11 @@ async function evolveOnServer(str, dex, con, int, wis, cha) {
 
   await prefetchSprite(finalEvolvedPokemon.image);
   return finalEvolvedPokemon;
+}
+
+/** The page left with the form still open (the phone's Back): the display and the DM console are told it's off. */
+export function leaveEvolution() {
+  if (document.getElementById('evolutionModal')?.classList.contains('visible')) cueDisplay('stop');
 }
 
 function cancelEvolution() {

@@ -59,22 +59,28 @@ def handle(conn, action, params):
         # phone fades into it) or 'stop' (cancelled, or the evolution failed). Only a video that's really on the Pi.
         # With no video, the default evolution (the Pokemon, a glow, the evolved one): 'default-start' (both pictures),
         # 'default-flash' (the evolved one's own picture), 'default-end'. Pictures only from this Pi (a path, no scheme).
+        # 'open' comes first, video or not, as the form opens: the DM console's "Watch the evolution" notice (the
+        # user's call, 2026-12-27).
         stage = params.get('stage')
-        if stage not in ('prepare', 'play', 'stop', 'default-start', 'default-flash', 'default-end') \
+        if stage not in ('open', 'prepare', 'play', 'stop', 'default-start', 'default-flash', 'default-end') \
                 or not params.get('from') or not params.get('to'):
             raise ValueError('Missing or unknown evolution cue')
         key = f"{params['from']}>{params['to']}"
+        cue = {'type': 'evolution-video', 'stage': stage, 'key': key, 'trainer': params.get('trainer') or '',
+               'fromName': params['from'], 'toName': params['to']}
+        if stage == 'open':
+            live.publish(cue)
+            return {'status': 'success'}
         if stage.startswith('default-'):
             def own_picture(value):
                 value = str(value or '')
                 return value if value and ':' not in value and not value.startswith('//') else ''
-            live.publish({'type': 'evolution-video', 'stage': stage, 'key': key,
-                          'fromName': params['from'], 'toName': params['to'],
-                          'fromImage': own_picture(params.get('fromImage')), 'toImage': own_picture(params.get('toImage'))})
+            live.publish({**cue, 'fromImage': own_picture(params.get('fromImage')),
+                          'toImage': own_picture(params.get('toImage'))})
             return {'status': 'success'}
         url = media.local_evolution_video_url(params['from'], params['to'])
         if url or stage == 'stop':
-            live.publish({'type': 'evolution-video', 'stage': stage, 'url': url, 'key': key})
+            live.publish({**cue, 'url': url})
         return {'status': 'success', 'url': url}
 
     if action == 'battle-animation':

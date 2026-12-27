@@ -11,7 +11,7 @@ import { renderMyPokemon, attachMyPokemonListeners } from './pages/my-pokemon.js
 import { renderNewJourney, attachNewJourneyListeners } from './pages/new-journey.js';
 import { renderNewPokemon, attachNewPokemonListeners } from './pages/new-pokemon.js';
 import { renderPokemonForm, attachPokemonFormListeners } from './pages/pokemon-form.js';
-import { renderEvolution, attachEvolutionListeners } from './pages/evolution.js';
+import { renderEvolution, attachEvolutionListeners, leaveEvolution } from './pages/evolution.js';
 import { renderCombat, attachCombatListeners } from './pages/combat.js';
 import { renderCombatWip, attachCombatWipListeners, leaveCombatWip } from './pages/combat-wip.js';
 import { mountPlayerPokedex } from './pokedex/player-pokedex.js';
@@ -312,6 +312,7 @@ class Router {
     const html = renderEvolution();
     content.innerHTML = html;
     attachEvolutionListeners();
+    this.leavePage = leaveEvolution;
     audioManager.playEvolutionSequence();
   }
 

@@ -2152,3 +2152,18 @@ button.dm-nav-fold:hover, .dm-world-fold:hover { color: var(--dm-gold); }
 .dm-dg-source text { fill: var(--dm-gold); font-size: 11px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #101123; stroke-width: 3px; }
 .dm-dg-stairsbtn { align-self: flex-start; margin-bottom: 0.3rem; }
 .dm-dg-floorlist + .dm-btn { align-self: flex-start; }
+
+/* A player's Pokemon evolving (evolution-watch.js): the notice under the top bar, and the layer it's watched in --
+   both over the modals and alerts. */
+.dm-evo-notices { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 10075; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; }
+.dm-evo-notice { pointer-events: auto; display: flex; align-items: center; gap: 0.7rem; max-width: 92vw; padding: 0.6rem 0.7rem 0.6rem 1rem; border-radius: 12px;
+  background: rgba(23, 24, 43, 0.98); color: var(--dm-text); border: 1px solid rgba(150, 205, 255, 0.6);
+  box-shadow: 0 0 24px rgba(150, 205, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 0.92rem; animation: dm-evo-in 0.35s ease-out; }
+.dm-evo-notice .dm-btn { flex: none; white-space: nowrap; }
+@keyframes dm-evo-in { from { opacity: 0; transform: translateY(-24px); } }
+.dm-evo-watch { position: fixed; inset: 0; z-index: 10080; background: radial-gradient(circle at 50% 42%, #1d2c50 0%, #070a14 72%);
+  display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
+.dm-evo-watch.visible { opacity: 1; pointer-events: auto; }
+.dm-evo-waiting { text-align: center; color: #fff; font-size: 1.5rem; padding: 2rem; }
+.dm-evo-waiting p { color: #a8c4e8; font-size: 1.1rem; margin-top: 0.8rem; }
+.dm-evo-close { position: absolute; top: 1rem; right: 1rem; z-index: 60; }

@@ -57,6 +57,7 @@ export const PATCH_NOTES = [
         "Battles on the adventure map now start and end where everyone stands",
         "Added a Duplicate button for wild Pokémon on the adventure map",
         "Added a Table zoom button, and dragging to move a zoomed map",
+        "You can watch a player's evolution in the DM console",
         "Long lists now show everything",
         "Fixed the adventure map going blank",
         "Fixed screens getting stuck during reactions and saves",

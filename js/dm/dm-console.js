@@ -36,6 +36,7 @@ import { renderPokenav, pokenavSessionChanged } from './pokenav.js';
 import { renderAdmin } from './admin.js';
 import { initAssistant } from './assistant.js';
 import { initPatchNotes } from './patch-notes.js';
+import { initEvolutionWatch } from './evolution-watch.js';
 
 enableDmMode(DM);
 
@@ -52,6 +53,7 @@ let starting = false;
 async function init() {
   injectBattleMapStyles(); // the map pieces (objects, difficult / blocked squares) the setup screens draw
   initLiveUpdates();
+  initEvolutionWatch(); // a player's Pokemon evolving: the notice, and watching it (evolution-watch.js)
   // every item's picture fetched in the background once the console has settled (item-pictures.js)
   setTimeout(() => DmAPI.adminItems().then(warmItemPictures).catch(() => {}), 5000);
   const view = document.getElementById('dmView');

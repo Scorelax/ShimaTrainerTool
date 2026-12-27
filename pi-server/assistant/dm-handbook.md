@@ -321,8 +321,13 @@ next scene in the folder open (in the order they were made). Changing the displa
 **Evolutions on the display:** when a player evolves a Pokémon and there's an evolution video for that pair, the
 display fades into the same video as their phone, over whatever it shows (scene, battle, anything), muted (the music
 comes from the player's phone). The finish sound starts 2 seconds before the video ends; both screens hold the video's
-last frame until it's over, then fade back to what was there. Nothing to do in the console; if the player cancels
-or the evolution fails, the display drops it.
+last frame until it's over, then fade back to what was there. If the player cancels or the evolution fails, the
+display drops it.
+**Watching an evolution in the console:** when a player opens the evolution form, a notice appears under the top bar in
+any module ("<trainer>'s <Pokémon> is evolving into <Pokémon>"). **Watch the evolution** opens it over the console: it
+waits for the player to confirm, plays along with their phone and the display (muted), then goes back to where the DM
+was. Clicking late joins where it is by then. **✕** on the notice skips it; **✕** or Esc closes it while watching
+(before it has started, the notice comes back). The players and the display aren't affected. Code: js/dm/evolution-watch.js.
 With no video for the pair, both screens show the default evolution instead (pictures only, no words): the Pokémon as
 it is, a white-blue glow fading in and out with the evolved Pokémon under it, then back. The phone plays the evolution
 music throughout (from when the stat form opens, video or not) and the finish sound at the end.

@@ -19,8 +19,9 @@ import { CombatAPI, DmAPI } from '../api.js';
 import { initLiveUpdates } from '../utils/live-updates.js';
 import { audioManager } from '../utils/audio.js';
 import { getSettings } from '../utils/settings.js';
-import { spriteMediaHtml, patchPortraitMedia, useSpritePreviews, keepVideosPlaying, prefetchSprite } from '../utils/sprite-media.js';
+import { spriteMediaHtml, patchPortraitMedia, useSpritePreviews, keepVideosPlaying } from '../utils/sprite-media.js';
 import { preloadBattleAnimation, getBattleAnimationUrl } from '../utils/battle-animation.js';
+import { createEvolutionPlayer } from '../utils/evolution-player.js';
 import { visibleToViewer } from '../utils/combat-visibility.js';
 import { normaliseScene, renderScene, sceneHasContent, sceneOnScreen, battleOnDisplay } from '../utils/display-scene.js';
 
@@ -82,13 +83,12 @@ async function init() {
     playAnimationOverlay(e.detail.species);
   });
 
-  window.addEventListener('app:evolution-video', (e) => {
-    const { stage, key, url } = e.detail || {};
-    if (stage === 'prepare') prepareEvolution(key, url);
-    else if (stage === 'play') playEvolution(key, url);
-    else if (stage === 'stop') stopEvolution(key);
-    else if (stage?.startsWith('default-')) defaultEvolution(e.detail);
-  });
+  // A player's Pokemon evolving: played along with their phone, over everything. Whatever changes underneath meanwhile
+  // (the scene, the battle) carries on unseen.
+  if (!PREVIEW) {
+    const evolutionPlayer = createEvolutionPlayer();
+    window.addEventListener('app:evolution-video', (e) => evolutionPlayer.handle(e.detail));
+  }
 
   window.addEventListener('app:display-scene', (e) => {
     scene = normaliseScene(e.detail?.scene);
@@ -311,165 +311,6 @@ async function playAnimationOverlay(species) {
 
   overlay.hidden = true;
   overlay.innerHTML = '';
-}
-
-// ---------------------------------------------------------------------------
-// A player's Pokemon evolving (the user's call, 2026-11-28): the evolving phone cues this screen (routes_pokemon.py's
-// evolution-cue). 'prepare' when the player opens the evolution form and a video exists -- fetched whole into memory
-// meanwhile, like the phone does; 'play' as the phone fades into it -- this screen fades in with it, over everything,
-// muted (the music comes from the phone), and fades back to whatever is underneath when it ends; 'stop' when it's
-// cancelled or the evolution failed. Whatever changes underneath meanwhile (the scene, the battle) carries on unseen.
-// ---------------------------------------------------------------------------
-
-const EVO_FADE_MS = 600;
-const EVO_HOLD_MS = 12000; // the longest the video's last frame waits for the phone's finish sound
-let evo = null;        // { key, url, blobUrl, ready } -- the clip fetched
-let evoPlaying = null; // the key of the one on the screen
-let evoEnd = null;     // ends the one on the screen early
-let evoRun = 0;        // which playing is the latest (an older one's ending leaves a newer one alone)
-
-function prepareEvolution(key, url) {
-  if (PREVIEW || !url) return null;
-  if (evo?.key === key && evo.url === url) return evo;
-  dropEvolution();
-  const prepared = { key, url, blobUrl: null, ready: null };
-  prepared.ready = fetch(url)
-    .then(res => (res.ok ? res.blob() : null))
-    .then((blob) => { if (blob && evo === prepared) prepared.blobUrl = URL.createObjectURL(blob); })
-    .catch(() => {});
-  evo = prepared;
-  return evo;
-}
-
-/** The clip fetched let go (not while it's on the screen). */
-function dropEvolution() {
-  if (evo?.blobUrl && evoPlaying !== evo.key) URL.revokeObjectURL(evo.blobUrl);
-  evo = null;
-}
-
-async function playEvolution(key, url) {
-  if (PREVIEW || !url) return;
-  const overlay = document.getElementById('evoOverlay');
-  const video = document.getElementById('evoVideo');
-  if (!overlay || !video) return;
-  if (evoPlaying) evoEnd?.(); // another one still on: that one ends
-  const clip = prepareEvolution(key, url); // fetched at 'prepare' -- or now, if this screen missed that
-  const run = ++evoRun;
-  evoPlaying = key;
-  document.getElementById('evoDefault').hidden = true;
-  video.hidden = false;
-  let stopped = false;
-  const stop = new Promise((resolve) => { evoEnd = () => { stopped = true; resolve(); }; });
-  const wait = (ms, ...also) => Promise.race([new Promise(r => setTimeout(r, ms)), stop, ...also]);
-
-  // the whole clip if it comes in time, else played straight from the Pi
-  await wait(12000, clip.ready);
-  if (stopped) { finishEvolution(clip, run); return; }
-  video.src = clip.blobUrl || clip.url;
-  video.muted = true;
-  await wait(15000, new Promise((resolve) => {
-    if (video.readyState >= 3) { resolve(); return; }
-    video.addEventListener('canplay', resolve, { once: true });
-    video.addEventListener('error', resolve, { once: true });
-  }));
-  if (stopped) { finishEvolution(clip, run); return; }
-
-  overlay.classList.add('visible');
-  await wait(500);
-  try { await video.play(); } catch (err) { console.warn('[Display] Evolution video would not play:', err); }
-  // to its end -- or a stall / 'stop' / a cap of its own length and a bit, so this screen never stays on it
-  const cap = isFinite(video.duration) && video.duration > 0 ? (video.duration + 5) * 1000 : 60000;
-  await wait(cap, new Promise((resolve) => {
-    video.addEventListener('ended', resolve, { once: true });
-    video.addEventListener('error', resolve, { once: true });
-  }));
-  // held on its last frame until the phone's finish sound is over (its 'stop', as the phone fades back -- the user's
-  // call, 2026-12-01), or EVO_HOLD_MS if that never comes
-  await wait(EVO_HOLD_MS);
-  finishEvolution(clip, run);
-}
-
-function finishEvolution(clip, run) {
-  if (run !== evoRun) { if (clip.blobUrl && evo !== clip) URL.revokeObjectURL(clip.blobUrl); return; } // a newer one is on
-  const overlay = document.getElementById('evoOverlay');
-  const video = document.getElementById('evoVideo');
-  overlay?.classList.remove('visible');
-  evoPlaying = null;
-  evoEnd = null;
-  setTimeout(() => {
-    if (run !== evoRun || !video) return; // another one started meanwhile
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    if (clip.blobUrl) URL.revokeObjectURL(clip.blobUrl);
-    if (evo === clip) evo = null;
-  }, EVO_FADE_MS);
-}
-
-/** No video for the pair (the user's call, 2026-11-28): the Pokemon as it is, a white-blue glow with the evolved one
- * under it, then back -- step by step as the phone cues it ('default-start' / '-flash' / '-end'), with a cap of its
- * own so this screen never stays on it. */
-const DEFAULT_FLASH_MS = 600;
-let evoDefaultCap = null;
-
-function defaultEvolution({ stage, key, fromName, toName, fromImage, toImage }) {
-  if (PREVIEW) return;
-  const overlay = document.getElementById('evoOverlay');
-  const box = document.getElementById('evoDefault');
-  const pic = document.getElementById('evoDefaultPic');
-  const flash = document.getElementById('evoFlash');
-  const video = document.getElementById('evoVideo');
-  if (!overlay || !box) return;
-  const id = `default:${key}`;
-  if (stage === 'default-start') {
-    if (evoPlaying) evoEnd?.(); // a video still on: that one ends
-    const run = ++evoRun;
-    evoPlaying = id;
-    evoEnd = () => endDefaultEvolution(run);
-    video.pause();
-    video.hidden = true;
-    box.hidden = false;
-    flash.classList.remove('on');
-    pic.innerHTML = spriteMediaHtml(fromImage || 'assets/Pokeball.png', fromName || '');
-    if (toImage) prefetchSprite(toImage);
-    void overlay.offsetWidth;
-    overlay.classList.add('visible');
-    clearTimeout(evoDefaultCap);
-    evoDefaultCap = setTimeout(() => endDefaultEvolution(run), 40000);
-    return;
-  }
-  if (evoPlaying !== id) return;
-  if (stage === 'default-flash') {
-    const run = evoRun;
-    flash.classList.add('on');
-    setTimeout(() => {
-      if (run !== evoRun) return;
-      pic.innerHTML = spriteMediaHtml(toImage || 'assets/Pokeball.png', toName || '');
-      setTimeout(() => flash.classList.remove('on'), 150);
-    }, DEFAULT_FLASH_MS);
-  } else if (stage === 'default-end') {
-    endDefaultEvolution(evoRun);
-  }
-}
-
-function endDefaultEvolution(run) {
-  if (run !== evoRun) return;
-  clearTimeout(evoDefaultCap);
-  document.getElementById('evoOverlay')?.classList.remove('visible');
-  evoPlaying = null;
-  evoEnd = null;
-  setTimeout(() => {
-    if (run !== evoRun) return; // another one started meanwhile
-    document.getElementById('evoDefault').hidden = true;
-    document.getElementById('evoDefaultPic').innerHTML = '';
-    document.getElementById('evoFlash').classList.remove('on');
-    document.getElementById('evoVideo').hidden = false;
-  }, EVO_FADE_MS);
-}
-
-function stopEvolution(key) {
-  if (evoPlaying && evoPlaying === key) { evoEnd?.(); return; }
-  if (evo?.key === key) dropEvolution();
 }
 
 init();

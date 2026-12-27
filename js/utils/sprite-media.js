@@ -25,12 +25,13 @@ export function useSpritePreviews(on = true) {
   _previews = !!on;
 }
 
-/** The URL to load for a sprite / picture: the small copy of an animated sprite when asked for or this page uses them. */
-export function spriteSrc(url, small = false) {
+/** The URL to load for a sprite / picture: the small copy of an animated sprite when asked for or this page uses them
+ * (`full`: the original all the same -- an evolution filling the DM console's screen). */
+export function spriteSrc(url, small = false, full = false) {
   // The Poke Ball stand-in kept in older saves (a trainer or creature with no picture) is the 3000 px original, 375 KB --
   // shown from its 512 px copy instead (the bug check of 2026-10-21: it was most of what a page loaded for one picture).
   if (url === 'assets/Pokeball.png') return 'assets/Pokeball-small.png';
-  if (!(small || _previews) || !url) return url;
+  if (full || !(small || _previews) || !url) return url;
   const m = SPRITE_FILE.exec(String(url));
   return m ? `/sprite-previews/${m[1]}${m[2] || ''}` : url;
 }
@@ -77,10 +78,10 @@ window.__spriteFallback = spriteFallback;
  * Builds the HTML for a sprite: <video> for a .mp4 URL, <img> otherwise (or
  * when url is falsy -- same Pokeball-fallback behavior as before).
  */
-export function spriteMediaHtml(url, altText, className = '', id = '', { small = false } = {}) {
+export function spriteMediaHtml(url, altText, className = '', id = '', { small = false, full = false } = {}) {
   const classAttr = className ? ` class="${className}"` : '';
   const idAttr = id ? ` id="${id}"` : '';
-  url = spriteSrc(url, small);
+  url = spriteSrc(url, small, full);
   if (url && IS_VIDEO.test(url)) {
     // pointer-events:none is what actually stops Chrome's hover-triggered
     // play/pause + picture-in-picture overlay from appearing -- neither
@@ -141,8 +142,8 @@ export function patchPortraitMedia(containerEl, url, altText, { small = false } 
  * new Image() doesn't work for video -- fetch() does, for either type, but
  * .mp4 needs it specifically since Image() would just fail on it.
  */
-export function prefetchSprite(url, { small = false } = {}) {
-  url = spriteSrc(url, small);
+export function prefetchSprite(url, { small = false, full = false } = {}) {
+  url = spriteSrc(url, small, full);
   if (!url) return Promise.resolve();
   if (IS_VIDEO.test(url)) {
     return fetch(url).catch(() => {});

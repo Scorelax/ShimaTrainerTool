@@ -324,7 +324,7 @@ comes from the player's phone). The finish sound starts 2 seconds before the vid
 last frame until it's over, then fade back to what was there. If the player cancels or the evolution fails, the
 display drops it.
 **Watching an evolution in the console:** when a player opens the evolution form, a notice appears under the top bar in
-any module ("<trainer>'s <Pokémon> is evolving into <Pokémon>"). **Watch the evolution** opens it over the console: it
+any module ("<trainer>'s <Pokémon> is evolving"). **Watch the evolution** opens it over the console: it
 waits for the player to confirm, plays along with their phone and the display (muted), then goes back to where the DM
 was. Clicking late joins where it is by then. **✕** on the notice skips it; **✕** or Esc closes it while watching
 (before it has started, the notice comes back). The players and the display aren't affected. Code: js/dm/evolution-watch.js.

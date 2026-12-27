@@ -1,5 +1,5 @@
 // DM console -- watching a player's evolution (the user's call, 2026-12-27). When a player opens the evolution form a
-// notice slides in, whatever module the DM is in: who evolves what, and "Watch the evolution". Watching opens a layer
+// notice slides in, whatever module the DM is in: whose Pokemon is evolving (not into what: the DM knows), and "Watch the evolution". Watching opens a layer
 // over the console that waits for the player, plays the evolution along with their phone and the display
 // (js/utils/evolution-player.js; muted, the music is on the phone) and fades away again -- the DM is back where they
 // were. The notice stays while the evolution plays: a late click joins where it is by then.
@@ -110,7 +110,7 @@ function drawNotices() {
     el.className = 'dm-evo-notice';
     el.dataset.id = ev.id;
     el.dataset.key = ev.key;
-    el.innerHTML = `<span class="dm-evo-text">✨ ${describe(ev)}</span>
+    el.innerHTML = `<span class="dm-evo-text">${describe(ev)}</span>
       <button class="dm-btn primary" data-evo="watch">Watch the evolution</button>
       <button class="dm-btn small" data-evo="dismiss" title="Close" aria-label="Close">✕</button>`;
     box.appendChild(el);
@@ -119,7 +119,7 @@ function drawNotices() {
 
 function describe(ev) {
   const who = ev.trainer ? `<b>${escapeHtml(ev.trainer)}</b>'s ` : '';
-  return `${who}<b>${escapeHtml(ev.fromName || 'Pokémon')}</b> is evolving${ev.toName ? ` into <b>${escapeHtml(ev.toName)}</b>` : ''}`;
+  return `${who}<b>${escapeHtml(ev.fromName || 'Pokémon')}</b> is evolving`;
 }
 
 function dismiss(ev) {
@@ -135,7 +135,7 @@ function watch(ev) {
   if (watching) closeWatch();
   const host = document.createElement('div');
   host.className = 'dm-evo-watch';
-  host.innerHTML = `<div class="dm-evo-waiting"><div>✨ ${describe(ev)}</div>
+  host.innerHTML = `<div class="dm-evo-waiting"><div>${describe(ev)}</div>
       <p>${ev.phase === 'form' ? `Waiting for ${escapeHtml(ev.trainer || 'the player')}…` : 'Loading…'}</p></div>
     <button class="dm-btn dm-evo-close" title="Close (Esc)" aria-label="Close">✕</button>`;
   document.body.appendChild(host);

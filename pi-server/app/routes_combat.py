@@ -574,6 +574,7 @@ def _handle(conn, action, params):
             crit=crit,
             pool=pool if pool == 'vp' else 'hp',
             soften=soften,
+            decoy_move=params.get('decoyMove') or None,
         )
 
     if action == 'apply-retaliation':
@@ -4477,7 +4478,7 @@ def _apply_retaliation(conn, holder_id, target_id, dice_roll):
     return result
 
 
-def _apply_damage(conn, pid, target_id, dice_roll, move_type, species, move_name='', crit=False, pool='hp', soften=None):
+def _apply_damage(conn, pid, target_id, dice_roll, move_type, species, move_name='', crit=False, pool='hp', soften=None, decoy_move=None):
     """The other half of resolving an attack, split out from use-move: that
     action's VP cost was for a single-participant local engine (combat.js's
     own move popup, driven client-side) that already handles spending VP and
@@ -4501,10 +4502,19 @@ def _apply_damage(conn, pid, target_id, dice_roll, move_type, species, move_name
 
     `soften` ({holderId, ability, index}): a Sturdy / Fur Coat / Friend Guard
     the client already asked about (off _preview_damage) -- it cuts the hit
-    before it lands, so a knockout it prevents never fires Moxie & co."""
+    before it lands, so a knockout it prevents never fires Moxie & co.
+
+    `decoy_move`: the target's Double Team image took this hit (its d4, asked
+    off _preview_damage) -- see _decoy_takes_hit. An image already gone leaves
+    the hit whole."""
     outcome = {}
-    result = _mutate(conn, lambda s: outcome.update(
-        _apply_damage_to_target(conn, s, pid, target_id, dice_roll, move_type, move_name, crit, pool, soften=soften)))
+
+    def run(state):
+        taken = _decoy_takes_hit(state, pid, target_id, decoy_move, move_name) if decoy_move else None
+        outcome.update(taken or _apply_damage_to_target(
+            conn, state, pid, target_id, dice_roll, move_type, move_name, crit, pool, soften=soften))
+
+    result = _mutate(conn, run)
     result.update(outcome)
     # The display screen's animation is cued by the player's app as its own starts (play-animation) -- cued here it came
     # only after the app's animation had finished, and once per target of an area move.
@@ -4514,14 +4524,55 @@ def _apply_damage(conn, pid, target_id, dice_roll, move_type, species, move_name
 def _preview_damage(conn, pid, target_id, dice_roll, move_type, move_name='', crit=False, pool='hp'):
     """What apply-damage WOULD do -- run on a throwaway copy of the session (no log file, nothing saved), so the
     client can ask the target's Sturdy / Fur Coat before the hit lands. {damageApplied, targetFainted, multiplier,
-    hpBefore}."""
+    hpBefore, decoy} -- `decoy` {moveName, die, min}: an image that may take the hit instead (_decoy_of), or None."""
     state = copy.deepcopy(load_state(conn))
     if not state.get('active'):
         raise ValueError('No active combat session')
     state.pop('logFile', None)
     hp_before = (state['participants'].get(target_id) or {}).get('currentHP')
+    _, decoy = _decoy_of(state, pid, target_id)  # before the hit: a knockout would end the concentration holding it
     result = _apply_damage_to_target(conn, state, pid, target_id, dice_roll, move_type, move_name, crit, pool)
-    return {**result, 'hpBefore': hp_before}
+    return {**result, 'hpBefore': hp_before, 'decoy': decoy}
+
+
+def _decoy_of(state, attacker_id, target_id):
+    """Double Team: "when an enemy hits you with an attack, roll a d4. On a 3 or 4, the image takes all the damage for you
+    and disappears. Enemies with Truesight bypass the effect" -- the move's `decoy` {die, min, truesightBypasses}, there
+    for as long as the target concentrates on it. (the concentration status, {moveName, die, min}), or (None, None) when
+    the target has no image or this attacker isn't fooled by it."""
+    attacker = state['participants'].get(attacker_id)
+    target = state['participants'].get(target_id)
+    if not attacker or not target or attacker_id == target_id or not _hostile(state, attacker, target):
+        return None, None
+    for st in _concentrating_moves(target):
+        spec = _move_record(st.get('moveName')).get('decoy')
+        if spec and not (spec.get('truesightBypasses') and _has_truesight(attacker)):
+            return st, {'moveName': st['moveName'], 'die': spec['die'], 'min': spec['min']}
+    return None, None
+
+
+def _has_truesight(p):
+    """Participants carry no senses, so its species' own are read (a trainer has none)."""
+    from . import species as species_data
+    sp = species_data.get(p.get('speciesName')) if p.get('speciesName') else None
+    return bool(((sp or {}).get('senses') or {}).get('truesight'))
+
+
+def _decoy_takes_hit(state, pid, target_id, decoy_move, move_name=''):
+    """The target's image takes the whole hit and disappears (its concentration ends with it): no damage, so no
+    concentration save either. None when there's no such image any more -- the hit then lands as usual."""
+    if not _holds_floor(state, pid):
+        raise ValueError("It's not this participant's turn")
+    status, decoy = _decoy_of(state, pid, target_id)
+    if not decoy or decoy['moveName'] != decoy_move:
+        return None
+    attacker, target = state['participants'][pid], state['participants'][target_id]
+    state['started'] = True
+    _log_event(state, 'decoy', text=f"{target['name']}'s {decoy_move} image takes {attacker['name']}'s {move_name or 'attack'} -- no damage",
+               actorId=pid, actorName=attacker['name'], targetId=target_id, targetName=target['name'], move=move_name)
+    _remove_status(state, target_id, status['id'], 'the image took the hit')
+    return {'multiplier': 1, 'damageApplied': 0, 'targetFainted': False, 'decoyTook': True,
+            'hpBefore': target['currentHP'], 'hpAfter': target['currentHP']}
 
 
 def _ability_soften(state, holder_id, ability, index):

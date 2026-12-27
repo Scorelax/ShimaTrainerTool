@@ -23,6 +23,7 @@ import { initIdleSplash } from './utils/idle-splash.js';
 import { hasOldRows } from './utils/owned-pokemon.js';
 import { hasOldTrainerRow } from './utils/trainer-data.js';
 import { initLiveUpdates } from './utils/live-updates.js';
+import './utils/keyboard-room.js';
 
 /** Whether sessionStorage still holds the move list as the old 9-cell rows. */
 function hasOldMoveRows() {

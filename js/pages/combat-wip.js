@@ -7019,7 +7019,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     const finalDamage = damageMultiplier !== 1 ? Math.floor(rawTotal * damageMultiplier) : rawTotal;
     // The hit with its abilities (Sturdy first, then reactions, Rough Skin, Moxie...) -- see _landHit.
     const dmgResult = await _landHit({ attackerId: combatantId, targetId, damage: finalDamage, moveType, speciesName, moveName, move,
-      crit: !!crit, pool: damagePool, attackRoll });
+      crit: !!crit, pool: damagePool, attackRoll, isAttack: true });
     damageDealt = dmgResult?.damageApplied;
     targetFainted = dmgResult?.targetFainted;
     lastTypeMultiplier = dmgResult?.multiplier ?? null;
@@ -7081,15 +7081,21 @@ async function _applyPrimaryDamage(casterId, targetId, diceRoll, moveType, speci
  * moves alike: the target's (or an ally's) Sturdy / Fur Coat / Friend Guard is asked BEFORE the hit (off a server
  * preview of its real size, so a knockout it prevents never happens and never fires Moxie / Beast Boost), then the hit,
  * the 'damaged'-family reactions (Attract, Lucky Chant...), melee retaliation, and the on-hit abilities (Rough Skin,
- * Static, Flame Body, Poison Touch, Moxie, Aftermath...). Returns apply-damage's result; throws if the hit is refused. */
-async function _landHit({ attackerId, targetId, damage, moveType, speciesName, moveName, move = null, crit = false, pool = 'hp', attackRoll = null }) {
+ * Static, Flame Body, Poison Touch, Moxie, Aftermath...). `isAttack`: an attack that hit (not a save, an area or a hold's
+ * damage) -- the target's Double Team image may take it. Returns apply-damage's result; throws if the hit is refused. */
+async function _landHit({ attackerId, targetId, damage, moveType, speciesName, moveName, move = null, crit = false, pool = 'hp', attackRoll = null, isAttack = false }) {
   const attacker = session?.participants?.[attackerId];
   const target = session?.participants?.[targetId];
   const hpBefore = target?.currentHP; // Sturdy: was the hit at least half its HP?
   const drain = moveCategoriesFor(moveName).includes('drain');
   let soften = null;
-  if (pool !== 'vp' && target && targetId !== attackerId && _mayBeSoftened(target)) {
-    const preview = (await CombatAPI.previewDamage(attackerId, targetId, damage, moveType, moveName, !!crit, pool))?.data || {};
+  const other = target && targetId !== attackerId;
+  const maySoften = other && pool !== 'vp' && _mayBeSoftened(target);
+  const mayDecoy = other && isAttack && (target.statuses || []).some(s => s.kind === 'condition' && s.apply === 'concentrating');
+  const preview = maySoften || mayDecoy
+    ? (await CombatAPI.previewDamage(attackerId, targetId, damage, moveType, moveName, !!crit, pool))?.data || {} : {};
+  const decoyMove = mayDecoy ? await _askDecoy(attacker, target, preview) : null;
+  if (maySoften && !decoyMove) {
     const row = findMoveRow(moveName) || move || {};
     soften = await _abilityDamageReactions({
       attacker, target, damageDealt: preview.damageApplied,
@@ -7098,9 +7104,10 @@ async function _landHit({ attackerId, targetId, damage, moveType, speciesName, m
         damageDealt: preview.damageApplied, drain },
     });
   }
-  const dmgResult = await CombatAPI.applyDamage(attackerId, targetId, damage, moveType, speciesName, moveName, !!crit, pool, soften);
-  // 'damaged'-family reactions fire right here -- after the damage lands, before anything else about this hit.
-  await waitForDamagedReactions(targetId, attackerId, moveName);
+  const dmgResult = await CombatAPI.applyDamage(attackerId, targetId, damage, moveType, speciesName, moveName, !!crit, pool, soften, decoyMove);
+  // 'damaged'-family reactions fire right here -- after the damage lands, before anything else about this hit. (An image
+  // that took it leaves no damage to react to.)
+  if (!dmgResult?.decoyTook) await waitForDamagedReactions(targetId, attackerId, moveName);
   _playPendingAnimation(); // the move's animation, now every reaction to the hit is over
   await _maybeMeleeRetaliate(attackerId, targetId, moveName);
   // The server's own HP before / after (this device's copy may lag a hit behind on a multi-hit move).
@@ -7108,6 +7115,20 @@ async function _landHit({ attackerId, targetId, damage, moveType, speciesName, m
     typeMultiplier: dmgResult?.multiplier ?? null, hpBefore: dmgResult?.hpBefore ?? hpBefore, hpAfter: dmgResult?.hpAfter ?? null,
     crit: !!crit, targetFainted: !!dmgResult?.targetFainted, drain });
   return dmgResult;
+}
+
+/** Double Team: "when an enemy hits you with an attack, roll a d4. On a 3 or 4, the image takes all the damage for you and
+ * disappears" -- the die is asked on the screen of whoever controls the target, before the hit lands. The server's preview
+ * says whether there's an image to ask about (its `decoy`; none against Truesight). Returns the move whose image takes the
+ * hit, or null. */
+async function _askDecoy(attacker, target, preview) {
+  const decoy = preview.decoy;
+  if (!decoy || !(preview.damageApplied > 0)) return null;
+  const rolled = await _askOwnerOf(target, 'roll', {
+    dice: `1${decoy.die}`, moveName: decoy.moveName,
+    description: `${target.name}'s ${decoy.moveName} -- ${attacker?.name || 'An enemy'} hits. Roll a ${decoy.die}: on ${decoy.min}+ the image takes all the damage and disappears.`,
+  }, `${target.name}'s ${decoy.moveName} roll (${decoy.die})`);
+  return rolled != null && rolled >= decoy.min ? decoy.moveName : null;
 }
 
 /** Wired into combat.js's move-popup flow as onMultiHitAoe -- for moves

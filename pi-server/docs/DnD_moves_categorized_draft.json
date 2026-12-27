@@ -20840,9 +20840,12 @@
         "varies": false
       },
       "reaction": false,
-      "categories": [
-        "unknown"
-      ],
+      "categories": [],
+      "decoy": {
+        "die": "d4",
+        "min": 3,
+        "truesightBypasses": true
+      },
       "description": "You create a duplicate image of yourself, 5 feet beside you. The image copies every move you make. When an enemy hits you with an attack, roll a d4. On a 3 or 4, the image takes all the damage for you and disappears. Enemies with Truesight bypass the effect of this move.",
       "moveStat": "None",
       "vpCost": "6",

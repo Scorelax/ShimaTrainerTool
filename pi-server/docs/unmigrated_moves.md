@@ -28,7 +28,6 @@ Decided with the user (2026-10-07): these moves are substantial and get no logic
 - **Convergence** -- You call down the combined light of every star it has ever seen. This devastating attack affects all hostile creatures within range. All cre
 - **Copycat** -- You mimic a target that acted just before you. When activating this move, you use the identical move of the creature whose turn came immedia
 - **Cosmic Ward** -- You surround yourself with a protective aura, granting immunity from status conditions and resistance from one random damage type for 1 minu
-- **Double Team** -- You create a duplicate image of yourself, 5 feet beside you. The image copies every move you make. When an enemy hits you with an attack, ro
 - **Dream Mist** -- You reach into the Sea of Dreams to manifest something from the target's subconscious mind. This could be their greatest fear (dealing 10d12
 - **Eye Rays** -- You unleash up to three eye rays. Roll a d6 to determine VP cost, and how many eye ray attacks you can perform. 1-2: One ray 3-4: Two rays 5
 - **Imperial Guard** -- You set your mind to protect your allies and strike back against your enemies. A dark purple aura surrounds you. For the duration, every tim

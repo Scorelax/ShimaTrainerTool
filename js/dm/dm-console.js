@@ -10,6 +10,7 @@
 // battles are PvE.
 import { CombatAPI, DmAPI, GameDataAPI } from '../api.js';
 import { initLiveUpdates } from '../utils/live-updates.js';
+import '../utils/keyboard-room.js';
 import { patchPortraitMedia, useSpritePreviews } from '../utils/sprite-media.js';
 import { warmItemPictures } from '../utils/item-pictures.js';
 

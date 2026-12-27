@@ -136,6 +136,9 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   move that raises stats, Heal Block only against one that heals HP (Snatch against any positive move). Spite, Grudge and Torment are only offered to the creature
   that was hit or attacked (not its allies), with the attacker within the move's range; Grudge only once the hit has
   left it at 0 HP, and it drains once. A VP drain takes at most what the attacker has left -- never below 0.
+- **Double Team:** when an enemy's attack hits, the target's owner is asked for the d4 before the damage lands. On 3+ the
+  image takes all of it and disappears (the concentration ends). Not asked for save moves, or against an attacker whose
+  species has Truesight. Only the damage is taken: the move's other effects on a hit still apply.
 - Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.
 - When two of the DM's creatures may react to the same attack, reacting with one brings the other's offer back right
   after its reaction (its 10 seconds start again then). Guts ignores the poisoned / burned disadvantage; Dark Native

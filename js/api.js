@@ -1639,12 +1639,12 @@ export class DmAPI {
     return DmAPI._post('battle-map-view', { view, save }, 'Zooming the table map');
   }
 
-  /** The pictures uploaded for the TV, newest first: [{id, name, url, createdAt}]. */
+  /** The pictures uploaded for the TV, newest first: [{id, name, url, createdAt, kind}] -- `kind` 'overlay', or missing for a background. */
   static async displayImages() {
     return API.request('dm', 'display-images', {}, { useCache: false });
   }
 
-  /** Uploads a picture ({name, data: a data: URL}), or renames one ({id, name}); resolves to it. */
+  /** Uploads a picture ({name, data: a data: URL, kind: 'overlay' for an overlay}), or renames one ({id, name}); resolves to it. */
   static async saveDisplayImage(image) {
     return (await DmAPI._post('display-image', image, 'Uploading the picture')).data;
   }

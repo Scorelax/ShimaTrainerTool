@@ -489,7 +489,37 @@ function _close(result) {
     result.results = [...result.results].sort((x, y) => at(x) - at(y));
   }
   if (_overlay) _overlay.style.display = 'none';
-  if (_resolve) { _resolve(result); _resolve = null; }
+  if (!_resolve) return;
+  const resolve = _resolve;
+  _resolve = null;
+  // The rolls go in the log first, so they stand above the hit or miss they led to.
+  _logRolls(result).finally(() => resolve(result));
+}
+
+/** What was rolled to hit, in the battle log (the DM's ask, 2026-12-28): "Kuro's Tackle on Snift: rolled 14 + 6 = 20".
+ * One line per creature attacked; the hit's damage or the miss is the next line, so only a move with several attacks says
+ * which of them hit. Nothing for an attack that was blocked or closed, or a hit with no roll. Never holds the attack up:
+ * a log line that fails or is slow is let go. */
+async function _logRolls(result) {
+  if (!result || !_attacker) return;
+  const lines = [];
+  for (const r of result.results || [result]) {
+    if (r.blocked || r.attackRoll === null || r.attackRoll === undefined) continue;
+    const several = r.rolls?.length > 1;
+    const rolls = r.rolls || [{ roll: r.attackRoll, total: r.attackTotal, hit: r.hit, crit: r.hit && !!_critResolver(_moveName, _attacker.id, r.attackRoll, r.targetId)?.crit }];
+    const said = rolls.map(({ roll, total, hit, crit }) => {
+      const mod = total - roll;
+      const sum = mod ? `${roll} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)} = ${total}` : `${roll}`;
+      return `${sum}${several ? ` (${crit ? 'critical hit' : hit ? 'hit' : 'miss'})` : crit ? ' -- critical hit' : ''}`;
+    }).join(', ');
+    const target = _groups.find((g) => g.p.id === r.targetId)?.p || _selectedTarget;
+    const mode = r.rollMode === 'advantage' || r.rollMode === 'disadvantage' ? ` with ${r.rollMode}` : '';
+    lines.push({ type: 'attack-rolls', actorId: _attacker.id, actorName: _attacker.name, targetId: r.targetId, targetName: target?.name, move: _moveName,
+      text: `${_attacker.name}'s ${_moveName || 'attack'} on ${target?.name || '?'}: rolled ${said}${mode}` });
+  }
+  if (!lines.length) return;
+  const sent = (async () => { for (const l of lines) await CombatAPI.logEvent(l); })().catch(() => {});
+  await Promise.race([sent, new Promise((done) => { setTimeout(done, 2000); })]);
 }
 
 function _showStep1() {
@@ -720,7 +750,7 @@ async function _confirmMultiAttack() {
   const empty = rows.find((r) => Number.isNaN(parseInt(r.querySelector('[data-slot-input]').value, 10)));
   if (empty) { empty.querySelector('[data-slot-input]').focus(); return; }
   commitMove(); // the attacks were rolled -- the move is paid for now, hit or miss (move-commit.js)
-  for (const g of _groups) Object.assign(g, { hits: 0, crits: 0, anyCrit: false, critBlockedBy: null, bestRoll: null, rolls: [] });
+  for (const g of _groups) Object.assign(g, { hits: 0, crits: 0, anyCrit: false, critBlockedBy: null, bestRoll: null, rolls: [], said: [] });
   for (const row of rows) {
     const i = Number(row.dataset.slot);
     const g = _groups.find((x) => x.p.id === _slots[i].p.id);
@@ -728,6 +758,8 @@ async function _confirmMultiAttack() {
     g.rolls.push(roll);
     const ac = Number.isFinite(g.p.ac) ? g.p.ac + (g.ctx?.acDelta || 0) : null;
     const hit = i < _guaranteedAttacks || (ac === null ? !!row.querySelector('[data-slot-hit]')?.checked : roll + _groupAttackMod(g) >= ac);
+    const said = { roll, total: roll + _groupAttackMod(g), hit, crit: false }; // for the log (_logRolls)
+    g.said.push(said);
     if (!hit) continue;
     g.hits++;
     g.bestRoll = g.bestRoll === null ? roll : Math.max(g.bestRoll, roll);
@@ -735,13 +767,14 @@ async function _confirmMultiAttack() {
     const ci = _critResolver(_moveName, _attacker?.id, roll, g.p.id, { first: i === 0 }) || {};
     if (ci.crit) {
       g.anyCrit = true;
+      said.crit = true;
       if (ci.blockedBy) g.critBlockedBy = ci.blockedBy; else g.crits++;
     }
   }
   _multiResults = [];
   for (const g of _groups) {
     if (g.blocked) _multiResults.push({ targetId: g.p.id, blocked: true, blockerName: g.blockerName });
-    else if (!g.hits) _multiResults.push({ targetId: g.p.id, hit: false, attackRoll: Math.max(...g.rolls), rollMode: g.ctx?.mode || 'normal', attacks: g.rolls.length, hits: 0 });
+    else if (!g.hits) _multiResults.push({ targetId: g.p.id, hit: false, attackRoll: Math.max(...g.rolls), rollMode: g.ctx?.mode || 'normal', attacks: g.rolls.length, hits: 0, rolls: g.said });
   }
   _damageQueue = _groups.filter((g) => !g.blocked && g.hits > 0);
   if (!_damageQueue.length) {
@@ -1140,9 +1173,10 @@ async function _confirmMiss() {
   commitMove(); // the attack was rolled -- the move is paid for now, hit or miss (move-commit.js)
   const attackRoll = _currentAttackRoll();
   const rollMode = _atkCtx?.mode || 'normal';
+  const attackTotal = attackRoll === null ? null : attackRoll + _effectiveAttackMod();
   if (!(await _finishPrep())) return; // (a reaction at the last moment: the roll is checked again)
   _consume(_atkCtx);
-  _close({ targetId: _selectedTargetId, hit: false, attackRoll, rollMode });
+  _close({ targetId: _selectedTargetId, hit: false, attackRoll, attackTotal, rollMode });
 }
 
 /** Attack button (or Enter) -- resolves the roll against the target's AC itself
@@ -1464,7 +1498,7 @@ async function _confirmDamageRoll() {
       targetId: group.p.id, hit: true, modifierIncluded: true,
       rawRoll: raw + _stepDamageModifier() + _targetFlatBonus + _damageDiceExtra + abilityRoll,
       attackRoll: group.bestRoll, attackTotal: group.bestRoll + _groupAttackMod(group), rollMode: group.ctx?.mode || 'normal',
-      crit: group.anyCrit, hits: group.hits, attacks: group.rolls.length,
+      crit: group.anyCrit, hits: group.hits, attacks: group.rolls.length, rolls: group.said,
       ...(group.reactionDamage ? { reactionMultiplier: group.reactionDamage.multiplier, reactionPool: group.reactionDamage.pool } : {}),
     });
     if (_groupIndex + 1 < _damageQueue.length) {

@@ -4321,19 +4321,11 @@ function _combinedAttacks(moveName, combatantId, computedData) {
 }
 
 /** What pickTarget's several-attack step handed back ({results: [...]}, one per creature targeted): each target's
- * share resolved like a single hit (a miss logged, damage applied, effects offered), plus a log line when only some of
- * the attacks at it hit. */
+ * share resolved like a single hit (a miss logged, damage applied, effects offered). Which of the attacks hit is in the
+ * log already (target-picker.js's _logRolls). */
 async function _resolveCombinedAttacks(combatantId, moveName, move, computedData, speciesName, picked) {
   if (!picked?.results) return;
-  const attackerName = session?.participants?.[combatantId]?.name || '?';
   for (const r of picked.results) {
-    if (r.hit && r.attacks > 1) {
-      const targetName = session?.participants?.[r.targetId]?.name || '?';
-      CombatAPI.logEvent({
-        type: 'attack-rolls', actorId: combatantId, actorName: attackerName, targetId: r.targetId, targetName, move: moveName,
-        text: `${attackerName}'s ${moveName}: ${r.hits} of ${r.attacks} attacks hit ${targetName}`,
-      }).catch(() => {});
-    }
     await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, r, { direct: true });
   }
 }
@@ -5161,6 +5153,10 @@ async function _contestedRoll(reactorId, moveName, w) {
 
 const _pureWatersSaid = new Set(); // one log line per use, however many targets it hit
 
+/** The user's own effects that come off the creature hit -- none of them when a Double Team image took the hit (the user's
+ * call, 2026-12-28): a drain or recoil off the damage, a stolen buff, the sludge / ice left around the target. */
+const _NEEDS_REAL_HIT = new Set(['heal', 'recoil', 'steal_buff', 'set_terrain']);
+
 async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
   // Protect, Endure, King's Shield...: after the first use this battle the move only works on a d20 roll.
   const repeatRule = moveFlagsFor(moveName).repeatUse;
@@ -5194,7 +5190,8 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
   if (!effects.length) return;
   const target = targetId ? session?.participants?.[targetId] : null;
   const dc = computedData?.moveDC ?? 0;
-  const mine = effects.filter(e => (e.target === 'self' ? includeSelf : !!target));
+  const mine = effects.filter(e => (e.target === 'self' ? includeSelf : !!target))
+    .filter(e => !(ctx.imageTook && _NEEDS_REAL_HIT.has(e.kind)));
   // What the effects that used to be a human's call (`special`) are decided by -- the speed left, the squares around the
   // target, the move being reacted to, a roll asked of whoever makes it (the user's call, 2026-12-15: "everything that
   // can be automatic should be automatic"). See move-effects.js evaluateEffect.
@@ -7005,6 +7002,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
   if (typeof picked.crit === 'boolean') crit = picked.crit;
 
   let damageDealt, targetFainted, rawDamageDealt, lastTypeMultiplier = null;
+  let imageTook = false; // Double Team's image took the hit: nothing else of it reaches the target either
   try {
     // No "N damage applied" popup -- it's already in the shared battle log
     // (routes_combat.py's _apply_damage_to_target logs it server-side, same as
@@ -7023,6 +7021,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     damageDealt = dmgResult?.damageApplied;
     targetFainted = dmgResult?.targetFainted;
     lastTypeMultiplier = dmgResult?.multiplier ?? null;
+    imageTook = !!dmgResult?.decoyTook;
     rawDamageDealt = finalDamage; // before the type chart -- Spud Bomb's "an equal amount" of fire damage
   } catch (err) {
     showCombatAlert(err.message, { title: 'Error' });
@@ -7037,7 +7036,10 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
   // assumed to skip the attack roll. Only reachable once the attack already
   // landed, since a Miss never applies damage in the first place.
   let save = null;
-  if (categories.includes('trigger_saving_throw_on_hit')) {
+  if (imageTook) {
+    // (as good as passed: nothing that hangs on a failed save happens)
+    if (categories.includes('trigger_saving_throw_on_hit')) save = { passed: true, failBy: null };
+  } else if (categories.includes('trigger_saving_throw_on_hit')) {
     const outcome = await _handleSecondarySave(combatantId, targetId, moveName, computedData);
     // Closed without declaring = no save result (nothing that hinges on one gets offered).
     save = { passed: outcome ? outcome.passed : true, failBy: outcome?.failBy ?? null };
@@ -7056,8 +7058,8 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     CombatAPI.useStatus(combatantId, guaranteedHitId).catch(() => {});
   }
   await _offerMoveEffects({
-    attackerId: combatantId, targetId, moveName, computedData, includeSelf: selfEffects,
-    ctx: { hit: true, attackRoll, guaranteedHit, crit, save, damageDealt, targetFainted, rawDamage: rawDamageDealt },
+    attackerId: combatantId, targetId: imageTook ? null : targetId, moveName, computedData, includeSelf: selfEffects,
+    ctx: { hit: true, attackRoll, guaranteedHit, crit, save, damageDealt, targetFainted, rawDamage: rawDamageDealt, imageTook },
   });
   return targetId;
 }
@@ -7105,9 +7107,11 @@ async function _landHit({ attackerId, targetId, damage, moveType, speciesName, m
     });
   }
   const dmgResult = await CombatAPI.applyDamage(attackerId, targetId, damage, moveType, speciesName, moveName, !!crit, pool, soften, decoyMove);
-  // 'damaged'-family reactions fire right here -- after the damage lands, before anything else about this hit. (An image
-  // that took it leaves no damage to react to.)
-  if (!dmgResult?.decoyTook) await waitForDamagedReactions(targetId, attackerId, moveName);
+  // The image took it: the target was never touched -- no reactions to damage, no Rough Skin / Static, no Poison Touch
+  // (the user's call, 2026-12-28).
+  if (dmgResult?.decoyTook) { _playPendingAnimation(); return dmgResult; }
+  // 'damaged'-family reactions fire right here -- after the damage lands, before anything else about this hit.
+  await waitForDamagedReactions(targetId, attackerId, moveName);
   _playPendingAnimation(); // the move's animation, now every reaction to the hit is over
   await _maybeMeleeRetaliate(attackerId, targetId, moveName);
   // The server's own HP before / after (this device's copy may lag a hit behind on a multi-hit move).

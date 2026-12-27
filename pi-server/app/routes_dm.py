@@ -729,8 +729,8 @@ _MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
 
 def list_display_images(conn):
-    """The pictures uploaded for the table TV, newest first: [{id, name, url, createdAt}] -- a file that's gone from
-    the folder is left out."""
+    """The pictures uploaded for the table TV, newest first: [{id, name, url, createdAt, kind}] -- `kind`
+    'overlay', or missing for a background. A file that's gone from the folder is left out."""
     out = []
     for img in _load_state(conn, _DISPLAY_IMAGES_KEY) or []:
         if os.path.isfile(os.path.join(media.DISPLAY_IMAGE_DIR, img.get('file', ''))):
@@ -899,7 +899,8 @@ def delete_location_icon(filename):
 def save_display_image(conn, payload):
     """POST /api/dm/display-image: a new picture ({name, data: "data:image/...;base64,...", folder}) is written to
     media.DISPLAY_IMAGE_DIR under a new random name; one already there ({id, name} / {id, folder}) is renamed or moved to
-    another folder ('' = the top). Returns it."""
+    another folder ('' = the top). `kind: 'overlay'` marks a new one as an overlay (laid over a background -- the Display
+    module's Overlays tab), not a background. Returns it."""
     import base64
     import re
     import secrets
@@ -924,6 +925,8 @@ def save_display_image(conn, payload):
         img_id = secrets.token_hex(8)
         img = {'id': img_id, 'name': name, 'file': img_id + _IMAGE_TYPES[m.group(1)], 'folder': str(payload.get('folder') or ''),
                'createdAt': datetime.now(timezone.utc).isoformat()}
+        if payload.get('kind') == 'overlay':
+            img['kind'] = 'overlay'
         with open(os.path.join(media.DISPLAY_IMAGE_DIR, img['file']), 'wb') as f:
             f.write(raw)
         images.append(img)

@@ -2,14 +2,15 @@
 // the players' trainers, uploads) -- set up in the DM console's Display module (js/dm/display.js), stored on the Pi
 // (dm_state 'display-scene') and drawn by the TV (display.js). Both draw it with renderScene below, so what the DM
 // arranges is exactly what the TV shows. During a battle the background stays and the battle (turn order, whoever's
-// turn it is) goes on top; the placed pictures are put away until it ends unless `battlePictures` is 'keep'.
+// turn it is) goes on top; the placed pictures are put away until it ends unless `battlePictures` is 'keep'. Overlays
+// (roadworks on a road...) are part of the background: under every other picture, and they stay in a battle.
 //
 // Scene: { background: {url, name} | null, items: [Item], battlePictures: 'away' | 'keep', overBattle, shownPlan, override }
 //   overBattle: during a battle the scene stays over everything -- the turn order too (the user's call, 2026-10-20: a
 //   planned scene's Override, carried onto the display when it's shown)
 //   override: a planned scene the DM put on the display over everything else -- a battle too -- until they stop it
 //   ({id, name, background, items}, the Display module's planner: the user's call, 2026-10-19), or null.
-// Item:  { id, kind: 'pokemon' | 'npc' | 'trainer' | 'image', label, src, still, animated, x, y, size, flip, hidden }
+// Item:  { id, kind: 'pokemon' | 'npc' | 'trainer' | 'image' | 'overlay', label, src, still, animated, x, y, size, flip, hidden }
 //   x, y = the picture's middle, as a share of the screen's width / height (0..1); size = its side as a share of the
 //   screen's height -- pictures are always square (the picture itself fits inside, never stretched). The TV is 16:9.
 //   Later items are drawn on top. `still` / `animated` are the Pokemon's two pictures (`src` is the one in use -- always
@@ -47,10 +48,10 @@ export function battleOnDisplay(scene, session) {
   return !!session?.active && session.battleType !== 'adventure' && !(scene?.hideBattle && scene.hideBattle === session.logFile);
 }
 
-/** The scene as the TV draws it right now -- during a battle without the placed pictures, unless they're kept on. */
+/** The scene as the TV draws it right now -- during a battle without the placed pictures (the overlays stay), unless they're kept on. */
 export function sceneOnScreen(scene, battleActive) {
   if (!battleActive || scene.battlePictures === 'keep') return scene;
-  return { ...scene, items: [] };
+  return { ...scene, items: scene.items.filter(i => i.kind === 'overlay') };
 }
 
 /** Anything to show at all (a background, or a picture that isn't hidden)? */

@@ -977,6 +977,9 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-disp-bg-img { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #0a0a12; }
 .dm-disp-bg-img img { position: absolute; inset: 0; }
 .dm-disp-bg-img img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+/* An overlay is see-through round its picture: shown whole, on a chequered ground */
+.dm-disp-bg.overlay .dm-disp-bg-img { background: repeating-conic-gradient(#3a3d55 0 25%, #2a2c40 0 50%) 0 0 / 20px 20px; }
+.dm-disp-bg.overlay .dm-disp-bg-img img { object-fit: contain; }
 .dm-disp-bg-name { padding: 0.3rem 0.45rem; font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dm-disp-bg.current .dm-disp-bg-name { color: var(--dm-gold); }
 .dm-disp-bg-tools { position: absolute; top: 4px; right: 4px; display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }

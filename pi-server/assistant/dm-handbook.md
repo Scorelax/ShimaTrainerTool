@@ -138,7 +138,8 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   left it at 0 HP, and it drains once. A VP drain takes at most what the attacker has left -- never below 0.
 - **Double Team:** when an enemy's attack hits, the target's owner is asked for the d4 before the damage lands. On 3+ the
   image takes all of it and disappears (the concentration ends). Not asked for save moves, or against an attacker whose
-  species has Truesight. Only the damage is taken: the move's other effects on a hit still apply.
+  species has Truesight. Nothing else of the hit reaches the target either: no poison or other effects, no follow-up
+  save, no contact abilities. The attacker's own effects (Close Combat's AC drop...) still happen, but no drain or recoil.
 - Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.
 - When two of the DM's creatures may react to the same attack, reacting with one brings the other's offer back right
   after its reaction (its 10 seconds start again then). Guts ignores the poisoned / burned disadvantage; Dark Native
@@ -181,6 +182,7 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - A **hidden creature (🙈)** is on no screen but the DM's — i.e. a Pokémon can be made invisible to the players, and
   unhidden later.
 - **✏️ Edit** changes anything about a creature mid-battle; DM creatures can be taught moves.
+- **Attack rolls** are in the battle log (🎲, for players too): the roll, the bonus and the total, above the hit or miss.
 - **🙈 Hide from the battle log** keeps what the DM does now out of the players' log (it stays in the DM's).
 - The **🗺️ Map** tab: the battle map (moves, cones, lines) or the live map editor — objects, hidden objects, traps,
   the background, and the **Creatures** tool moves, turns, lifts or resizes any creature without using its movement.
@@ -312,7 +314,9 @@ adventure if it isn't running. During a battle both buttons are greyed out (the 
 ## Display module
 What the display shows. Left: a live preview with what's on it; right: every Pokémon, NPC and trainer to put on
 the screen with a click, and background pictures uploaded from the DM's computer (kept on the Pi). Click the preview
-for the big editor: drag pictures, resize from a corner. A picture can be put on hidden first and shown with one click.
+for the big editor: drag pictures, resize from a corner. **🧩 Overlays** tab: ⬆ Upload pictures to lay over the background
+(roadworks on a road, so no new background is needed; see-through PNGs work best), then click one to put it on. Overlays
+sit behind the Pokémon, NPCs and trainers, and stay on during a battle like the background does. A picture can be put on hidden first and shown with one click.
 A red **● LIVE** badge on the preview means clicks change the display at once; in the planner the preview has a blue frame
 and says which planned scene clicks go into ("Adding to: …" above the tabs on the right says the same).
 **⚔️ During a battle** row: **Turn order on top** (the battle's turn order over the background; pictures put away or

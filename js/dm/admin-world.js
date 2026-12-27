@@ -231,7 +231,7 @@ export async function pickBackground(locationId = '') {
   let images, folders;
   try {
     const [res, f] = await Promise.all([DmAPI.displayImages(), DmAPI.getState('display-folders').catch(() => null)]);
-    images = res.data || [];
+    images = (res.data || []).filter(i => i.kind !== 'overlay');
     folders = Array.isArray(f) ? f : [];
   } catch (err) {
     showCombatAlert(err.message, { title: "Couldn't load the backgrounds" });

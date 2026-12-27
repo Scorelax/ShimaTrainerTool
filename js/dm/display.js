@@ -32,8 +32,9 @@ import { spriteSrc } from '../utils/sprite-media.js';
 
 // (Planned scenes: the user's call, 2026-10-21 -- the planned scenes organised here, in folders, the way the backgrounds
 // are; the queue and the planner only open the folders)
-const SOURCES = { pokemon: '🐾 Pokémon', npcs: '👤 NPCs', trainers: '👥 Trainers', backgrounds: '🖼️ Backgrounds', scenes: '📅 Scenes' };
-const KIND_LABEL = { pokemon: 'Pokémon', npc: 'NPC', trainer: 'Trainer', image: 'Picture' };
+const SOURCES = { pokemon: '🐾 Pokémon', npcs: '👤 NPCs', trainers: '👥 Trainers', backgrounds: '🖼️ Backgrounds', overlays: '🧩 Overlays', scenes: '📅 Scenes' };
+const KIND_LABEL = { pokemon: 'Pokémon', npc: 'NPC', trainer: 'Trainer', image: 'Picture', overlay: 'Overlay' };
+const MAX_SIZE = 2; // a picture's biggest size, in screen heights -- a wide overlay (16:9) fills the screen at 1.78
 const IS_VIDEO = /\.mp4(\?|$)/i;
 const TV_WIDTH = 1920; // the preview frame is laid out at the TV's own size, then scaled down
 const MAX_UPLOAD_SIDE = 2560; // bigger pictures are scaled down before uploading (the TV is 1920 wide)
@@ -43,7 +44,7 @@ let _session = null;
 let _source = 'pokemon';
 const _queries = {}; // what's typed in the search, per tab
 let _addHidden = false;
-const _data = { pokemon: null, npcs: null, trainers: null, backgrounds: null };
+const _data = { pokemon: null, npcs: null, trainers: null, backgrounds: null, overlays: null };
 // The backgrounds' folders (the user's call, 2026-10-19): [{id, name, parent}] in dm_state 'display-folders' -- a picture
 // keeps its folder's id (`folder`, '' = the top). Pictures and folders are dragged onto a folder (or the path) to move.
 // Folders (the user's call, 2026-10-19): the Backgrounds tab's (each picture's folder is on its record on the Pi) and the
@@ -179,7 +180,7 @@ function draw() {
           </div>
           <div id="dispUploadRow" class="dm-disp-upload" hidden>
             <button class="dm-btn primary" id="dispUpload">⬆ Upload pictures</button>
-            <span class="dm-hint">From your computer (or drop them here) -- kept on the Pi for next time. Click one to put it on the display.</span>
+            <span class="dm-hint" id="dispUploadHint"></span>
           </div>
           <div class="dm-disp-grid" id="dispGrid"><div class="dm-loading">Loading…</div></div>
         </div>
@@ -232,7 +233,7 @@ function draw() {
   });
   _root.querySelector('.dm-disp-left').addEventListener('click', onPlanClick);
 
-  // Pictures dropped anywhere on the module are uploaded as backgrounds.
+  // Pictures dropped anywhere on the module are uploaded: as overlays with that tab open, else as backgrounds.
   const work = _root.querySelector('.dm-disp');
   work.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) { e.preventDefault(); work.classList.add('dropping'); } });
   work.addEventListener('dragleave', (e) => { if (!work.contains(e.relatedTarget)) work.classList.remove('dropping'); });
@@ -692,7 +693,7 @@ function drawLayers() {
   drawOverride();
   if (_mode === 'plan') drawPlans(); else drawQueue();
   if (_source === 'scenes') drawScenesTab();
-  const putAway = battleOnDisplay(scene, previewSession()) && scene.battlePictures !== 'keep' && items.length;
+  const putAway = battleOnDisplay(scene, previewSession()) && scene.battlePictures !== 'keep' && items.some(i => i.kind !== 'overlay');
   box.innerHTML = `
     ${putAway ? '<div class="dm-disp-away">⚔️ Put away during the battle</div>' : ''}
     ${items.map(it => `
@@ -767,10 +768,12 @@ async function loadSource(name) {
     }));
   } else if (name === 'backgrounds') {
     const [images, folders] = await Promise.all([DmAPI.displayImages(), DmAPI.getState('display-folders').catch(() => null)]);
-    _data.backgrounds = images.data || [];
+    _data.backgrounds = (images.data || []).filter(i => i.kind !== 'overlay');
     useFolderSet('backgrounds');
     _folders = Array.isArray(folders) ? folders : [];
     if (_folder && !_folders.some(f => f.id === _folder)) _folder = '';
+  } else if (name === 'overlays') {
+    _data.overlays = ((await DmAPI.displayImages()).data || []).filter(i => i.kind === 'overlay');
   }
   return _data[name];
 }
@@ -791,16 +794,20 @@ function refreshSpriteUrls() {
 
 async function drawSource() {
   const upload = document.getElementById('dispUploadRow');
-  if (upload) upload.hidden = _source !== 'backgrounds';
+  if (upload) upload.hidden = _source !== 'backgrounds' && _source !== 'overlays';
+  const hint = document.getElementById('dispUploadHint');
+  if (hint) hint.textContent = _source === 'overlays'
+    ? 'Pictures to lay over the background (roadworks, a tent...). PNGs with a see-through background work best.'
+    : 'From your computer (or drop them here) -- kept on the Pi for next time. Click one to put it on the display.';
   const addHidden = document.getElementById('dispAddHiddenBox');
   if (addHidden) addHidden.hidden = _source === 'scenes';
   const search = document.getElementById('dispSearch');
   if (search) search.value = _queries[_source] || '';
-  if (search) search.placeholder ={ pokemon: 'Search Pokémon by name, type or number…', npcs: 'Search NPCs…', trainers: 'Search trainers…', backgrounds: 'Search pictures…', scenes: 'Search planned scenes…' }[_source];
+  if (search) search.placeholder ={ pokemon: 'Search Pokémon by name, type or number…', npcs: 'Search NPCs…', trainers: 'Search trainers…', backgrounds: 'Search pictures…', overlays: 'Search overlays…', scenes: 'Search planned scenes…' }[_source];
   const grid = document.getElementById('dispGrid');
   if (!grid) return;
   if (_source === 'scenes') { drawScenesTab(); return; }
-  grid.className = `dm-disp-grid${_source === 'backgrounds' ? ' wide' : ''}`;
+  grid.className = `dm-disp-grid${_source === 'backgrounds' || _source === 'overlays' ? ' wide' : ''}`;
   if (!_data[_source]) grid.innerHTML = '<div class="dm-loading">Loading…</div>';
   useFolderSet(_source);
   try { await loadSource(_source); } catch (err) { grid.innerHTML = `<div class="dm-hint">Couldn't load: ${escapeHtml(err.message)}</div>`; return; }
@@ -871,6 +878,19 @@ function drawGrid() {
     drawPickedBar();
     return;
   }
+  if (_source === 'overlays') {
+    const shown = list.filter(b => !q || b.name.toLowerCase().includes(q));
+    grid.innerHTML = shown.length ? shown.map(b => `
+      <div class="dm-disp-bg overlay" data-bg="${escapeHtml(b.id)}" role="button" tabindex="0" title="Lay it over the background">
+        <span class="dm-disp-bg-img"><img src="${escapeHtml(b.url)}" alt="" loading="lazy" draggable="false"></span>
+        <span class="dm-disp-bg-name">${escapeHtml(b.name)}</span>
+        <span class="dm-disp-bg-tools">
+          <button class="dm-icon-btn" data-bgact="rename" title="Rename">✎</button>
+          <button class="dm-icon-btn danger" data-bgact="delete" title="Delete it from the Pi">✕</button>
+        </span>
+      </div>`).join('') : `<div class="dm-hint dm-disp-empty">${q ? 'No overlay matches that.' : 'No overlays uploaded yet.'}</div>`;
+    return;
+  }
   if (_source === 'npcs') {
     const shown = list.filter(e => (q ? e.search.includes(q) : (e.folder || '') === _folder));
     const folders = q ? [] : _folders.filter(f => (f.parent || '') === _folder).sort((a, b) => a.name.localeCompare(b.name));
@@ -915,6 +935,12 @@ function addPicture({ kind, label, still = '', animated = '' }) {
   const n = getScene().items.length;
   const hidden = _addHidden;
   updateScene((s) => {
+    if (kind === 'overlay') {
+      // Part of the background: over the overlays already there, under everyone standing in front of it.
+      const at = s.items.reduce((last, i, k) => (i.kind === 'overlay' ? k + 1 : last), 0);
+      s.items.splice(at, 0, { id: newId('pic'), kind, label, src, still, animated, x: 0.5, y: 0.5, size: 0.6, flip: false, hidden });
+      return;
+    }
     // Side by side across the lower part of the screen, so a few added in a row don't land on top of each other.
     s.items.push({ id: newId('pic'), kind, label, src, still, animated, x: 0.12 + (n % 5) * 0.19, y: 0.64, size: 0.36, flip: false, hidden });
   });
@@ -941,8 +967,10 @@ async function onGridClick(e) {
   const bgTool = e.target.closest('[data-bgact]');
   const bgCard = e.target.closest('[data-bg]');
   if (bgCard) {
-    const img = _data.backgrounds.find(b => b.id === bgCard.dataset.bg);
+    const overlays = _source === 'overlays';
+    const img = _data[_source]?.find(b => b.id === bgCard.dataset.bg);
     if (!img) return;
+    if (overlays && !bgTool) { addPicture({ kind: 'overlay', label: img.name, still: img.url }); return; }
     // Picking: the tick, Ctrl / Cmd / Shift + click -- or any click while some are picked
     if (!bgTool && (e.target.closest('[data-pick-bg]') || e.ctrlKey || e.metaKey || e.shiftKey || _picked.size)) {
       if (_picked.has(img.id)) _picked.delete(img.id); else _picked.add(img.id);
@@ -988,7 +1016,7 @@ async function deleteImage(img) {
   const used = getScene().background?.url === img.url || getScene().items.some(i => i.src === img.url);
   if (!await showCombatConfirm(`Delete "${img.name}" from the Pi?${used ? ' It comes off the display too.' : ''}`,{ title: 'Delete picture', yesLabel: 'Delete', noLabel: 'Cancel' })) return;
   try { await DmAPI.deleteDisplayImage(img.id); } catch (err) { showCombatAlert(err.message, { title: 'Delete picture' }); return; }
-  _data.backgrounds = _data.backgrounds.filter(b => b.id !== img.id);
+  for (const k of ['backgrounds', 'overlays']) if (_data[k]) _data[k] = _data[k].filter(b => b.id !== img.id);
   if (used) {
     updateScene((s) => {
       if (s.background?.url === img.url) s.background = null;
@@ -1044,15 +1072,17 @@ export async function prepareImage(file, maxSide = MAX_UPLOAD_SIDE) {
 async function uploadFiles(files) {
   files = files.filter(f => f.type.startsWith('image/'));
   if (!files.length) return;
-  if (_source !== 'backgrounds') switchSource('backgrounds');
-  await loadSource('backgrounds').catch(() => { _data.backgrounds = []; });
+  const into = _source === 'overlays' ? 'overlays' : 'backgrounds';
+  if (_source !== into) switchSource(into);
+  await loadSource(into).catch(() => { _data[into] = []; });
   const btn = document.getElementById('dispUpload');
   const failed = [];
   for (const [i, file] of files.entries()) {
     if (btn) { btn.disabled = true; btn.textContent = `Uploading ${i + 1} of ${files.length}…`; }
     try {
-      const img = await DmAPI.saveDisplayImage({ name: file.name.replace(/\.[^.]+$/, ''), data: await prepareImage(file), folder: folderOpenIn('backgrounds') });
-      _data.backgrounds.unshift(img);
+      const img = await DmAPI.saveDisplayImage({ name: file.name.replace(/\.[^.]+$/, ''), data: await prepareImage(file),
+        ...(into === 'overlays' ? { kind: 'overlay' } : { folder: folderOpenIn('backgrounds') }) });
+      _data[into].unshift(img);
       drawGrid();
     } catch (err) {
       failed.push(`${file.name}: ${err.message}`);
@@ -1141,7 +1171,7 @@ function drawEditorSide() {
       <div class="dm-card-title">${escapeHtml(it.label || 'Picture')}</div>
       <div class="dm-disp-ed-size">
         <label for="edSize">Size</label>
-        <input type="range" id="edSize" min="4" max="150" value="${Math.round(it.size * 100)}">
+        <input type="range" id="edSize" min="4" max="${MAX_SIZE * 100}" value="${Math.round(it.size * 100)}">
         <span id="edSizeVal">${Math.round(it.size * 100)}%</span>
       </div>
       <div class="dm-disp-ed-btns">
@@ -1217,7 +1247,7 @@ function onStagePointerDown(e) {
     const ax = cx - (dir[0] * side0) / 2;
     const ay = cy - (dir[1] * side0) / 2;
     const minSide = 0.04 * rect.height;
-    const maxSide = 1.5 * rect.height;
+    const maxSide = MAX_SIZE * rect.height;
     apply = (ev) => {
       const side = Math.max(minSide, Math.min(maxSide, Math.max((ev.clientX - ax) * dir[0], (ev.clientY - ay) * dir[1])));
       updateScene(() => {

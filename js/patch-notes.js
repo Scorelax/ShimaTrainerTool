@@ -34,6 +34,7 @@ export const PATCH_NOTES = [
         "Specialization bonuses are added automatically",
         "Levelling up now updates proficiency, party slots, buffs and HP",
         "Fixed screens getting stuck during reactions and saves",
+        "Added more sprite animations and battle animations",
       ],
     },
     dm: {
@@ -61,6 +62,7 @@ export const PATCH_NOTES = [
         "Long lists now show everything",
         "Fixed the adventure map going blank",
         "Fixed screens getting stuck during reactions and saves",
+        "Added more sprite animations and battle animations",
       ],
     },
   },

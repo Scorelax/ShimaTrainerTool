@@ -356,7 +356,7 @@ a.dm-btn { display: inline-flex; align-items: center; justify-content: center; t
 .dm-pdx-main strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .dm-pdx-flags { display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
 .dm-pdx-flags img { width: 20px; height: 20px; object-fit: contain; display: block; }
-.dm-pdx-head { display: grid; grid-template-columns: 96px 1fr auto; gap: 1rem; align-items: center; }
+.dm-pdx-head { display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; }
 .dm-pdx-big { width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; font-size: 3rem; background: rgba(0, 0, 0, 0.25); border-radius: 14px; }
 .dm-pdx-big img, .dm-pdx-big video { width: 100%; height: 100%; object-fit: contain; }
 .dm-pdx-head-row { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.5rem; flex-wrap: wrap; }
@@ -389,7 +389,7 @@ a.dm-btn { display: inline-flex; align-items: center; justify-content: center; t
 .dm-pdx-move { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--dm-line); color: #8d8ea8; cursor: pointer; }
 .dm-pdx-move.on { color: var(--dm-text); background: rgba(39, 174, 96, 0.14); border-color: rgba(39, 174, 96, 0.45); }
 .dm-pdx-move input { margin: 0; accent-color: #27ae60; }
-.dm-pdx-head-plain { grid-template-columns: 96px 1fr; margin-bottom: 0.7rem; }
+.dm-pdx-head-plain { grid-template-columns: auto 1fr; margin-bottom: 0.7rem; }
 .dm-pdx-movegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.35rem; margin-top: 0.7rem; }
 .dm-pdx-movegrid .dm-pdx-move { border-radius: 8px; padding: 0.3rem 0.55rem; }
 .dm-pdx-movegrid .dm-pdx-move[hidden] { display: none; }
@@ -1100,6 +1100,7 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 
 /* the detail head: the picture in the grey bezel (its two dots on top), the name on the red */
 #dmModulePokedex .dm-pdx-big {
+  width: 89px; /* 7px less than its height, as the bezel's top is 7px thicker: a square opening for the square pictures */
   position: relative; box-sizing: border-box;
   background: #1d2124; border: 7px solid #cfcfcf; border-top-width: 14px; border-radius: 6px 6px 6px 20px;
   box-shadow: 0 0 0 2px var(--pdx-ink), inset 0 3px 8px rgba(0, 0, 0, 0.6), 0 4px 0 rgba(0, 0, 0, 0.3);

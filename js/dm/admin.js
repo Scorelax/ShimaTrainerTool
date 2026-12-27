@@ -327,7 +327,7 @@ async function drawSpecies(body) {
     // the abilities to suggest come with any entry -- the first one's, when none has been opened yet
     let abilityNames = _record?.abilityNames;
     if (!abilityNames?.length && species.length) abilityNames = (await DmAPI.adminSpecies(species[0].name).catch(() => null))?.abilityNames;
-    _record = { species: blankSpecies(next), edited: false, pictures: {}, abilityDescriptions: {}, abilityNames: abilityNames || [] };
+    _record = { species: blankSpecies(next), pictures: {}, abilityDescriptions: {}, abilityNames: abilityNames || [] };
     list();
     drawSpeciesForm(species, list);
   });
@@ -391,8 +391,7 @@ function drawSpeciesForm(species, redrawList) {
       <div class="dm-adm-head">
         <div class="dm-adm-pic" id="admSpPic"></div>
         <div>
-          <h3 class="dm-cs-title">${isNew ? 'New Pokémon' : `#${escapeHtml(sp.dexNumber)} ${escapeHtml(sp.name)}`}
-            ${_record.edited ? '<span class="dm-pill todo" title="Saved here -- laid over the Pokédex file the app comes with">✎ Changed here</span>' : ''}</h3>
+          <h3 class="dm-cs-title">${isNew ? 'New Pokémon' : `#${escapeHtml(sp.dexNumber)} ${escapeHtml(sp.name)}`}</h3>
           <div class="dm-hint">${isNew ? 'Not in the players\' Pokédex until you add it there (the Pokédex module). Pictures can be added once it\'s saved.'
             : 'Changes reach the players\' Pokédex and everything built from it -- new Pokémon caught, the DM\'s enemies.'}</div>
         </div>

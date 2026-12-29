@@ -136,9 +136,11 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
   move that raises stats, Heal Block only against one that heals HP (Snatch against any positive move). Spite, Grudge and Torment are only offered to the creature
   that was hit or attacked (not its allies), with the attacker within the move's range; Grudge only once the hit has
   left it at 0 HP, and it drains once. A VP drain takes at most what the attacker has left -- never below 0.
-- **Double Team:** when an enemy's attack hits, the target's owner is asked for the d4 before the damage lands. On 3+ the
-  image takes all of it and disappears (the concentration ends). Not asked for save moves, or against an attacker whose
-  species has Truesight. Nothing else of the hit reaches the target either: no poison or other effects, no follow-up
+- **Double Team:** when an enemy's move aimed at that one creature would land, the target's owner is asked for the d4
+  first. On 3+ the image takes it and disappears (the concentration ends). That goes for attacks, no-damage moves like
+  Will-O-Wisp, single-target save moves like Thunder Wave (after the save, if something would still land) and one-hit
+  knockouts. **Area moves bypass it** -- no d4; if one does damage, the target makes the usual Constitution save to keep
+  its concentration, and so the image. Not asked against an attacker whose species has Truesight either. Nothing else of the hit reaches the target either: no poison or other effects, no follow-up
   save, no contact abilities. The attacker's own effects (Close Combat's AC drop...) still happen, but no drain or recoil.
 - Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.
 - When two of the DM's creatures may react to the same attack, reacting with one brings the other's offer back right

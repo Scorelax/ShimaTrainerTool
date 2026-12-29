@@ -4568,7 +4568,7 @@ def _decoy_takes_hit(state, pid, target_id, decoy_move, move_name=''):
         return None
     attacker, target = state['participants'][pid], state['participants'][target_id]
     state['started'] = True
-    _log_event(state, 'decoy', text=f"{target['name']}'s {decoy_move} image takes {attacker['name']}'s {move_name or 'attack'} -- no damage",
+    _log_event(state, 'decoy', text=f"{target['name']}'s {decoy_move} image takes {attacker['name']}'s {move_name or 'attack'} and disappears",
                actorId=pid, actorName=attacker['name'], targetId=target_id, targetName=target['name'], move=move_name)
     _remove_status(state, target_id, status['id'], 'the image took the hit')
     return {'multiplier': 1, 'damageApplied': 0, 'targetFainted': False, 'decoyTook': True,

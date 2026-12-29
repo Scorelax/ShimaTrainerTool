@@ -1848,7 +1848,7 @@ async function _handleAbilitySwap({ mode, attackerId, targetId, moveName, ends, 
  * is 10 more than your own, this automatically fails." One d20 per use (cached on the shared `ctx`
  * so an AoE like Explosion doesn't re-ask per creature); the level gate is per target. Fainting
  * sets HP to 0 -- the dying/"death" half of any lethal move is outside this tool by design. */
-async function _handleFaintOnRoll({ attackerId, targetId, moveName, effect, ctx }) {
+async function _handleFaintOnRoll({ attackerId, targetId, moveName, effect, ctx, targeted = false }) {
   const caster = session?.participants?.[attackerId];
   const target = session?.participants?.[targetId];
   if (!caster || !target) return;
@@ -1866,6 +1866,7 @@ async function _handleFaintOnRoll({ attackerId, targetId, moveName, effect, ctx 
   }
   const roll = ctx.faintRoll;
   if (roll === null || roll === undefined) return; // closed without entering one
+  if (roll >= effect.min && targeted && await _imageTakesMove(attackerId, targetId, moveName)) return;
   const text = roll >= effect.min
     ? `${caster.name}'s ${moveName} succeeds (d20 = ${roll}) -- ${target.name} faints`
     : `${caster.name}'s ${moveName} fails (d20 = ${roll}) on ${target.name}`;
@@ -4284,7 +4285,7 @@ async function _runAttackRollEffects({ combatantId, moveName, move, computedData
     type: 'hit', actorId: combatantId, actorName: attackerName, targetId: picked.targetId, targetName, move: moveName,
     text: `${attackerName} used ${moveName} on ${targetName} -- Hit (${picked.attackTotal})`,
   }).catch(() => {});
-  await _offerMoveEffects({ attackerId: combatantId, targetId: picked.targetId, moveName, computedData,
+  await _offerMoveEffects({ attackerId: combatantId, targetId: picked.targetId, moveName, computedData, targeted: true,
     ctx: { hit: true, attackRoll: picked.attackRoll ?? null, crit: false, save: null } });
 }
 
@@ -5157,7 +5158,9 @@ const _pureWatersSaid = new Set(); // one log line per use, however many targets
  * call, 2026-12-28): a drain or recoil off the damage, a stolen buff, the sludge / ice left around the target. */
 const _NEEDS_REAL_HIT = new Set(['heal', 'recoil', 'steal_buff', 'set_terrain']);
 
-async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true }) {
+/** `targeted`: a move aimed at this one creature whose image hasn't been asked about yet (no damage to ask it off) -- the
+ * target's Double Team image may take what would land on it. */
+async function _offerMoveEffects({ attackerId, targetId = null, moveName, computedData, ctx, includeSelf = true, targeted = false }) {
   // Protect, Endure, King's Shield...: after the first use this battle the move only works on a d20 roll.
   const repeatRule = moveFlagsFor(moveName).repeatUse;
   const repeat = repeatRule ? await _repeatUseCheck(attackerId, moveName, repeatRule) : 'ok';
@@ -5243,7 +5246,12 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     verdicts = verdictsFor(ctx);
   }
 
-  const offer = verdicts.filter(v => v.verdict === 'yes' || v.verdict === 'manual');
+  let offer = verdicts.filter(v => v.verdict === 'yes' || v.verdict === 'manual');
+  // (a one-hit knockout asks once its own d20 made it -- _handleFaintOnRoll)
+  if (targeted && offer.some(v => v.effect.target !== 'self' && v.effect.kind !== 'faint_on_roll')
+    && await _imageTakesMove(attackerId, targetId, moveName)) {
+    offer = offer.filter(v => v.effect.target === 'self' && !_NEEDS_REAL_HIT.has(v.effect.kind));
+  }
   if (!offer.length) return;
   const sections = [];
   const selfEntries = offer.filter(v => v.effect.target === 'self');
@@ -5477,7 +5485,7 @@ async function _offerMoveEffects({ attackerId, targetId = null, moveName, comput
     if (effect.kind === 'faint_on_roll') {
       // Guillotine/Horn Drill/Explosion -- `ctx` is shared across every target of one use, so
       // the single d20 is only asked for once.
-      await _handleFaintOnRoll({ attackerId, targetId: pick.targetId, moveName, effect, ctx });
+      await _handleFaintOnRoll({ attackerId, targetId: pick.targetId, moveName, effect, ctx, targeted });
       continue;
     }
     if (effect.kind === 'drop_item') {
@@ -6831,8 +6839,9 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
       single: _singleTargetMove(moveName), tickOnly: _areaFilterFor(moveName) });
   if (!targetIds || !targetIds.length) return;
   if (selfAfter) _healRolled = { casterId: combatantId, moveName, amounts: [] };
+  const targeted = !_coversAnArea(moveName);
   for (const targetId of targetIds) {
-    await _offerMoveEffects({ attackerId: combatantId, targetId, moveName, computedData, ctx, includeSelf: false });
+    await _offerMoveEffects({ attackerId: combatantId, targetId, moveName, computedData, ctx, includeSelf: false, targeted });
   }
   if (selfAfter) {
     const amounts = _healRolled?.amounts || [];
@@ -6840,6 +6849,13 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
     await _offerMoveEffects({ attackerId: combatantId, moveName, computedData,
       ctx: { ...ctx, healRolled: amounts.length ? Math.max(...amounts) : null } });
   }
+}
+
+/** An effects-only move that takes in everyone around a point (Haze, Explosion) rather than being aimed at a creature: a
+ * Double Team image doesn't help against it. */
+function _coversAnArea(moveName) {
+  return !!_aoeAreaFor(moveName)
+    || /\b(?:all|each|every) (?:\w+ ){0,2}(?:creatures?|enemies|foes|opponents)\b/i.test(String(findMoveRow(moveName)?.description || ''));
 }
 
 /** A move for only some of the creatures in its area (migrate_effects_v110.py `areaFilter`): Magnetic Pulse's Steel types,
@@ -6928,7 +6944,7 @@ async function _handleGroundTarget({ casterId, targetId, effect, moveName }) {
   }
 }
 
-async function _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier = 1, direct = false, selfEffects = true } = {}) {
+async function _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier = 1, direct = false, selfEffects = true, area = false } = {}) {
   if (picked) damageMultiplier *= _stateDamageMultiplier(moveName, picked.targetId);
   if (!picked) return null; // "no target" / closed -- move's own cost still applied, nothing more to do
   if (picked.blocked) return null; // a reactor's block_attack effect (Protect, ...) ended this attack entirely -- routes_combat.py's own block-pending-attack already logged it (reaction-block), nothing left to do
@@ -7017,7 +7033,7 @@ async function _resolveOneHit(combatantId, moveName, move, computedData, species
     const finalDamage = damageMultiplier !== 1 ? Math.floor(rawTotal * damageMultiplier) : rawTotal;
     // The hit with its abilities (Sturdy first, then reactions, Rough Skin, Moxie...) -- see _landHit.
     const dmgResult = await _landHit({ attackerId: combatantId, targetId, damage: finalDamage, moveType, speciesName, moveName, move,
-      crit: !!crit, pool: damagePool, attackRoll, isAttack: true });
+      crit: !!crit, pool: damagePool, attackRoll, isAttack: !area });
     damageDealt = dmgResult?.damageApplied;
     targetFainted = dmgResult?.targetFainted;
     lastTypeMultiplier = dmgResult?.multiplier ?? null;
@@ -7083,8 +7099,8 @@ async function _applyPrimaryDamage(casterId, targetId, diceRoll, moveType, speci
  * moves alike: the target's (or an ally's) Sturdy / Fur Coat / Friend Guard is asked BEFORE the hit (off a server
  * preview of its real size, so a knockout it prevents never happens and never fires Moxie / Beast Boost), then the hit,
  * the 'damaged'-family reactions (Attract, Lucky Chant...), melee retaliation, and the on-hit abilities (Rough Skin,
- * Static, Flame Body, Poison Touch, Moxie, Aftermath...). `isAttack`: an attack that hit (not a save, an area or a hold's
- * damage) -- the target's Double Team image may take it. Returns apply-damage's result; throws if the hit is refused. */
+ * Static, Flame Body, Poison Touch, Moxie, Aftermath...). `isAttack`: an attack aimed at it that hit (not an area's or a
+ * hold's damage; a save move asks before it gets here) -- the target's Double Team image may take it. Returns apply-damage's result; throws if the hit is refused. */
 async function _landHit({ attackerId, targetId, damage, moveType, speciesName, moveName, move = null, crit = false, pool = 'hp', attackRoll = null, isAttack = false }) {
   const attacker = session?.participants?.[attackerId];
   const target = session?.participants?.[targetId];
@@ -7096,7 +7112,7 @@ async function _landHit({ attackerId, targetId, damage, moveType, speciesName, m
   const mayDecoy = other && isAttack && (target.statuses || []).some(s => s.kind === 'condition' && s.apply === 'concentrating');
   const preview = maySoften || mayDecoy
     ? (await CombatAPI.previewDamage(attackerId, targetId, damage, moveType, moveName, !!crit, pool))?.data || {} : {};
-  const decoyMove = mayDecoy ? await _askDecoy(attacker, target, preview) : null;
+  const decoyMove = mayDecoy && preview.damageApplied > 0 ? await _askDecoy(attacker, target, preview.decoy, moveName) : null;
   if (maySoften && !decoyMove) {
     const row = findMoveRow(moveName) || move || {};
     soften = await _abilityDamageReactions({
@@ -7122,17 +7138,41 @@ async function _landHit({ attackerId, targetId, damage, moveType, speciesName, m
 }
 
 /** Double Team: "when an enemy hits you with an attack, roll a d4. On a 3 or 4, the image takes all the damage for you and
- * disappears" -- the die is asked on the screen of whoever controls the target, before the hit lands. The server's preview
- * says whether there's an image to ask about (its `decoy`; none against Truesight). Returns the move whose image takes the
- * hit, or null. */
-async function _askDecoy(attacker, target, preview) {
-  const decoy = preview.decoy;
-  if (!decoy || !(preview.damageApplied > 0)) return null;
+ * disappears" -- the die is asked on the screen of whoever controls the target, before the hit lands. It works against
+ * every move aimed at the target (Will-O-Wisp, Thunder Wave...), not against an area move, which catches the target and
+ * its image alike: damage from one asks for the usual concentration save (the user's call, 2026-12-29). The server's
+ * preview says whether there's an image to ask about (`decoy`; none against Truesight). Returns the move whose image
+ * takes the hit, or null. */
+async function _askDecoy(attacker, target, decoy, moveName) {
+  if (!decoy) return null;
   const rolled = await _askOwnerOf(target, 'roll', {
     dice: `1${decoy.die}`, moveName: decoy.moveName,
-    description: `${target.name}'s ${decoy.moveName} -- ${attacker?.name || 'An enemy'} hits. Roll a ${decoy.die}: on ${decoy.min}+ the image takes all the damage and disappears.`,
+    description: `${target.name}'s ${decoy.moveName} -- ${attacker?.name || 'An enemy'}'s ${moveName} hits. Roll a ${decoy.die}: on ${decoy.min}+ the image takes it instead and disappears.`,
   }, `${target.name}'s ${decoy.moveName} roll (${decoy.die})`);
   return rolled != null && rolled >= decoy.min ? decoy.moveName : null;
+}
+
+/** A targeted move outside _landHit -- no damage, or a save move about to land: whether the target's Double Team image
+ * takes it (asked for here, and gone if so). `damage`: what's about to hit, when there is some -- none that does nothing
+ * (an immunity) is asked about. */
+async function _imageTakesMove(attackerId, targetId, moveName, { damage = 0, moveType = '', pool = 'hp' } = {}) {
+  const target = session?.participants?.[targetId];
+  if (!target || targetId === attackerId
+    || !(target.statuses || []).some(s => s.kind === 'condition' && s.apply === 'concentrating')) return false;
+  try {
+    const preview = (await CombatAPI.previewDamage(attackerId, targetId, damage, moveType, moveName, false, pool))?.data;
+    if (!preview?.decoy || (damage > 0 && !(preview.damageApplied > 0))) return false;
+    const attacker = session?.participants?.[attackerId];
+    const decoyMove = await _askDecoy(attacker, target, preview.decoy, moveName);
+    if (!decoyMove) return false;
+    const res = await CombatAPI.applyDamage(attackerId, targetId, 0, moveType, attacker?.speciesName || '', moveName, false, pool, null, decoyMove);
+    if (!res?.decoyTook) return false;
+    _playPendingAnimation();
+    return true;
+  } catch (err) {
+    showCombatAlert(err.message, { title: moveName });
+    return false;
+  }
 }
 
 /** Wired into combat.js's move-popup flow as onMultiHitAoe -- for moves
@@ -7298,7 +7338,7 @@ async function _runAreaOnce({ combatantId, moveName, move, computedData, species
       edgeMultiplier = 0.5;
     }
     const picked = await pickTargetAgain(target, target.name, { attackModifier, damageModifier, speciesName: '', guaranteedHit, attacker: session?.participants?.[combatantId], moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice, });
-    await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier: carriedMultiplier * edgeMultiplier });
+    await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier: carriedMultiplier * edgeMultiplier, area: true });
     // (Protect used again only spares its own user -- to VP --, not the rest)
     if (picked?.reactionMultiplier && picked.reactionPool !== 'vp') carriedMultiplier = picked.reactionMultiplier;
   }
@@ -7756,12 +7796,19 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
   // No attack roll on a pure save move -- the save's result alone decides which effects land.
   // `extra` carries damageDealt through for the one branch below that actually applies
   // damage (a `heal` effect's fractionOfDamage amount needs it -- Soul Drain).
+  let imageTook = false; // Double Team's image took it: nothing of the move reaches the target
   const offerEffects = (extra = {}) => _offerMoveEffects({
-    attackerId: combatantId, targetId: picked.targetId, moveName, computedData,
-    ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed: picked.passed, failBy: picked.failBy ?? null, saveRoll: picked.saveRoll ?? null }, ...extra },
+    attackerId: combatantId, targetId: imageTook ? null : picked.targetId, moveName, computedData,
+    targeted: picked.rawRoll === undefined, // (with damage it was asked before the damage)
+    ctx: { imageTook, hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed: picked.passed, failBy: picked.failBy ?? null, saveRoll: picked.saveRoll ?? null }, ...extra },
   });
 
   const moveType = (move && move.type) || '';
+  const imageTakes = async (damage) => {
+    imageTook = await _imageTakesMove(combatantId, picked.targetId, moveName, { damage, moveType,
+      pool: moveCategoriesFor(moveName).includes('damage_vp') ? 'vp' : 'hp' });
+    return imageTook;
+  };
   if (picked.passed) {
     CombatAPI.logEvent({
       type: 'save', actorId: combatantId, actorName: attackerName, targetId: picked.targetId, targetName,
@@ -7771,8 +7818,11 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
     if (picked.rawRoll !== undefined) {
       try {
         const total = picked.rawRoll + damageModifier;
-        const dmgResult = await _applyPrimaryDamage(combatantId, picked.targetId, picked.halved ? Math.floor(total / 2) : total, moveType, speciesName, moveName);
-        damageDealt = dmgResult?.damageApplied;
+        const share = picked.halved ? Math.floor(total / 2) : total;
+        if (!(await imageTakes(share))) {
+          const dmgResult = await _applyPrimaryDamage(combatantId, picked.targetId, share, moveType, speciesName, moveName);
+          damageDealt = dmgResult?.damageApplied;
+        }
       } catch (err) {
         showCombatAlert(err.message, { title: 'Error' });
       }
@@ -7790,6 +7840,7 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
       type: 'save', actorId: combatantId, actorName: attackerName, targetId: picked.targetId, targetName,
       text: `${targetName} failed the saving throw against ${attackerName}'s ${moveName}${rollNote}${applyHint}`,
     }).catch(() => {});
+    if (applyHint) await imageTakes(0); // (nothing to offer for this one, so it's asked here)
     await offerEffects();
     return;
   }
@@ -7797,8 +7848,10 @@ async function _handleSaveTriggered({ combatantId, moveName, move, computedData,
   let damageDealt;
   try {
     // No "N damage applied" popup -- see _resolveOneHit's own note on why.
-    const dmgResult = await _applyPrimaryDamage(combatantId, picked.targetId, picked.rawRoll + damageModifier, moveType, speciesName, moveName);
-    damageDealt = dmgResult?.damageApplied;
+    if (!(await imageTakes(picked.rawRoll + damageModifier))) {
+      const dmgResult = await _applyPrimaryDamage(combatantId, picked.targetId, picked.rawRoll + damageModifier, moveType, speciesName, moveName);
+      damageDealt = dmgResult?.damageApplied;
+    }
   } catch (err) {
     showCombatAlert(err.message, { title: 'Error' });
   }

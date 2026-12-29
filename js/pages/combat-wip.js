@@ -6851,6 +6851,14 @@ async function _runEffectsOnly({ combatantId, moveName, move, computedData, spec
   }
 }
 
+/** A move run as an area move (several creatures, one use) that is really aimed at a set number of them -- Fire Blast's "up
+ * to two creatures", Wide Slash's "up to three targets", Fossilize: targeted, so a Double Team image may take its share
+ * (the user's call, 2026-12-29). */
+function _aimedAtSeveral(moveName) {
+  return /\bup to (?:two|three|four|five|six|\d+) (?:\w+ ){0,2}(?:creatures|targets|enemies|opponents|foes)\b/i
+    .test(String(findMoveRow(moveName)?.description || '').replace(/\s+/g, ' '));
+}
+
 /** An effects-only move that takes in everyone around a point (Haze, Explosion) rather than being aimed at a creature: a
  * Double Team image doesn't help against it. */
 function _coversAnArea(moveName) {
@@ -7338,7 +7346,7 @@ async function _runAreaOnce({ combatantId, moveName, move, computedData, species
       edgeMultiplier = 0.5;
     }
     const picked = await pickTargetAgain(target, target.name, { attackModifier, damageModifier, speciesName: '', guaranteedHit, attacker: session?.participants?.[combatantId], moveName, damageDice: computedData.damageDice, damageNotes, moveModValue: computedData.highestMod, nextTierDice: computedData.nextTierDice, abilityDice: computedData.abilityDice, });
-    await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier: carriedMultiplier * edgeMultiplier, area: true });
+    await _resolveOneHit(combatantId, moveName, move, computedData, speciesName, picked, { damageMultiplier: carriedMultiplier * edgeMultiplier, area: !_aimedAtSeveral(moveName) });
     // (Protect used again only spares its own user -- to VP --, not the rest)
     if (picked?.reactionMultiplier && picked.reactionPool !== 'vp') carriedMultiplier = picked.reactionMultiplier;
   }
@@ -7389,6 +7397,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
   let cancelled = false; // the attacker cancelled the move after a reaction
   let landing = null;    // the wait before the move lands (gate), once started
   const ability = _saveAbilityFor(moveName);
+  const aimed = _aimedAtSeveral(moveName); // a Double Team image may take its creature's share
   const mover = session?.participants?.[combatantId] || null;
   const applyHint = moveEffectsFor(moveName).length ? '' : ' -- apply its effect';
   // state: 'remote' (on its player's screen) -> 'ready' (answered) -> 'done'; 'here' (to ask on this screen) -> 'asking'
@@ -7523,6 +7532,12 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
         const vpHalf = vpHalfIds.has(e.id);
         const m = (vpHalf ? 1 : damageMultiplier) * _stateDamageMultiplier(moveName, e.id) * (vpHalf ? 0.5 : 1) * share;
         const finalDamage = m !== 1 ? Math.floor(rawTotal * m) : rawTotal;
+        if (aimed && await _imageTakesMove(combatantId, e.id, moveName, { damage: finalDamage, moveType,
+          pool: vpHalf || moveCategoriesFor(moveName).includes('damage_vp') ? 'vp' : 'hp' })) {
+          e.note = `${passed ? 'passed' : 'failed'}${rollNote} -- its image took it`;
+          e.state = 'done';
+          return; // nothing of the move reaches it
+        }
         const dmgResult = await _applyPrimaryDamage(combatantId, e.id, finalDamage, moveType, speciesName, moveName, false,
           vpHalf ? 'vp' : null);
         if (Number.isFinite(dmgResult?.damageApplied)) { dealt = dmgResult.damageApplied; total += dealt; }
@@ -7541,7 +7556,7 @@ async function _resolveAreaSaves({ combatantId, moveName, computedData, targetId
     await _offerMoveEffects({
       attackerId: combatantId, targetId: e.id, moveName, computedData,
       ctx: { hit: true, guaranteedHit: true, attackRoll: null, crit: false, save: { passed, failBy: outcome.failBy ?? null, saveRoll: outcome.saveRoll ?? null, ability } },
-      includeSelf: false,
+      includeSelf: false, targeted: aimed && !(share > 0), // (with damage it was asked before the damage)
     });
     e.state = 'done';
   };

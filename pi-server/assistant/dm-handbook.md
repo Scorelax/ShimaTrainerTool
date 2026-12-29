@@ -139,7 +139,8 @@ While a battle runs: **Battle**, **🗺️ Map**, **📋 Encounter setup** (to b
 - **Double Team:** when an enemy's move aimed at that one creature would land, the target's owner is asked for the d4
   first. On 3+ the image takes it and disappears (the concentration ends). That goes for attacks, no-damage moves like
   Will-O-Wisp, single-target save moves like Thunder Wave (after the save, if something would still land) and one-hit
-  knockouts. **Area moves bypass it** -- no d4; if one does damage, the target makes the usual Constitution save to keep
+  knockouts, and for moves on a set number of targets ("up to two creatures": Fire Blast, Wide Slash, Fossilize), each
+  target on its own. **Area moves bypass it** -- no d4; if one does damage, the target makes the usual Constitution save to keep
   its concentration, and so the image. Not asked against an attacker whose species has Truesight either. Nothing else of the hit reaches the target either: no poison or other effects, no follow-up
   save, no contact abilities. The attacker's own effects (Close Combat's AC drop...) still happen, but no drain or recoil.
 - Fur Coat, Void Shift and other once-per-rest abilities that soften a hit aren't offered once used this battle.

@@ -152,8 +152,8 @@ HOMEY_LIGHT_IDS=<device id>,<device id>
 LIGHTS_LIGHTNING=1
 ```
 
-`LIGHTS_LIGHTNING=0` turns the lightning effect off. The app reads the file as it starts, so restart it after a change
-(`sudo systemctl restart pokedex`). None of this belongs in the repo.
+`LIGHTS_LIGHTNING=0` leaves the lightning scene its colour but no flashes. The app reads the file
+as it starts, so restart it after a change (`sudo systemctl restart pokedex`). None of this belongs in the repo.
 
 Try the scenes: `.venv/bin/python scripts/test_lights.py` (all of them, 4 seconds each), `... test_lights.py kamp skog`
 (just those), or `... test_lights.py --list` (what the lights can do and their values now; changes nothing).

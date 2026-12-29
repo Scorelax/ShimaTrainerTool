@@ -10,7 +10,7 @@ const SAVE_MS = 600;
 
 const isWhite = s => s.temperature !== undefined;
 // Roughly what the light looks like, on the screen
-const cssColor = s => (s.effect ? '#dfeaff' : isWhite(s) ? whiteCss(s.temperature) : `hsl(${Math.round(s.hue * 360)} 100% ${Math.round(100 - s.saturation * 50)}%)`);
+const cssColor = s => (isWhite(s) ? whiteCss(s.temperature) : `hsl(${Math.round(s.hue * 360)} 100% ${Math.round(100 - s.saturation * 50)}%)`);
 const whiteCss = t => `color-mix(in srgb, #ffb765 ${Math.round(t * 100)}%, #d6e6ff)`;
 
 /** The editor over `state` (DmAPI.lights()). */
@@ -22,12 +22,14 @@ export function openLightsEditor(state) {
   let saveTimer = null;
   let saving = Promise.resolve();
   let complained = false;
+  let shown = null; // the scene on the lights since the editor opened
 
   const light = s => (isWhite(s) ? { dim: s.dim, temperature: s.temperature } : { dim: s.dim, hue: s.hue, saturation: s.saturation });
   const show = () => {
     previewTimer = null;
     const s = scenes[picked];
-    if (!s || s.effect) return;
+    if (!s) return;
+    shown = s;
     DmAPI.previewLights(light(s)).then(() => { complained = false; })
       .catch((err) => { if (!complained) toast(`Lights: ${err.message}`); complained = true; }); // (once, not for every step)
   };
@@ -72,7 +74,6 @@ export function openLightsEditor(state) {
         </div>
         <div class="dm-led-form">
           <input class="dm-input" data-label maxlength="40" value="${escapeHtml(s.label)}" placeholder="Name (an emoji works too)">
-          ${s.effect ? '<div class="dm-hint">2-3 cold white flashes, then back to the scene before. Only its name can be changed here.</div>' : `
           <div class="dm-led-swatch"></div>
           <div class="dm-seg two">
             <button data-mode="color" class="${isWhite(s) ? '' : 'active'}">🎨 Colour</button>
@@ -80,7 +81,8 @@ export function openLightsEditor(state) {
           </div>
           ${isWhite(s) ? slider('temperature', 'Warmth') : slider('hue', 'Colour') + slider('saturation', 'Strength')}
           ${slider('dim', 'Brightness')}
-          <div><button class="dm-btn small danger" data-do="delete">Delete scene</button></div>`}
+          ${s.effect ? '<div class="dm-hint">Lightning strikes on top of this light: one light flashes white, then again after 1 minute, 2 minutes, 3 minutes… No strikes while you edit.</div>'
+    : '<div><button class="dm-btn small danger" data-do="delete">Delete scene</button></div>'}
         </div>
       </div>`;
     paint();
@@ -96,7 +98,7 @@ export function openLightsEditor(state) {
       draw(); preview(); changed();
     } else if (what === 'new') {
       // Starts as the one open now, so a scene close to another is a small change away
-      scenes.push({ label: 'New scene', ...(s.effect ? { dim: 0.5, hue: 0.5, saturation: 0.9 } : light(s)) });
+      scenes.push({ label: 'New scene', ...light(s) });
       picked = scenes.length - 1;
       draw(); preview(); changed();
       body.querySelector('[data-label]').select();
@@ -137,5 +139,11 @@ export function openLightsEditor(state) {
       body.addEventListener('input', onInput);
       draw();
     },
-  }).then(() => { if (saveTimer) { clearTimeout(saveTimer); save(); } return saving; });
+  }).then(async () => {
+    if (saveTimer) { clearTimeout(saveTimer); save(); }
+    await saving;
+    if (previewTimer) { clearTimeout(previewTimer); shown = scenes[picked]; if (!shown.effect) show(); }
+    // Left on the lightning scene: its strikes start now (a preview is only the light)
+    if (shown?.effect) await DmAPI.setLights(shown.name).catch(err => toast(`Lights: ${err.message}`));
+  });
 }

@@ -29,7 +29,7 @@ def list_capabilities(room, seconds=4):
         room._client.subscribe(f'homey/devices/{light}/capabilities/#')
     print(f'Listening for {seconds} seconds...')
     time.sleep(seconds)
-    wanted = {capability for s in room.scenes if 'effect' not in s for capability, _ in lights.scene_commands(s)}
+    wanted = {capability for s in room.scenes for capability, _ in lights.scene_commands(s)}
     for n, light in enumerate(room.config['ids'], 1):
         caps = seen.get(light, {})
         print(f'\nLight {n} ({light[:8]}...)')
@@ -69,17 +69,15 @@ def main():
     for name in args.scenes or scenes:
         scene = scenes[name]
         print(f"{name:10} {', '.join(f'{k} {v}' for k, v in scene.items() if k not in ('name', 'label'))}")
-        try:
-            problem = room.set_scene(name)
-        except ValueError as e:
-            problem = str(e)
+        problem = room.set_scene(name)
         if problem:
             print(f'           skipped: {problem}')
             continue
-        time.sleep(args.pause + (5 if 'effect' in scene else len(room.config['ids']) * 5 * lights.COMMAND_GAP))
-    if not args.scenes and lights.DEFAULT_SCENE in scenes:
+        # (a lightning scene: long enough to see its first strike)
+        time.sleep(args.pause + len(room.config['ids']) * 5 * lights.COMMAND_GAP + (5 if 'effect' in scene else 0))
+    if not args.scenes and 'normal' in scenes:
         print('Back to normal.')
-        room.set_scene(lights.DEFAULT_SCENE)
+        room.set_scene('normal')
         time.sleep(3)
 
 

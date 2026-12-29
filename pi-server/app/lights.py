@@ -12,7 +12,7 @@ The address, the login and the lights' device ids are never in the code (the rep
     HOMEY_MQTT_USERNAME=...
     HOMEY_MQTT_PASSWORD=...
     HOMEY_LIGHT_IDS=id1,id2,...    one or more lights, in the order they hang
-    LIGHTS_LIGHTNING=1             0 turns the lightning effect off
+    LIGHTS_LIGHTNING=1             0: the lightning scene is only its colour, nothing flashes
 
 Without them the lights are simply off: no connection, and no button in the DM console. To try the scenes out:
 scripts/test_lights.py.
@@ -38,7 +38,7 @@ from . import db
 #   hue + saturation                     a colour. hue goes round the colour circle: 0 red, 0.08 orange, 0.17 yellow,
 #                                        0.33 green, 0.5 cyan, 0.67 blue, 0.78 purple, 0.9 pink, 1 red again.
 #   temperature                          instead of a colour: white, 0 cold - 1 warm
-#   effect                               'lightning' (below) instead of a fixed light
+#   effect                               'lightning': lightning strikes (below) on top of the scene's own light
 # ---------------------------------------------------------------------------
 SCENES = {
     'normal':  {'label': '💡 Normal',    'dim': 0.60, 'temperature': 0.80},
@@ -47,11 +47,14 @@ SCENES = {
     'magi':    {'label': '✨ Magic',     'dim': 0.50, 'hue': 0.78, 'saturation': 0.90},
     'skog':    {'label': '🌲 Forest',    'dim': 0.40, 'hue': 0.33, 'saturation': 0.90},
     'taverna': {'label': '🍺 Tavern',    'dim': 0.50, 'hue': 0.08, 'saturation': 0.90},
-    'lyn':     {'label': '⚡ Lightning', 'effect': 'lightning'},
+    'lyn':     {'label': '⚡ Lightning', 'dim': 0.25, 'hue': 0.63, 'saturation': 0.90, 'effect': 'lightning'},
 }
-# 2-3 cold white flashes, each on one of the lights (never the same twice in a row), then back to the scene before.
-LIGHTNING = {'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01, 'temperature': 0.0}
-DEFAULT_SCENE = 'normal'  # what lightning goes back to when no scene has been set yet (else the first in the list)
+# A strike: ONE of the lights (never the same twice in a row) flashes cold white 2-3 times and goes back to the scene's own
+# light; the others don't change. The first comes `first` seconds after the scene is set, the next `gap` seconds later, and
+# every wait is `gap` longer than the one before -- 1, 2, 3... minutes: a good start that doesn't get annoying (the user's
+# call, 2026-12-29). It goes on until another scene is set.
+LIGHTNING = {'first': 2, 'gap': 60, 'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01, 'temperature': 0.0}
+STRIKE_RETRY = 10  # seconds until a strike that Homey wasn't there for is tried again
 
 # Seconds between two commands. A Hue bridge takes about 10 a second for all its lights together.
 COMMAND_GAP = 0.10
@@ -151,6 +154,7 @@ def clean_scene(scene):
 def clean_scenes(scenes):
     if not isinstance(scenes, list) or len(scenes) > 60:
         raise ValueError('Not a list of light scenes')
+    own = next(s for s in SCENES.values() if s.get('effect') == 'lightning')
     out, names = [], set()
     for s in scenes:
         label = str((s or {}).get('label') or '').strip()[:40]
@@ -162,9 +166,11 @@ def clean_scenes(scenes):
         while name in names:
             name, n = f'{base}-{n}', n + 1
         names.add(name)
-        out.append({'name': name, 'label': label,
-                    **({'effect': 'lightning'} if s.get('effect') == 'lightning' else clean_scene(s))})
-    if not any('effect' not in s for s in out):
+        storm = s.get('effect') == 'lightning'
+        # (a lightning scene saved before it had a light of its own gets the table's)
+        out.append({'name': name, 'label': label, **clean_scene(own if storm and 'dim' not in s else s),
+                    **({'effect': 'lightning'} if storm else {})})
+    if not out:
         raise ValueError('Keep at least one scene')
     return out
 
@@ -195,7 +201,7 @@ def preview(scene):
 
 
 def scene_commands(scene):
-    """[(capability, value)] of a fixed scene, in the order they're sent."""
+    """[(capability, value)] of a scene's own light, in the order they're sent."""
     if 'temperature' in scene:
         light = [('light_mode', 'temperature'), ('light_temperature', scene['temperature'])]
     else:
@@ -207,14 +213,16 @@ class Lights:
     def __init__(self, config, scenes=None):
         self.config = config
         self.scenes = scenes or _table_scenes()
-        self.scene = None          # the name of the fixed scene asked for last
-        self._base = None          # the light shown last (lightning goes back to it)
+        self.scene = None          # the name of the scene asked for last
         self._sent = {}            # {(light, capability): value} sent last -- a preview only sends what's different
         self.reason = None         # why there's no connection, in words
         self._client = None
         self._wanted = None        # (scene, preview) the worker takes next; a newer one replaces it
         self._wake = threading.Condition()
-        self._flashing = False
+        self._storm = None         # the lightning scene that's on now
+        self._strikes = 0          # how many strikes it has had, when the next one comes, and the light that had the last
+        self._next_strike = 0.0
+        self._struck = None
         self._last_sent = 0.0      # when the last command went out, and the soonest the next one may
         self._next_send = 0.0
 
@@ -284,25 +292,18 @@ class Lights:
     # -- scenes --------------------------------------------------------------
 
     def set_scene(self, name):
-        """Asks for a scene by its name; it's sent in the background. Raises ValueError for one that doesn't exist or
-        is turned off. Returns None, or why the lights didn't change."""
+        """Asks for a scene by its name; it's sent in the background. Raises ValueError for one that doesn't exist. Returns
+        None, or why the lights didn't change."""
         scene = next((s for s in self.scenes if s['name'] == name), None)
         if not scene:
             raise ValueError(f'Unknown light scene: {name}')
-        effect = scene.get('effect')
-        if effect and not self.config['lightning']:
-            raise ValueError('The lightning effect is turned off.')
         if not self.connected:
             reason = self.reason or "Homey can't be reached."
             _log.warning('Lights: scene %s not set -- %s', name, reason)
             return reason
         with self._wake:
-            if effect:
-                if not self._flashing and self._wanted is None:  # (pressed again while it flashes: once is enough)
-                    self._wanted = (scene, False)
-            else:
-                self.scene = name
-                self._wanted = (scene, False)
+            self.scene = name
+            self._wanted = (scene, False)
             self._wake.notify()
         return None
 
@@ -318,21 +319,27 @@ class Lights:
     def _work(self):
         while True:
             with self._wake:
-                self._flashing = False
                 while self._wanted is None:
-                    self._wake.wait()
-                (scene, only_changes), self._wanted = self._wanted, None
-                self._flashing = 'effect' in scene
+                    wait = self._next_strike - time.monotonic() if self._storm else None
+                    if wait is not None and wait <= 0:
+                        break
+                    self._wake.wait(wait)
+                wanted, self._wanted = self._wanted, None
             try:
-                if self._flashing:
-                    if not self._lightning():
-                        continue
-                    fixed = [s for s in self.scenes if 'effect' not in s]
-                    scene = self._base or next((s for s in fixed if s['name'] == DEFAULT_SCENE), fixed[0])
-                self._base = scene
-                self._show(scene, only_changes)
+                if wanted:
+                    scene, only_changes = wanted
+                    self._storm = scene if 'effect' in scene and self.config['lightning'] else None
+                    self._strikes = 0
+                    self._show(scene, only_changes)
+                    self._next_strike = time.monotonic() + LIGHTNING['first']
+                elif self.connected and self._strike():
+                    self._strikes += 1
+                    self._next_strike = time.monotonic() + LIGHTNING['gap'] * self._strikes
+                else:
+                    self._next_strike = time.monotonic() + STRIKE_RETRY
             except Exception:  # noqa: BLE001 -- the lights must never take anything else down
-                _log.exception('Lights: a scene failed: %s', scene)
+                _log.exception('Lights: a scene failed: %s', wanted or self._storm)
+                self._storm = None
 
     def _show(self, scene, only_changes=False):
         # One capability at a time across all the lights, so they change together rather than one after the other.
@@ -340,16 +347,13 @@ class Lights:
                    for capability, value in scene_commands(scene) for light in self.config['ids']
                    if not (only_changes and self._sent.get((light, capability)) == value))
 
-    def _lightning(self):
-        last = None
-        for _ in range(random.randint(*LIGHTNING['flashes'])):
-            light = random.choice([i for i in self.config['ids'] if i != last] or self.config['ids'])
-            last = light
-            for capability, value in (('light_mode', 'temperature'), ('light_temperature', LIGHTNING['temperature']),
-                                      ('dim', LIGHTNING['dim']), ('dim', LIGHTNING['dark'])):
-                if not self._send(light, capability, value, LIGHTNING_GAP):
-                    return False
-        return True
+    def _strike(self):
+        ids = self.config['ids']
+        light = self._struck = random.choice([i for i in ids if i != self._struck] or ids)
+        flash = [('dim', LIGHTNING['dim']), ('dim', LIGHTNING['dark'])] * random.randint(*LIGHTNING['flashes'])
+        return (all(self._send(light, capability, value, LIGHTNING_GAP) for capability, value in
+                    [('light_mode', 'temperature'), ('light_temperature', LIGHTNING['temperature']), *flash])
+                and self._show(self._storm, only_changes=True))  # (what's different now is that one light)
 
     def _send(self, light, capability, value, gap=COMMAND_GAP):
         """One command, no sooner than `gap` after the one before. False: stop here (a newer scene is waiting, or the
@@ -378,8 +382,7 @@ class Lights:
         return {
             'setUp': self.set_up, 'connected': self.connected, 'reason': None if self.connected else self.reason, 'scene': self.scene,
             'lights': len(self.config['ids']), 'problem': id_problem(self.config['ids']),
-            'scenes': [{**s, 'color': _swatch(s)} for s in self.scenes
-                       if 'effect' not in s or self.config['lightning']],
+            'scenes': [{**s, 'color': _swatch(s)} for s in self.scenes],
         }
 
 
@@ -402,7 +405,7 @@ def start():
 
 def set_scene(name):
     """Sets the room's lights to one of the scenes. Never waits and never fails because of Homey: returns None, or why the lights
-    didn't change. ValueError only for a scene that doesn't exist (or lightning turned off)."""
+    didn't change. ValueError only for a scene that doesn't exist."""
     return _lights.set_scene(name) if _lights else "The lights aren't set up on the Pi."
 
 

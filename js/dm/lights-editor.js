@@ -89,7 +89,7 @@ export function openLightsEditor(state) {
           </div>
           ${isWhite(s) ? slider('temperature', 'Warmth') : slider('hue', 'Colour') + slider('saturation', 'Strength')}
           ${slider('dim', 'Brightness')}
-          ${s.effect ? '<div class="dm-hint">Lightning strikes on top of this light: one light flashes pale yellow, every 20 seconds at first, then 40, then every minute. No strikes while you edit.</div>'
+          ${s.effect ? '<div class="dm-hint">Lightning strikes on top of this light: one light flashes pale yellow, every 20 seconds at first, then 40, then after 1 minute, 2 minutes, 3 minutes… No strikes while you edit.</div>'
     : '<div><button class="dm-btn small danger" data-do="delete">Delete scene</button></div>'}
         </div>
       </div>`;

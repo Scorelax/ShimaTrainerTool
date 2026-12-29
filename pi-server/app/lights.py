@@ -51,9 +51,10 @@ SCENES = {
 }
 # A strike: ONE of the lights (never the same twice in a row) flashes pale yellow 2-3 times and goes back to the scene's own
 # light; the others don't change. The first comes `first` seconds after the scene is set, then one every 20 seconds for the
-# first 2 minutes, every 40 for the next 5, and every minute from there on until another scene is set: a good start that
-# doesn't get annoying (the user's call, 2026-12-29). `waits`: (until this many seconds in, seconds between two strikes).
-LIGHTNING = {'first': 2, 'waits': ((2 * 60, 20), (7 * 60, 40), (float('inf'), 60)), 'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01,
+# first 2 minutes and every 40 for the next 5; from there on the waits are 1, 2, 3... minutes, until another scene is set: a
+# good start that doesn't get annoying (the user's call, 2026-12-29). `waits`: (until this many seconds in, seconds between
+# two strikes); `grow`: after those, how much longer each wait is than the one before.
+LIGHTNING = {'first': 2, 'waits': ((2 * 60, 20), (7 * 60, 40)), 'grow': 60, 'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01,
              'hue': 0.15, 'saturation': 0.35}
 STRIKE_RETRY = 10  # seconds until a strike that Homey wasn't there for is tried again
 
@@ -261,6 +262,7 @@ class Lights:
         self._storm = None         # the lightning scene that's on now
         self._storm_start = 0.0    # when it was set, when the next strike comes, and the light that had the last
         self._next_strike = 0.0
+        self._late = 0             # strikes since the growing waits began
         self._struck = None
         self._last_sent = 0.0      # when the last command went out, and the soonest the next one may
         self._next_send = 0.0
@@ -388,11 +390,16 @@ class Lights:
                     if 'effect' in scene and self.config['lightning']:
                         self._storm = scene
                         self._storm_start = time.monotonic()
+                        self._late = 0
                         self._next_strike = self._storm_start + LIGHTNING['first']
                     continue
                 now = time.monotonic()
                 if self.connected and self._strike():
-                    self._next_strike = now + next(w for until, w in LIGHTNING['waits'] if now - self._storm_start < until)
+                    wait = next((w for until, w in LIGHTNING['waits'] if now - self._storm_start < until), None)
+                    if wait is None:
+                        self._late += 1
+                        wait = LIGHTNING['grow'] * self._late
+                    self._next_strike = now + wait
                 else:
                     self._next_strike = time.monotonic() + STRIKE_RETRY
             except Exception:  # noqa: BLE001 -- the lights must never take anything else down

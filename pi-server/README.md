@@ -131,6 +131,36 @@ question, the lookups it made, the answer and its cost: `data/assistant-log.json
 When a DM console feature changes, update `assistant/dm-handbook.md` with it —
 it's the assistant's map of the console (it searches the code for the rest).
 
+### The room's lights (Hue through Homey Pro)
+
+The DM console's 💡 Lights button sets the Hue lights to a scene (`app/lights.py`) over MQTT, through the MQTT Server app
+on a Homey Pro on the same network. Without the file below the button isn't there and nothing connects.
+
+```bash
+cd ~/pokemon-dnd/pi-server && .venv/bin/pip install -r requirements.txt   # the paho-mqtt package
+mkdir -p ~/.config && touch ~/.config/pokedex-lights.env
+chmod 600 ~/.config/pokedex-lights.env    # only your own user can read it
+nano ~/.config/pokedex-lights.env         # the lines below, with your own values
+```
+
+```ini
+HOMEY_MQTT_HOST=<Homey's address>
+HOMEY_MQTT_PORT=1883
+HOMEY_MQTT_USERNAME=<user>
+HOMEY_MQTT_PASSWORD=<password>
+HOMEY_LIGHT_IDS=<device id>,<device id>
+LIGHTS_LIGHTNING=1
+```
+
+`LIGHTS_LIGHTNING=0` turns the lightning effect off. The app reads the file as it starts, so restart it after a change
+(`sudo systemctl restart pokedex`). None of this belongs in the repo.
+
+Try the scenes: `.venv/bin/python scripts/test_lights.py` (all of them, 4 seconds each), `... test_lights.py kamp skog`
+(just those), or `... test_lights.py --list` (what the lights can do and their values now; changes nothing).
+
+The scenes are the `SCENES` table at the top of `app/lights.py`. A new one is one new line; its button comes by itself.
+Problems are in the log: `journalctl -u pokedex | grep Lights`.
+
 ### Backups (nightly)
 
 From `crontab -e` (user `scorelax` on the live Pi):

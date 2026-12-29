@@ -1847,6 +1847,16 @@ export class DmAPI {
     return (await DmAPI._post('assistant', { conversation, message }, 'Asking ShimAI')).data;
   }
 
+  /** The room's Hue lights (pi-server/app/lights.py): {setUp, connected, reason, scene, scenes: [{name, label, color}]}. */
+  static async lights() {
+    return (await (await fetch(`${API_CONFIG.baseUrl}/dm/lights`)).json()).data;
+  }
+
+  /** Sets a light scene -> the same as lights(). Throws with the reason when the lights can't be reached. */
+  static async setLights(scene) {
+    return (await DmAPI._post('lights', { scene }, 'Setting the lights')).data;
+  }
+
   static async _post(path, body, what) {
     const res = await fetch(`${API_CONFIG.baseUrl}/dm/${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

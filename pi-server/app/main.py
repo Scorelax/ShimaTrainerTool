@@ -17,11 +17,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, assistant, db, gamedata, live, media, routes_pokemon, routes_trainer, routes_gamedata, routes_music, routes_combat, routes_dm, species, sprite_previews, image_copies
+from . import admin, assistant, db, gamedata, lights, live, media, routes_pokemon, routes_trainer, routes_gamedata, routes_music, routes_combat, routes_dm, species, sprite_previews, image_copies
 
 app = FastAPI(title='Pokemon DnD Trainer Tool API')
 
 db.init()
+lights.start()  # the room's Hue lights through Homey (in the background; does nothing where they aren't set up)
 
 
 # Binary media: self-uploaded MP4 sprites, evolution videos, the splashes,
@@ -305,6 +306,24 @@ def dm_save_display_scene(payload: dict):
     finally:
         conn.close()
     return JSONResponse({'status': 'success'})
+
+
+@app.get('/api/dm/lights')
+def dm_lights():
+    """The room's lights: whether they're set up and reachable, and their scenes (lights.py)."""
+    return JSONResponse({'status': 'success', 'data': lights.status()})
+
+
+@app.post('/api/dm/lights')
+def dm_set_lights(payload: dict):
+    """Sets a light scene ({scene: name}) -- sent in the background, so this never waits for Homey."""
+    try:
+        reason = lights.set_scene(str(payload.get('scene') or ''))
+    except ValueError as e:
+        reason = str(e)
+    if reason:
+        return JSONResponse({'status': 'error', 'error': reason})
+    return JSONResponse({'status': 'success', 'data': lights.status()})
 
 
 @app.post('/api/dm/pokemon-image')

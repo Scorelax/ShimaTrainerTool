@@ -1,0 +1,280 @@
+"""The room's Hue lights, set to match the game through Homey Pro's MQTT Server app (the user's ask, 2026-12-29).
+
+set_scene(name) is all the rest of the app needs: it only hands the scene to a worker thread and returns at once, so the
+app never waits for Homey. One MQTT connection is kept open and reconnects by itself; while Homey can't be reached a
+scene is refused with the reason, logged, and everything else carries on.
+
+The address, the login and the lights' device ids are never in the code (the repo is public): they're read from
+~/.config/pokedex-lights.env (chmod 600; another place: env LIGHTS_ENV_FILE), or from the environment, which wins:
+
+    HOMEY_MQTT_HOST=...            Homey's address
+    HOMEY_MQTT_PORT=1883
+    HOMEY_MQTT_USERNAME=...
+    HOMEY_MQTT_PASSWORD=...
+    HOMEY_LIGHT_IDS=id1,id2,...    one or more lights, in the order they hang
+    LIGHTS_LIGHTNING=1             0 turns the lightning effect off
+
+Without them the lights are simply off: no connection, and no button in the DM console. To try the scenes out:
+scripts/test_lights.py.
+"""
+import json
+import logging
+import os
+import random
+import threading
+import time
+
+# ---------------------------------------------------------------------------
+# The scenes -- everything to adjust is here. A new scene is one new line: it gets its button in the DM console by itself.
+#   label                                the button's text
+#   dim                                  brightness, 0-1
+#   hue + saturation                     a colour. hue goes round the colour circle: 0 red, 0.08 orange, 0.17 yellow,
+#                                        0.33 green, 0.5 cyan, 0.67 blue, 0.78 purple, 0.9 pink, 1 red again.
+#   temperature                          instead of a colour: white, 0 cold - 1 warm
+#   effect                               'lightning' (below) instead of a fixed light
+# ---------------------------------------------------------------------------
+SCENES = {
+    'normal':  {'label': '💡 Normal',    'dim': 0.60, 'temperature': 0.80},
+    'kamp':    {'label': '⚔️ Battle',    'dim': 0.90, 'hue': 0.00, 'saturation': 1.00},
+    'hule':    {'label': '🕳️ Cave',      'dim': 0.20, 'hue': 0.70, 'saturation': 1.00},
+    'magi':    {'label': '✨ Magic',     'dim': 0.50, 'hue': 0.78, 'saturation': 0.90},
+    'skog':    {'label': '🌲 Forest',    'dim': 0.40, 'hue': 0.33, 'saturation': 0.90},
+    'taverna': {'label': '🍺 Tavern',    'dim': 0.50, 'hue': 0.08, 'saturation': 0.90},
+    'lyn':     {'label': '⚡ Lightning', 'effect': 'lightning'},
+}
+# 2-3 cold white flashes, each on one of the lights (never the same twice in a row), then back to the scene before.
+LIGHTNING = {'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01, 'temperature': 0.0}
+DEFAULT_SCENE = 'normal'  # what lightning goes back to when no scene has been set yet
+
+# Seconds between two commands. A Hue bridge takes about 10 a second for all its lights together.
+COMMAND_GAP = 0.10
+LIGHTNING_GAP = 0.30
+CONNECT_TIMEOUT = 5
+KEEPALIVE = 30
+
+ENV_FILE = os.path.expanduser(os.environ.get('LIGHTS_ENV_FILE', '~/.config/pokedex-lights.env'))
+_log = logging.getLogger('uvicorn.error.lights')  # (uvicorn's own log: journalctl -u pokedex)
+
+
+def read_config():
+    """{host, port, username, password, ids, lightning} from the env file and the environment."""
+    values = {}
+    try:
+        with open(ENV_FILE, encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, value = line.split('=', 1)
+                    value = value.strip()
+                    if len(value) > 1 and value[0] == value[-1] and value[0] in '"\'':
+                        value = value[1:-1]
+                    values[key.strip()] = value
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeDecodeError) as e:
+        _log.warning('Lights: could not read %s: %s', ENV_FILE, e)
+
+    def get(key, default=''):
+        return os.environ.get(key, values.get(key, default))
+    try:
+        port = int(get('HOMEY_MQTT_PORT') or 1883)
+    except ValueError:
+        _log.warning('Lights: HOMEY_MQTT_PORT is not a number -- using 1883')
+        port = 1883
+    return {
+        'host': get('HOMEY_MQTT_HOST').strip(), 'port': port,
+        'username': get('HOMEY_MQTT_USERNAME'), 'password': get('HOMEY_MQTT_PASSWORD'),
+        'ids': [i.strip() for i in get('HOMEY_LIGHT_IDS').split(',') if i.strip()],
+        'lightning': get('LIGHTS_LIGHTNING', '1').strip().lower() not in ('0', 'false', 'no', 'off'),
+    }
+
+
+def scene_commands(scene):
+    """[(capability, value)] of a fixed scene, in the order they're sent."""
+    if 'temperature' in scene:
+        light = [('light_mode', 'temperature'), ('light_temperature', scene['temperature'])]
+    else:
+        light = [('light_mode', 'color'), ('light_hue', scene['hue']), ('light_saturation', scene['saturation'])]
+    return [('onoff', True), *light, ('dim', scene['dim'])]
+
+
+class Lights:
+    def __init__(self, config):
+        self.config = config
+        self.scene = None          # the fixed scene asked for last (lightning goes back to it)
+        self.reason = None         # why there's no connection, in words
+        self._client = None
+        self._wanted = None        # the scene the worker takes next; a newer one replaces it
+        self._wake = threading.Condition()
+        self._flashing = False
+        self._last_sent = 0.0      # when the last command went out, and the soonest the next one may
+        self._next_send = 0.0
+
+    # -- the connection ------------------------------------------------------
+
+    def start(self):
+        """Connects in the background. False when the lights aren't set up here."""
+        c = self.config
+        if not c['host'] or not c['ids']:
+            self.reason = "The lights aren't set up on the Pi."
+            return False
+        try:
+            import paho.mqtt.client as mqtt
+        except ImportError:
+            self.reason = "The lights can't be used yet: the paho-mqtt package is missing on the Pi."
+            _log.warning('Lights: %s', self.reason)
+            return False
+        self.reason = "Homey hasn't answered yet."
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        if c['username']:
+            client.username_pw_set(c['username'], c['password'])
+        client.connect_timeout = CONNECT_TIMEOUT
+        client.reconnect_delay_set(min_delay=1, max_delay=60)
+        client.on_connect = self._on_connect
+        client.on_connect_fail = lambda *_: self._down("Homey can't be reached.")
+        client.on_disconnect = self._on_disconnect
+        self._client = client
+        try:
+            client.connect_async(c['host'], c['port'], keepalive=KEEPALIVE)
+        except ValueError as e:
+            self.reason = f"Homey's address isn't right: {e}"
+            _log.warning('Lights: %s', self.reason)
+            self._client = None
+            return False
+        client.loop_start()
+        threading.Thread(target=self._work, name='lights', daemon=True).start()
+        return True
+
+    def _on_connect(self, _client, _userdata, _flags, code, _properties):
+        if code.is_failure:
+            self._down(f'Homey refused the connection: {code}.')
+            return
+        self.reason = None
+        _log.info('Lights: connected to Homey')
+
+    def _on_disconnect(self, *_):
+        if self.reason is None:  # (a refused login is closed too -- its own reason stays)
+            self._down('Lost the connection to Homey.')
+
+    def _down(self, reason):
+        if self.reason != reason:  # (tried again up to once a minute: said once, not every time)
+            _log.warning('Lights: %s Trying again in the background.', reason)
+        self.reason = reason
+
+    @property
+    def set_up(self):
+        return self._client is not None
+
+    @property
+    def connected(self):
+        return bool(self._client and self._client.is_connected())
+
+    # -- scenes --------------------------------------------------------------
+
+    def set_scene(self, name):
+        """Asks for a scene (a key of SCENES); it's sent in the background. Raises ValueError for one that doesn't exist or
+        is turned off. Returns None, or why the lights didn't change."""
+        scene = SCENES.get(name)
+        if not scene:
+            raise ValueError(f'Unknown light scene: {name}')
+        effect = scene.get('effect')
+        if effect and not self.config['lightning']:
+            raise ValueError('The lightning effect is turned off.')
+        if not self.connected:
+            reason = self.reason or "Homey can't be reached."
+            _log.warning('Lights: scene %s not set -- %s', name, reason)
+            return reason
+        with self._wake:
+            if effect:
+                if not self._flashing and self._wanted is None:  # (pressed again while it flashes: once is enough)
+                    self._wanted = name
+            else:
+                self.scene = name
+                self._wanted = name
+            self._wake.notify()
+        return None
+
+    def _work(self):
+        while True:
+            with self._wake:
+                self._flashing = False
+                while self._wanted is None:
+                    self._wake.wait()
+                name, self._wanted = self._wanted, None
+                self._flashing = 'effect' in SCENES[name]
+            try:
+                if self._flashing:
+                    if not self._lightning():
+                        continue
+                    name = self.scene or DEFAULT_SCENE
+                self._show(SCENES[name])
+            except Exception:  # noqa: BLE001 -- the lights must never take anything else down
+                _log.exception('Lights: scene %s failed', name)
+
+    def _show(self, scene):
+        # One capability at a time across all the lights, so they change together rather than one after the other.
+        return all(self._send(light, capability, value)
+                   for capability, value in scene_commands(scene) for light in self.config['ids'])
+
+    def _lightning(self):
+        last = None
+        for _ in range(random.randint(*LIGHTNING['flashes'])):
+            light = random.choice([i for i in self.config['ids'] if i != last] or self.config['ids'])
+            last = light
+            for capability, value in (('light_mode', 'temperature'), ('light_temperature', LIGHTNING['temperature']),
+                                      ('dim', LIGHTNING['dim']), ('dim', LIGHTNING['dark'])):
+                if not self._send(light, capability, value, LIGHTNING_GAP):
+                    return False
+        return True
+
+    def _send(self, light, capability, value, gap=COMMAND_GAP):
+        """One command, no sooner than `gap` after the one before. False: stop here (a newer scene is waiting, or the
+        connection is gone)."""
+        with self._wake:
+            while (wait := max(self._next_send, self._last_sent + gap) - time.monotonic()) > 0 and self._wanted is None:
+                self._wake.wait(wait)
+            if self._wanted is not None:
+                return False
+        if not self.connected:
+            _log.warning('Lights: stopped halfway -- %s', self.reason or 'no connection to Homey')
+            return False
+        # qos 0: a command that doesn't get through is dropped, never delivered late on top of a newer scene
+        self._client.publish(f'homey/devices/{light}/capabilities/{capability}', json.dumps(value), qos=0, retain=False)
+        self._last_sent = time.monotonic()
+        self._next_send = self._last_sent + gap
+        return True
+
+    def status(self):
+        """For the DM console: {setUp, connected, reason, scene, scenes: [{name, label, color}]}."""
+        return {
+            'setUp': self.set_up, 'connected': self.connected, 'reason': None if self.connected else self.reason, 'scene': self.scene,
+            'scenes': [{'name': n, 'label': s['label'], 'color': _swatch(s)} for n, s in SCENES.items()
+                       if 'effect' not in s or self.config['lightning']],
+        }
+
+
+def _swatch(scene):
+    """The scene's colour on its button (css)."""
+    if 'hue' in scene:
+        return f"hsl({round(scene['hue'] * 360)} {round(scene['saturation'] * 100)}% 55%)"
+    return '#ffd9a0' if scene.get('temperature', 0) >= 0.5 else '#dfeaff'
+
+
+_lights = None
+
+
+def start():
+    """Called once as the server starts (main.py)."""
+    global _lights
+    _lights = Lights(read_config())
+    _lights.start()
+
+
+def set_scene(name):
+    """Sets the room's lights to one of SCENES. Never waits and never fails because of Homey: returns None, or why the lights
+    didn't change. ValueError only for a scene that doesn't exist (or lightning turned off)."""
+    return _lights.set_scene(name) if _lights else "The lights aren't set up on the Pi."
+
+
+def status():
+    return _lights.status() if _lights else {'setUp': False, 'connected': False, 'reason': None, 'scene': None, 'scenes': []}

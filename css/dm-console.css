@@ -37,6 +37,17 @@ body.dm-console {
 .dm-status .dm-status-turn { color: var(--dm-gold); font-weight: 700; }
 .dm-topbar-widgets { display: flex; gap: 0.6rem; align-items: center; }
 
+/* The room's lights (lights.js) */
+.dm-lights { position: relative; }
+.dm-lights-btn { padding: 0.3rem 0.7rem; border-radius: 9px; cursor: pointer; font: inherit; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dm-line); color: var(--dm-text); white-space: nowrap; }
+.dm-lights-btn:hover { border-color: rgba(255, 215, 0, 0.45); }
+.dm-lights-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 310px; padding: 0.7rem; background: var(--dm-panel-2); border: 1px solid var(--dm-line); border-radius: 12px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.6); }
+.dm-lights-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+.dm-lights-grid button { padding: 0.55rem 0.6rem; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 700; text-align: left; color: var(--dm-text); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dm-line); border-left: 5px solid var(--light, #fff); }
+.dm-lights-grid button:hover { background: rgba(255, 255, 255, 0.12); }
+.dm-lights-grid button.active { border-color: var(--light, #fff); box-shadow: 0 0 10px -3px var(--light, #fff); }
+.dm-lights-off { margin-bottom: 0.5rem; font-size: 0.8rem; color: #ffb27a; }
+
 /* ---- Module rail ---- */
 .dm-rail {
   grid-area: rail; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem 0.4rem;

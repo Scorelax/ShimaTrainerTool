@@ -1,0 +1,38 @@
+// DM console -- the 💡 in the top bar: the light scenes for the Hue lights over the table (the user's ask, 2026-12-29). In
+// the top bar rather than a module, so a scene is two clicks away whatever the DM has open. The scenes and their colours
+// are the Pi's (pi-server/app/lights.py SCENES); without the lights set up there, there's no button.
+import { DmAPI } from '../api.js';
+import { escapeHtml, toast } from './dm-common.js';
+
+export async function initLights(box) {
+  let state = await DmAPI.lights().catch(() => null);
+  if (!state?.setUp) return;
+  box.innerHTML = '<button class="dm-lights-btn" title="The room\'s lights">💡 Lights</button><div class="dm-lights-pop" hidden></div>';
+  box.hidden = false;
+  const pop = box.querySelector('.dm-lights-pop');
+
+  const draw = () => {
+    pop.innerHTML = `${state.connected ? '' : `<div class="dm-lights-off">${escapeHtml(state.reason || "Homey can't be reached.")}</div>`}
+      <div class="dm-lights-grid">${state.scenes.map(s => `
+        <button data-scene="${escapeHtml(s.name)}" class="${s.name === state.scene ? 'active' : ''}" style="--light:${escapeHtml(s.color)}">${escapeHtml(s.label)}</button>`).join('')}</div>`;
+  };
+  const refresh = async () => { state = await DmAPI.lights().catch(() => null) || state; draw(); };
+  const outside = (e) => { if (!box.contains(e.target)) close(); };
+  const close = () => { pop.hidden = true; document.removeEventListener('pointerdown', outside, true); };
+
+  box.querySelector('.dm-lights-btn').addEventListener('click', () => {
+    if (!pop.hidden) { close(); return; }
+    pop.hidden = false;
+    document.addEventListener('pointerdown', outside, true);
+    draw();
+    refresh(); // (another console may have set one, or Homey gone away)
+  });
+  pop.addEventListener('click', async (e) => {
+    const scene = e.target.closest('[data-scene]')?.dataset.scene;
+    if (!scene) return;
+    try {
+      state = await DmAPI.setLights(scene);
+      draw();
+    } catch (err) { toast(`Lights: ${err.message}`); refresh(); }
+  });
+}

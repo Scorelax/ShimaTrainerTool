@@ -46,6 +46,13 @@ body.dm-console {
 .dm-lights-grid button { padding: 0.55rem 0.6rem; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 700; text-align: left; color: var(--dm-text); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dm-line); border-left: 5px solid var(--light, #fff); }
 .dm-lights-grid button:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-lights-grid button.active { border-color: var(--light, #fff); box-shadow: 0 0 10px -3px var(--light, #fff); }
+.dm-lights-btn.off { opacity: 0.5; }
+.dm-lights-switch { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.6rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; }
+.dm-lights-switch input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 42px; height: 24px; margin: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.18); cursor: pointer; transition: background 0.15s; }
+.dm-lights-switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.dm-lights-switch input:checked { background: #27ae60; }
+.dm-lights-switch input:checked::after { left: 21px; }
+.dm-lights-grid button:disabled { opacity: 0.4; cursor: default; }
 /* EDITOR (lights-editor.js) */
 .dm-lights-edit { width: 100%; margin-top: 0.6rem; }
 .dm-led { display: flex; flex-wrap: wrap; gap: 1rem; min-height: 330px; }

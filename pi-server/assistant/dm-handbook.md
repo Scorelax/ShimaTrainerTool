@@ -299,9 +299,11 @@ Kept on the Pi, so a reload or a second laptop shows the same time.
 ## The room's lights (💡 in the top bar)
 **💡 Lights** in the top bar (only there when the Pi has the lights set up) opens the light scenes for the Hue lights over
 the table: Normal, Battle, Cave, Magic, Forest, Tavern, and Lightning. Lightning has its own colour, and one light at a time
-flashes white over it: a couple of seconds after it's set, then after 1 minute, then 2, 3 and so on, until another scene is
-set (Lightning clicked again starts over from the first flash). A click changes the lights at once; the scene set last is marked. If Homey (the smart-home box they go through) can't be
-reached, the panel says so and nothing else is affected. Scenes are only set by hand. **✎ Edit scenes** in the panel (there
+flashes pale yellow over it: a couple of seconds after it's set, then every 20 seconds for 2 minutes, every 40 for the next
+5, and every minute after that, until another scene is set (Lightning clicked again starts over from the first flash). A click changes the lights at once; the scene set last is marked. If Homey (the smart-home box they go through) can't be
+reached, the panel says so and nothing else is affected. Scenes are only set by hand. The
+**On / Off switch** at the top of the panel: off, the app sends the lights nothing (they stay as they are, also after a
+restart) and the scene buttons are greyed out. **✎ Edit scenes** in the panel (there
 while the colours are being tried out) changes them: pick a scene, then its name, Colour or White (a switch: each keeps its own settings), and the sliders -- the
 lights follow along and it saves by itself; **＋ New scene**, **Delete scene**, and **Back to the start scenes** (undoes every
 change). Until something is changed there, the scenes are the table in pi-server/app/lights.py; the setup is in

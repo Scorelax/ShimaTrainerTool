@@ -13,9 +13,11 @@ export async function initLights(box) {
   const pop = box.querySelector('.dm-lights-pop');
 
   const draw = () => {
-    pop.innerHTML = `${state.problem ? `<div class="dm-lights-off">${escapeHtml(state.problem)}</div>` : ''}${state.connected ? '' : `<div class="dm-lights-off">${escapeHtml(state.reason || "Homey can't be reached.")}</div>`}
+    box.querySelector('.dm-lights-btn').classList.toggle('off', !state.on);
+    pop.innerHTML = `<label class="dm-lights-switch"><span>${state.on ? 'On' : 'Off -- the app leaves the lights alone'}</span><input type="checkbox" role="switch" ${state.on ? 'checked' : ''}></label>
+      ${state.problem ? `<div class="dm-lights-off">${escapeHtml(state.problem)}</div>` : ''}${state.connected ? '' : `<div class="dm-lights-off">${escapeHtml(state.reason || "Homey can't be reached.")}</div>`}
       <div class="dm-lights-grid">${state.scenes.map(s => `
-        <button data-scene="${escapeHtml(s.name)}" class="${s.name === state.scene ? 'active' : ''}" style="--light:${escapeHtml(s.color)}">${escapeHtml(s.label)}</button>`).join('')}</div>
+        <button data-scene="${escapeHtml(s.name)}" ${state.on ? '' : 'disabled'} class="${s.name === state.scene ? 'active' : ''}" style="--light:${escapeHtml(s.color)}">${escapeHtml(s.label)}</button>`).join('')}</div>
       <button class="dm-btn small dm-lights-edit" data-edit>✎ Edit scenes</button>`; // EDITOR
   };
   const refresh = async () => { state = await DmAPI.lights().catch(() => null) || state; draw(); };
@@ -29,6 +31,11 @@ export async function initLights(box) {
     draw();
     refresh(); // (another console may have set one, or Homey gone away)
   });
+  pop.addEventListener('change', async (e) => {
+    if (!e.target.matches('.dm-lights-switch input')) return;
+    try { state = await DmAPI.switchLights(e.target.checked); draw(); } catch (err) { toast(`Lights: ${err.message}`); refresh(); }
+  });
+  draw();
   pop.addEventListener('click', async (e) => {
     if (e.target.closest('[data-edit]')) { close(); await refresh(); openLightsEditor(state); return; } // EDITOR
     const scene = e.target.closest('[data-scene]')?.dataset.scene;

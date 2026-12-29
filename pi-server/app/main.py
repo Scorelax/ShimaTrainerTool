@@ -329,7 +329,10 @@ def dm_light_scenes(payload: dict):
 
 @app.post('/api/dm/lights')
 def dm_set_lights(payload: dict):
-    """Sets a light scene ({scene: name}) -- sent in the background, so this never waits for Homey."""
+    """Sets a light scene ({scene: name}) -- sent in the background, so this never waits for Homey. {on: false}: the lights
+    are left alone until {on: true}."""
+    if 'on' in payload:
+        return JSONResponse({'status': 'success', 'data': lights.switch(payload['on'] is True)})
     try:
         reason = lights.set_scene(str(payload.get('scene') or ''))
     except ValueError as e:

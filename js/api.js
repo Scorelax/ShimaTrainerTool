@@ -1858,6 +1858,11 @@ export class DmAPI {
     return (await DmAPI._post('lights', { scene }, 'Setting the lights')).data;
   }
 
+  /** The switch: off, the app leaves the lights alone -> the same as lights(). */
+  static async switchLights(on) {
+    return (await DmAPI._post('lights', { on }, 'Switching the lights')).data;
+  }
+
   // EDITOR (js/dm/lights-editor.js): the light scenes changed in the console (null: back to the Pi's own table), and one
   // shown on the lights while it's being adjusted.
   static async saveLightScenes(scenes) {

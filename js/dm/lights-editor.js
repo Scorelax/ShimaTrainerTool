@@ -89,7 +89,7 @@ export function openLightsEditor(state) {
           </div>
           ${isWhite(s) ? slider('temperature', 'Warmth') : slider('hue', 'Colour') + slider('saturation', 'Strength')}
           ${slider('dim', 'Brightness')}
-          ${s.effect ? '<div class="dm-hint">Lightning strikes on top of this light: one light flashes white, then again after 1 minute, 2 minutes, 3 minutes… No strikes while you edit.</div>'
+          ${s.effect ? '<div class="dm-hint">Lightning strikes on top of this light: one light flashes pale yellow, every 20 seconds at first, then 40, then every minute. No strikes while you edit.</div>'
     : '<div><button class="dm-btn small danger" data-do="delete">Delete scene</button></div>'}
         </div>
       </div>`;
@@ -152,6 +152,6 @@ export function openLightsEditor(state) {
     await saving;
     if (previewTimer) { clearTimeout(previewTimer); shown = scenes[picked]; if (!shown.effect) show(); }
     // Left on the lightning scene: its strikes start now (a preview is only the light)
-    if (shown?.effect) await DmAPI.setLights(shown.name).catch(err => toast(`Lights: ${err.message}`));
+    if (shown?.effect && state.on) await DmAPI.setLights(shown.name).catch(err => toast(`Lights: ${err.message}`));
   });
 }

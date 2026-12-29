@@ -240,6 +240,10 @@ After a PvE battle ends: who was defeated, caught or got away, and what to hand 
 trainers' teams, loot and money into their inventories, straight away (pushed live to their phones). **XP** is
 DM-only and given here or in the Party module. A dot on the tab means the last battle's post battle isn't done yet.
 The Experience section lists each player trainer in the battle and only their Pokémon that fought (with pictures);
+each row shows the XP before the battle, the box to give XP, the XP after it with what was given in brackets, e.g.
+6,550 (+50), and a bar of the XP they have now with "X XP until level Y" (or that they're ready to level up). **Save
+XP** gives it and notes it on the battle, so what was given can be checked later, also under Previous battles (battles
+from before 2026-12-29 have nothing noted). Saved too much? Type a minus number and save again.
 **💥 Show impact** on any of them (or on a name in the Defeated / Caught / Fainted tags at the top) opens what that
 creature did in the battle: moves used (hits, misses, damage), damage dealt per target (with KOs), damage taken per
 attacker (plus burns, weather...), healing, and its log lines round by round -- read from the battle's whole log file.

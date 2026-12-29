@@ -47,7 +47,7 @@ import {
   levelFromXp, ROUND_SECONDS, ENCOUNTER_TEMPLATES, TRAINER_ARCHETYPES, STAT_METHODS,
   encounterPool, generateEncounter, generateTrainer, rangePick, evolutionStage, STAGE_LABEL,
 } from './encounter-rules.js';
-import { xpOrStart } from './xp.js';
+import { xpOrStart, xpBarHtml } from './xp.js';
 import { openSpeciesInfo } from './species-info.js';
 import { openNpcFromEncounter } from './npcs.js';
 
@@ -1435,6 +1435,8 @@ async function flushEncounter(enc) {
 // dm_battles to look back at later. One opened from there shows the same way, its changes saved on its own record.
 // Who fought shows with their pictures, and each one's 💥 impact -- what it did and what was done to it, from the
 // battle's whole log -- helps the DM hand out the XP.
+// The XP given is noted on the battle (the user's call, 2026-12-29), so it can be checked later: `xpGiven` = {trainers:
+// {name: {before, added}}, pokemon: {"trainer|species": {before, added}}}, lower-case, the species it fought as.
 
 let _after = null; // {last, run, party, list}: the last battle, the encounter in play, the party, the finished battles
 let _afterMode = 'last'; // 'last' | 'previous'
@@ -1742,7 +1744,8 @@ function drawBattle(body, b) {
             <label>Every Pokémon that fought <input class="dm-input dm-inline-num" id="afQuickP" type="number" placeholder="+XP"></label>
             <button class="dm-btn small" id="afQuickPGo">Add</button>
           </div>
-          <div class="dm-after-xp">${s.trainers.map(t => xpCardHtml(t, s)).join('')}</div>
+          ${fromList && !b.xpGiven ? '<div class="dm-hint" style="margin-bottom:0.5rem">No XP was noted for this battle -- the numbers are the XP they have now.</div>' : ''}
+          <div class="dm-after-xp">${s.trainers.map(t => xpCardHtml(t, s, b)).join('')}</div>
           <div class="dm-row" style="justify-content:flex-end;margin-top:0.6rem"><button class="dm-btn primary" id="afXpSave">Save XP</button></div>` : '<div class="dm-hint">No player trainers were in this battle.</div>'}
         </div>
 
@@ -1817,16 +1820,46 @@ function xpOf(rec, species = null) {
   return i < 0 ? 0 : xpOrStart(rec.xp?.pokemon?.[i], rec.pokemon[i].level);
 }
 
-function xpLine(current, add) {
-  const now = current + (Number(add) || 0);
-  const from = levelFromXp(current);
-  const to = levelFromXp(now);
-  return `${now.toLocaleString()} XP${to > from ? ` <span class="dm-after-lvup">↑ level ${to}</span>` : ''}`;
+/** The XP this battle has given a trainer (or, with `p`, the Pokemon that fought as `p`): {before, added}, or null. */
+function xpGiven(b, trainer, p = null) {
+  return (p ? b.xpGiven?.pokemon?.[monKey(trainer, p.speciesName || p.name)] : b.xpGiven?.trainers?.[lower(trainer)]) || null;
+}
+
+/** Saved XP noted on the battle: what they had before its first XP, and all it has given them since. */
+function noteXp(b, trainer, p, { before, xp }) {
+  b.xpGiven = b.xpGiven || { trainers: {}, pokemon: {} };
+  const [box, key] = p ? [b.xpGiven.pokemon, monKey(trainer, p.speciesName || p.name)] : [b.xpGiven.trainers, lower(trainer)];
+  const had = box[key] || { before, added: 0 };
+  had.added += xp - before;
+  if (had.added) box[key] = had; else delete box[key];
+}
+
+/** The Pokemon in the trainer's team that fought as `p`: by its species -- or its nickname, if it has evolved since. */
+function monOf(rec, p) {
+  return rec?.pokemon.find(x => lower(x.name) === lower(p.speciesName || p.name))
+    || rec?.pokemon.find(x => x.nickname && lower(x.nickname) === lower(p.name)) || null;
+}
+
+/** The XP after the battle, with what it gave (what's typed in counted): "6,550 (+50)". */
+function xpAfter(before, added) {
+  const after = Math.max(0, before + added);
+  return `${after.toLocaleString()}${added ? ` <small>(${added > 0 ? '+' : '−'}${Math.abs(added).toLocaleString()})</small>` : ''}`;
+}
+
+/** A row's XP cells: before the battle, the input, after it, and the bar -- which is always the XP they have now. */
+function xpCells(xp, level, given, typed, inputAttr) {
+  const before = given ? given.before : xp;
+  return `
+        <span class="dm-after-before">${before.toLocaleString()}</span>
+        <input class="dm-input" type="number" ${inputAttr} value="${typed ?? ''}" placeholder="+XP"
+          data-cur="${xp}" data-level="${level}" data-before="${before}" data-added="${given?.added || 0}">
+        <span class="dm-after-new">${xpAfter(before, (given?.added || 0) + (Number(typed) || 0))}</span>
+        <span class="dm-after-bar" title="The XP they have now, with what's typed in">${xpBarHtml(xp + (Number(typed) || 0), level)}</span>`;
 }
 
 /** A trainer in the battle and their Pokemon that fought in it (the user's call, 2026-11-19: only those can get XP --
  * a Pokemon outside the active party never fights), each with its picture and its impact. */
-function xpCardHtml(name, s) {
+function xpCardHtml(name, s, b) {
   const rec = trainerRecord(name);
   const level = rec?.trainer?.level || 1;
   const tKey = lower(name);
@@ -1836,36 +1869,32 @@ function xpCardHtml(name, s) {
   const impactBtn = p => (p ? `<button class="dm-btn small" data-impact="${escapeHtml(p.id)}">💥 Show impact</button>` : '<span></span>');
   return `
     <div class="dm-after-xpcard" data-trainer="${escapeHtml(name)}">
-      <div class="dm-after-xprow head" data-cur="${tXp}">
+      <div class="dm-after-xprow labels"><span></span><span></span><span>Before</span><span>Give</span><span>After</span><span>Now</span><span></span></div>
+      <div class="dm-after-xprow head">
         <span class="dm-enc-thumb dm-after-pic" data-img="${escapeHtml(tp?.image || rec?.trainer?.image || '')}"></span>
         <strong>${escapeHtml(name)} <small>Lv ${level}</small></strong>
-        <span>${tXp.toLocaleString()}</span>
-        <input class="dm-input" type="number" data-xp-t value="${_xpAdd.trainers[tKey] ?? ''}" placeholder="+XP">
-        <span class="dm-after-new">${xpLine(tXp, _xpAdd.trainers[tKey])}</span>
+        ${xpCells(tXp, level, xpGiven(b, name), _xpAdd.trainers[tKey], 'data-xp-t')}
         ${impactBtn(tp)}
       </div>
       ${mons.map((p) => {
-        // (by its species -- or its nickname, if it has evolved since)
-        const m = rec?.pokemon.find(x => lower(x.name) === lower(p.speciesName || p.name))
-          || rec?.pokemon.find(x => x.nickname && lower(x.nickname) === lower(p.name));
+        const m = monOf(rec, p);
+        const given = xpGiven(b, name, p);
         const fainted = Number(p.currentHP) <= 0 ? ' · fainted' : '';
         const pic = `<span class="dm-enc-thumb dm-after-pic" data-img="${escapeHtml(p.image || m?.image || '')}"></span>`;
         if (!m) {
           return `
         <div class="dm-after-xprow gone">
-          ${pic}<span>${escapeHtml(p.name)} <small>not in ${escapeHtml(name)}'s team any more</small></span><span></span><span></span><span></span>${impactBtn(p)}
+          ${pic}<span>${escapeHtml(p.name)} <small>not in ${escapeHtml(name)}'s team any more</small></span><span class="dm-after-before">${given ? given.before.toLocaleString() : ''}</span><span></span><span class="dm-after-new">${given ? xpAfter(given.before, given.added) : ''}</span><span></span>${impactBtn(p)}
         </div>`;
         }
         const key = monKey(name, m.name);
         const xp = xpOf(rec, m.name);
         const on = !_xpSkip.has(key);
         return `
-        <div class="dm-after-xprow${on ? '' : ' absent'}" data-mon="${escapeHtml(m.name)}" data-cur="${xp}">
+        <div class="dm-after-xprow${on ? '' : ' absent'}" data-mon="${escapeHtml(m.name)}">
           ${pic}
           <label><input type="checkbox" data-present ${on ? 'checked' : ''} title="Gets the 'Every Pokémon that fought' XP"> ${escapeHtml(m.nickname || p.name)} <small>Lv ${m.level}${fainted}</small></label>
-          <span>${xp.toLocaleString()}</span>
-          <input class="dm-input" type="number" data-xp-p value="${_xpAdd.pokemon[key] ?? ''}" placeholder="+XP">
-          <span class="dm-after-new">${xpLine(xp, _xpAdd.pokemon[key])}</span>
+          ${xpCells(xp, m.level, given, _xpAdd.pokemon[key], 'data-xp-p')}
           ${impactBtn(p)}
         </div>`;
       }).join('')}
@@ -1992,7 +2021,11 @@ function wireAftermath(root, body, b, s, minutes) {
       if (e.target.matches('[data-xp-t]')) _xpAdd.trainers[lower(card.dataset.trainer)] = e.target.value === '' ? undefined : Number(e.target.value);
       if (e.target.matches('[data-xp-p]')) _xpAdd.pokemon[monKey(card.dataset.trainer, e.target.closest('[data-mon]').dataset.mon)] = e.target.value === '' ? undefined : Number(e.target.value);
       const row = e.target.closest('.dm-after-xprow');
-      row.querySelector('.dm-after-new').innerHTML = xpLine(Number(row.dataset.cur) || 0, e.target.value);
+      const { cur, level, before, added } = e.target.dataset;
+      if (cur === undefined) return;
+      const typed = Number(e.target.value) || 0;
+      row.querySelector('.dm-after-new').innerHTML = xpAfter(Number(before), Number(added) + typed);
+      row.querySelector('.dm-after-bar').innerHTML = xpBarHtml(Number(cur) + typed, level);
     });
     xpBox.addEventListener('change', (e) => {
       if (!e.target.matches('[data-present]')) return;
@@ -2015,21 +2048,30 @@ function wireAftermath(root, body, b, s, minutes) {
     });
     root.querySelector('#afXpSave').addEventListener('click', async () => {
       const changes = [];
+      const whose = []; // who each change is for, in the same order: [trainer, the Pokemon's participant | null]
       s.trainers.forEach((t) => {
         const rec = trainerRecord(t);
         if (!rec) return;
         const add = Number(_xpAdd.trainers[lower(t)]) || 0;
-        if (add) changes.push({ trainer: rec.trainer.name, add });
-        rec.pokemon.forEach((m) => {
+        if (add) { changes.push({ trainer: rec.trainer.name, add }); whose.push([t, null]); }
+        const seen = new Set();
+        (s.monsOf[lower(t)] || []).forEach((p) => {
+          const m = monOf(rec, p);
+          if (!m || seen.has(m.name)) return;
+          seen.add(m.name);
           const addP = Number(_xpAdd.pokemon[monKey(t, m.name)]) || 0;
-          if (addP) changes.push({ trainer: rec.trainer.name, pokemon: m.name, add: addP });
+          if (addP) { changes.push({ trainer: rec.trainer.name, pokemon: m.name, add: addP }); whose.push([t, p]); }
         });
       });
       if (!changes.length) { toast('No XP typed in yet.'); return; }
+      const btn = root.querySelector('#afXpSave');
+      btn.disabled = true; // (a second click would give it twice)
       let results;
-      try { results = await DmAPI.changeXp(changes); } catch (err) { showCombatAlert(err.message, { title: 'Save XP' }); return; }
+      try { results = await DmAPI.changeXp(changes); } catch (err) { btn.disabled = false; showCombatAlert(err.message, { title: 'Save XP' }); return; }
       _xpAdd.trainers = {};
       _xpAdd.pokemon = {};
+      results.forEach((r, i) => noteXp(b, whose[i][0], whose[i][1], r));
+      await save();
       // Ready for a level it wasn't ready for before this XP.
       const ups = results.filter(r => r.xpLevel > r.level && r.xpLevel > levelFromXp(r.before)).map((r) => {
         const m = r.pokemon && trainerRecord(r.trainer)?.pokemon.find(x => lower(x.name) === lower(r.pokemon));

@@ -815,20 +815,24 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-after-loot .dm-pill { grid-column: 2 / -1; justify-self: end; }
 .dm-after-quick { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.7rem; font-size: 0.84rem; }
 .dm-after-quick label { display: inline-flex; align-items: center; gap: 0.4rem; }
-.dm-after-xp { display: grid; grid-template-columns: repeat(auto-fill, minmax(620px, 1fr)); gap: 0.7rem; }
+.dm-after-xp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 800px), 1fr)); gap: 0.7rem; }
 .dm-after-xpcard { border: 1px solid var(--dm-line); border-radius: 10px; padding: 0.5rem 0.6rem; background: rgba(255, 255, 255, 0.02); }
-.dm-after-xprow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 72px 76px 130px 124px; gap: 0.45rem; align-items: center; padding: 0.2rem 0; font-size: 0.84rem; }
+.dm-after-xprow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 68px 76px 122px 170px 124px; gap: 0.45rem; align-items: center; padding: 0.2rem 0; font-size: 0.84rem; }
 .dm-after-pic { width: 44px; height: 44px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); overflow: hidden; }
 .dm-after-xprow.head .dm-after-pic { border-radius: 50%; }
 .dm-after-xprow.gone { opacity: 0.55; }
 .dm-after-xprow.gone small { color: var(--dm-muted); }
 .dm-after-xprow.head { border-bottom: 1px solid var(--dm-line); padding-bottom: 0.4rem; margin-bottom: 0.2rem; }
 .dm-after-xprow.head strong small, .dm-after-xprow label small { color: var(--dm-muted); font-weight: 500; }
-.dm-after-xprow > span:nth-child(3) { color: var(--dm-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.dm-after-before { color: var(--dm-muted); text-align: right; font-variant-numeric: tabular-nums; }
 .dm-after-xprow input { padding: 0.25rem 0.4rem; }
 .dm-after-xprow.absent label { opacity: 0.55; }
 .dm-after-new { font-variant-numeric: tabular-nums; }
-.dm-after-lvup { color: #5fe39a; font-weight: 800; }
+.dm-after-new small { color: #5fe39a; font-weight: 700; }
+.dm-after-bar small { display: block; margin-top: 2px; color: var(--dm-muted); font-size: 0.74rem; }
+.dm-after-bar small .dm-xp-ready { font-weight: 700; }
+.dm-after-xprow.labels { padding: 0; font-size: 0.7rem; color: var(--dm-muted); }
+.dm-after-xprow.labels > span:nth-child(3) { text-align: right; }
 .dm-after-notes { white-space: pre-wrap; font-size: 0.86rem; line-height: 1.4; }
 .dm-after-cat { margin-top: 0.5rem; }
 .dm-after-cat summary { cursor: pointer; font-weight: 700; }

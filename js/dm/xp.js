@@ -41,6 +41,14 @@ function statusLine(st) {
   return st.next === null ? 'Level 20 -- the top' : `Level ${st.level} · ${st.toGo.toLocaleString()} to level ${st.level + 1} (${st.next.toLocaleString()})`;
 }
 
+/** A row's XP bar (the post battle): the bar to the next level, and how far it is -- or that a level up is due. */
+export function xpBarHtml(xp, level) {
+  const st = xpStatus(xp, level);
+  const text = st.ready ? `<span class="dm-xp-ready">⬆ Ready for level ${st.xpLevel}</span>`
+    : st.next === null ? 'Level 20 -- the top' : `${st.toGo.toLocaleString()} XP until level ${st.level + 1}`;
+  return `<div class="dm-bar xp"><i style="width:${st.pct}%"></i></div><small>${text}</small>`;
+}
+
 /** The XP line on a trainer's page: the total, a bar to the next level and the Give XP button. */
 export function xpPanelHtml(xp, level, attrs = '') {
   const st = xpStatus(xp, level);

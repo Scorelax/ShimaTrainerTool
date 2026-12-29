@@ -1,8 +1,8 @@
 # DM handbook — the DM console, screen by screen
 
 The DM console is its own page (dm-console.html), run on the DM's laptop. Across the top: the brand, a status line
-(the battle, whose turn it is), and the world clock / weather / pinned timers (click it to open the Clock module).
-Down the left is the **rail** of modules: **Battle, Party, Pokédex, NPCs, Clock, PokéNav, Display, Admin** — and at the bottom
+(the battle, whose turn it is), and the world clock / weather / pinned timers (click it to open the Date & Time module).
+Down the left is the **rail** of modules: **Battle, Party, Pokédex, NPCs, Date & Time, PokéNav, Display, Admin** — and at the bottom
 **📜 Patch Notes** (what's new in the DM console since the last session; a gold dot means there's something unread) and
 **💬 ShimAI** (this chat, the assistant). The module open last opens again after a reload. Most things save to the Pi on their own a
 moment after a change; there is rarely a Save button.
@@ -287,14 +287,19 @@ can look up on their own.
 
 ## NPCs module
 The DM's library of NPCs, one sheet each: picture, role, faction, where they're found, attitude to the party,
-birthday (shown in the Clock's calendar), story and personality, battle numbers, their Pokémon team, features and
+birthday (shown in Date & Time's calendar), story and personality, battle numbers, their Pokémon team, features and
 inventory. Saves on its own. **Add to battle setup** puts the NPC and their team into the next battle.
 
-## Clock module
-The Shima date and time (move it on in steps, skip to a time of day, or set it), the weather, the calendar (12 months
+## Date & Time module
+(called Clock before.) The Shima date and time (move it on in steps, skip to a time of day, or set it), the weather, the calendar (12 months
 of 28 days, years counted AFR) with festivals, the DM's calendar events and the NPCs' birthdays, and **timers**
 (countdown or stopwatch; real time, world-clock time, or battle turns). Pinned or finished timers show in the top bar.
 Kept on the Pi, so a reload or a second laptop shows the same time.
+**Planned weather**: click a day in the calendar → **+ Plan weather** (or **📅 Plan tomorrow's weather** on the left), a time
+and a weather (🎲 picks one that fits the season). When the clock is moved past that time the world's weather becomes it, and
+it stays until the next planned one or until it's changed by hand; moving the clock back past it brings the old weather back.
+Skipping over several: the last one counts. Planned weather shows on the calendar days, under Coming up, and as "Next" when
+pointing at the weather in the top bar.
 
 ## The room's lights (💡 in the top bar)
 **💡 Lights** in the top bar (only there when the Pi has the lights set up) opens the light scenes for the Hue lights over

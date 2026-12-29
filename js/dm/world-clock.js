@@ -4,10 +4,14 @@
 // the time, the weather and any pinned or finished timers (renderTopWidget).
 //
 // Shape: { year, month (1-12), day (1-28), hour, minute, weather, events: [{id, year, month, day, title, notes, recurring}],
+//          forecast: [{id, year, month, day, hour, minute, weather, before}],
 //          timers: [{id, name, description, mode: 'countdown'|'stopwatch', source: 'real'|'world'|'turn', initial, value,
 //                    running, startedAt, pinned, expired}] }
 // A real-time timer that's running keeps the value it had when started plus `startedAt` (ms), so it counts on while no
 // page is open; world-clock timers move whenever the clock is moved; turn timers move on each turn of a battle.
+// `forecast` is the weather the DM planned: the world's weather becomes it as the clock passes its time, and stays until the
+// next one (or until it's changed by hand). `before` = the weather it took over from, once it has -- back again when the
+// clock is moved back past it.
 //
 // The calendar itself is the one from Benjakronk's old DM tool: 12 months of 28 days (so every month starts on a
 // Monday), the year counted AFR.
@@ -50,7 +54,7 @@ const SEASONAL_WEATHER = {
   Spring: { clear: 6, overcast: 4, rain: 6, wind: 3, fog: 3, storm: 2 },
   Summer: { clear: 10, overcast: 2, rain: 2, storm: 3, wind: 2, sandstorm: 1 },
 };
-export const DEFAULT_CLOCK = { year: 847, month: 1, day: 1, hour: 8, minute: 0, weather: 'clear', events: [], timers: [] };
+export const DEFAULT_CLOCK = { year: 847, month: 1, day: 1, hour: 8, minute: 0, weather: 'clear', events: [], forecast: [], timers: [] };
 
 // ---------------------------------------------------------------------------
 // Calendar maths
@@ -84,6 +88,26 @@ export function eventsOn(year, month, day) {
   return (_clock?.events || []).filter(e => e.month === month && e.day === day && (e.recurring || e.year === year));
 }
 
+/** Minutes since year 0 -- to compare two times. */
+export const stamp = t => (((t.year * 12) + t.month - 1) * DAYS_PER_MONTH + t.day - 1) * 1440 + t.hour * 60 + t.minute;
+
+/** The weather planned for a day, in order. */
+export function forecastOn(year, month, day) {
+  return (_clock?.forecast || []).filter(f => f.year === year && f.month === month && f.day === day).sort((a, b) => stamp(a) - stamp(b));
+}
+
+/** The next planned weather that's still to come, or null. */
+export function nextWeather() {
+  return (_clock?.forecast || []).filter(f => stamp(f) > stamp(_clock)).sort((a, b) => stamp(a) - stamp(b))[0] || null;
+}
+
+/** "today 14:00" / "tomorrow 14:00" / "Estia 5 14:00". */
+export function whenText(t) {
+  const same = d => d.year === t.year && d.month === t.month && d.day === t.day;
+  const day = same(_clock) ? 'today' : same(stepDate(_clock, 1)) ? 'tomorrow' : `${monthInfo(t.month).common} ${t.day}`;
+  return `${day} ${formatTime(t)}`;
+}
+
 // ---------------------------------------------------------------------------
 // The store
 // ---------------------------------------------------------------------------
@@ -109,6 +133,7 @@ export async function loadClock() {
 function normalise(c) {
   const out = { ...DEFAULT_CLOCK, ...(c || {}) };
   out.events = Array.isArray(out.events) ? out.events : [];
+  out.forecast = Array.isArray(out.forecast) ? [...out.forecast] : [];
   out.timers = Array.isArray(out.timers) ? out.timers : [];
   delete out._tab;
   return out;
@@ -160,6 +185,7 @@ export function advanceMinutes(n) {
   n = Math.round(n);
   if (!n) return;
   updateClock(c => {
+    const from = stamp(c);
     let total = c.hour * 60 + c.minute + n;
     const dayDelta = Math.floor(total / 1440);
     total -= dayDelta * 1440;
@@ -167,7 +193,36 @@ export function advanceMinutes(n) {
     c.minute = total % 60;
     Object.assign(c, stepDate(c, dayDelta));
     c.timers.filter(t => t.source === 'world').forEach(t => moveTimer(t, n));
+    passWeather(c, from);
   });
+}
+
+/** The clock went from `from` (stamp) to where it is now: the planned weather it passed takes over, or -- going back -- the
+ * weather from before the ones it passed. */
+function passWeather(c, from) {
+  const to = stamp(c);
+  const old = c.weather;
+  const between = c.forecast.filter(f => stamp(f) > Math.min(from, to) && stamp(f) <= Math.max(from, to)).sort((a, b) => stamp(a) - stamp(b));
+  if (to > from) {
+    between.forEach((f) => { f.before = c.weather; c.weather = f.weather; });
+    c.forecast = c.forecast.filter(f => stamp(f) > to - DAYS_PER_MONTH * 1440); // (a month back is plenty)
+  } else {
+    c.weather = between.find(f => f.before)?.before || c.weather;
+    between.forEach((f) => { delete f.before; });
+  }
+  if (c.weather !== old) toast(`The weather is now: ${WEATHER[c.weather].icon} ${WEATHER[c.weather].name}`);
+}
+
+/** Plans weather from a time on (`id`: changes that one). One already planned for the very same time is replaced. */
+export function planWeather(fields, id = null) {
+  updateClock((c) => {
+    c.forecast = c.forecast.filter(f => f.id !== id && stamp(f) !== stamp(fields));
+    c.forecast.push({ id: id || newId('wx'), ...fields });
+  });
+}
+
+export function unplanWeather(id) {
+  updateClock((c) => { c.forecast = c.forecast.filter(f => f.id !== id); });
 }
 
 /** On to the next time that phase starts (tomorrow's, if it's already past today). */
@@ -181,18 +236,25 @@ export function skipToPhase(name) {
 
 export function setDateTime({ year, month, day, hour, minute }) {
   updateClock(c => {
+    const from = stamp(c);
     Object.assign(c, {
       year: Math.max(0, year | 0), month: Math.max(1, Math.min(12, month | 0)), day: Math.max(1, Math.min(DAYS_PER_MONTH, day | 0)),
       hour: Math.max(0, Math.min(23, hour | 0)), minute: Math.max(0, Math.min(59, minute | 0)),
     });
+    passWeather(c, from);
   });
 }
 
-/** A weather for the current season, weighted the way the old tool rolled it. */
-export function rollWeather() {
-  const table = SEASONAL_WEATHER[monthInfo(_clock.month).season] || { clear: 1 };
+/** A weather for a month's season, weighted the way the old tool rolled it. */
+export function pickWeather(month) {
+  const table = SEASONAL_WEATHER[monthInfo(month).season] || { clear: 1 };
   let r = Math.random() * Object.values(table).reduce((a, b) => a + b, 0);
-  const pick = Object.keys(table).find(k => (r -= table[k]) <= 0) || 'clear';
+  return Object.keys(table).find(k => (r -= table[k]) <= 0) || 'clear';
+}
+
+/** Rolls the weather it is now. */
+export function rollWeather() {
+  const pick = pickWeather(_clock.month);
   updateClock(c => { c.weather = pick; });
   return pick;
 }
@@ -326,16 +388,17 @@ export function renderTopWidget(el, onOpen) {
     const c = _clock;
     if (!c) return;
     const w = WEATHER[c.weather] || WEATHER.clear;
+    const next = nextWeather();
     const fest = festivalOn(c.month, c.day);
     const shown = c.timers.filter(t => t.pinned || t.expired);
     el.innerHTML = `
       ${shown.map(t => `<button class="dm-top-timer${t.expired ? ' expired' : ''}" data-open title="${escapeHtml(t.description || t.name)}">
         ${t.mode === 'countdown' ? '⏳' : '⏱'} ${escapeHtml(t.name)} <strong>${t.expired ? 'done!' : formatTimer(t)}</strong></button>`).join('')}
-      <button class="dm-top-clock" data-open title="Open the clock">
+      <button class="dm-top-clock" data-open title="Open Date &amp; Time">
         <span class="dm-top-date">${fest ? '🎉 ' : ''}${escapeHtml(monthInfo(c.month).common)} ${c.day}, ${c.year}</span>
         <span class="dm-top-time">${formatTime(c)}</span>
         <span class="dm-top-phase">${phaseName(c)}</span>
-        <span class="dm-top-weather" title="${escapeHtml(w.name)}">${w.icon}</span>
+        <span class="dm-top-weather" title="${next ? `Next: ${escapeHtml(WEATHER[next.weather]?.name || next.weather)}, ${escapeHtml(whenText(next))}` : 'The weather now'}"><span>${w.icon}</span> ${escapeHtml(w.name)}</span>
       </button>`;
   };
   el.addEventListener('click', (e) => { if (e.target.closest('[data-open]')) onOpen(); });

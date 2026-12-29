@@ -1,5 +1,5 @@
-// DM console -- the Clock module: the Shima date and time (moved on in steps, skipped to a time of day, or set), the
-// world's weather, the calendar with its festivals, the DM's events and the NPCs' birthdays, and the DM's timers. The
+// DM console -- the Date & Time module (called Clock until 2026-12-29; 'clock' in the code): the Shima date and time (moved on in steps, skipped to a time of day, or set), the
+// world's weather and the weather planned ahead, the calendar with its festivals, the DM's events and the NPCs' birthdays, and the DM's timers. The
 // clock itself lives in world-clock.js; this is its screen.
 import { DmAPI } from '../api.js';
 import { showCombatConfirm, showCombatAlert } from '../utils/combat-alert.js';
@@ -7,7 +7,7 @@ import { escapeHtml, toast } from './dm-common.js';
 import {
   MONTHS, DAYS_PER_MONTH, WEEKDAYS, PHASES, WEATHER, getClock, updateClock, onClockChange, onTimerTick, monthInfo,
   formatDate, formatTime, phaseName, festivalOn, weekday, stepDate, eventsOn, advanceMinutes, skipToPhase, setDateTime,
-  rollWeather, timerValue, formatTimer, saveTimer, timerAction, DEFAULT_CLOCK,
+  rollWeather, pickWeather, forecastOn, nextWeather, whenText, planWeather, unplanWeather, stamp, timerValue, formatTimer, saveTimer, timerAction, DEFAULT_CLOCK,
 } from './world-clock.js';
 
 const STEPS = [[1, '1m'], [15, '15m'], [60, '1h'], [360, '6h'], [1440, '1d']];
@@ -16,6 +16,7 @@ let _root = null;
 let _view = null; // the month the calendar shows: {year, month}
 let _selDay = null; // the day picked in the calendar
 let _eventForm = null; // null | 'new' | an event id
+let _wxForm = null; // the planned-weather form: null | 'new' | an entry's id
 let _timerForm = null; // null | 'new' | a timer id
 let _npcs = [];
 let _pendingRender = false;
@@ -99,7 +100,8 @@ function nowHtml() {
       <select class="dm-select" id="clkWeather">${Object.entries(WEATHER).map(([k, w]) => `<option value="${k}" ${k === c.weather ? 'selected' : ''}>${w.icon} ${w.name}</option>`).join('')}</select>
       <button class="dm-btn" id="clkRoll" title="Roll a weather that fits the season">🎲 Roll</button>
     </div>
-    <div class="dm-hint">The world's weather -- separate from a battle's weather.</div>
+    ${nextHtml()}
+    <button class="dm-btn small" id="clkPlan" style="margin-top:0.5rem">📅 Plan tomorrow's weather</button>
 
     <div class="dm-card-title">Set the date and time</div>
     <div class="dm-clock-set">
@@ -118,6 +120,13 @@ function nowHtml() {
     </div>`;
 }
 
+function nextHtml() {
+  const next = nextWeather();
+  return next ? `<div class="dm-hint">Next: <strong>${wxText(next.weather)}</strong>, ${escapeHtml(whenText(next))}</div>` : '';
+}
+
+const wxText = k => `${WEATHER[k]?.icon || ''} ${escapeHtml(WEATHER[k]?.name || k)}`;
+
 // ---------------------------------------------------------------------------
 // Calendar: the month, the picked day's events, and what's coming up
 // ---------------------------------------------------------------------------
@@ -132,11 +141,12 @@ function calendarHtml() {
     const fest = festivalOn(month, d);
     const evs = eventsOn(year, month, d);
     const bdays = birthdaysOn(month, d);
-    const tip = [fest, ...evs.map(e => e.title), ...bdays.map(n => `${n.name}'s birthday`)].filter(Boolean).join('\n');
+    const wx = forecastOn(year, month, d);
+    const tip = [fest, ...wx.map(f => `${formatTime(f)} ${WEATHER[f.weather]?.name || f.weather}`), ...evs.map(e => e.title), ...bdays.map(n => `${n.name}'s birthday`)].filter(Boolean).join('\n');
     cells.push(`
       <button class="dm-cal-day${today ? ' today' : ''}${_selDay === d ? ' selected' : ''}" data-day="${d}" title="${escapeHtml(tip)}">
         <span class="dm-cal-num">${d}</span>
-        <span class="dm-cal-marks">${fest ? '🎉' : ''}${bdays.length ? '🎂' : ''}${evs.length ? `📌${evs.length > 1 ? evs.length : ''}` : ''}</span>
+        <span class="dm-cal-marks">${fest ? '🎉' : ''}${bdays.length ? '🎂' : ''}${evs.length ? `📌${evs.length > 1 ? evs.length : ''}` : ''}${wx.slice(0, 3).map(f => WEATHER[f.weather]?.icon || '').join('')}</span>
         ${evs[0] ? `<span class="dm-cal-first">${escapeHtml(evs[0].title)}</span>` : fest ? `<span class="dm-cal-first">${escapeHtml(fest)}</span>` : ''}
       </button>`);
   }
@@ -153,7 +163,7 @@ function calendarHtml() {
       ${WEEKDAYS.map(w => `<div class="dm-cal-wd">${w.slice(0, 3)}</div>`).join('')}
       ${cells.join('')}
     </div>
-    ${_selDay ? dayHtml(year, month, _selDay) : '<div class="dm-hint" style="margin-top:0.8rem">Click a day to see its events or add one.</div>'}
+    ${_selDay ? dayHtml(year, month, _selDay) : '<div class="dm-hint" style="margin-top:0.8rem">Click a day to see its events and weather, or add some.</div>'}
     ${upcomingHtml()}`;
 }
 
@@ -171,6 +181,7 @@ function dayHtml(year, month, day) {
       <label class="dm-check"><input type="checkbox" id="evRecurring" ${e?.recurring ? 'checked' : ''}>Every year</label>
       <div class="dm-row"><button class="dm-btn" id="evCancel">Cancel</button><button class="dm-btn primary" id="evSave">${e ? 'Save' : 'Add event'}</button></div>
     </div>`;
+  const over = stamp({ year, month, day, hour: 23, minute: 59 }) <= stamp(c);
   return `
     <div class="dm-cal-dayview">
       <div class="dm-cal-dayhead">
@@ -185,7 +196,33 @@ function dayHtml(year, month, day) {
             ${e.notes ? `<div class="dm-cal-notes">${escapeHtml(e.notes)}</div>` : ''}</div>
           <span><button class="dm-icon-btn" data-edit-event="${e.id}" title="Change">✎</button><button class="dm-icon-btn" data-del-event="${e.id}" title="Delete">×</button></span>
         </div>`)).join('')}
+      ${forecastOn(year, month, day).map(f => (_wxForm === f.id ? weatherFormHtml(f) : `
+        <div class="dm-cal-item weather${stamp(f) <= stamp(c) ? ' past' : ''}">
+          <div><strong>${formatTime(f)}</strong> ${wxText(f.weather)}</div>
+          <span>${stamp(f) > stamp(c) ? `<button class="dm-icon-btn" data-edit-wx="${f.id}" title="Change">✎</button>` : ''}<button class="dm-icon-btn" data-del-wx="${f.id}" title="Delete">×</button></span>
+        </div>`)).join('')}
       ${_eventForm === 'new' ? form(null) : (!editing ? '<button class="dm-btn small" id="evNew">+ Add an event</button>' : '')}
+      ${_wxForm === 'new' ? weatherFormHtml(null) : (!_wxForm && !over ? '<button class="dm-btn small" id="wxNew">+ Plan weather</button>' : '')}
+    </div>`;
+}
+
+/** Plan weather from a time on; it lasts until the next one planned. */
+function weatherFormHtml(f) {
+  const c = getClock();
+  const today = c.year === _view.year && c.month === _view.month && c.day === _selDay;
+  const hour = f?.hour ?? (today ? Math.min(23, c.hour + 1) : 8);
+  const minutes = [...new Set([0, 15, 30, 45, f?.minute ?? 0])].sort((a, b) => a - b);
+  const opt = (v, sel) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${String(v).padStart(2, '0')}</option>`;
+  return `
+    <div class="dm-cal-form">
+      <div class="dm-row dm-wx-row">
+        <span>From</span>
+        <select class="dm-select" id="wxHour">${[...Array(24).keys()].map(h => opt(h, hour)).join('')}</select>:<select class="dm-select" id="wxMinute">${minutes.map(m => opt(m, f?.minute ?? 0)).join('')}</select>
+        <select class="dm-select" id="wxKind">${Object.entries(WEATHER).map(([k, w]) => `<option value="${k}" ${k === (f?.weather || 'rain') ? 'selected' : ''}>${w.icon} ${w.name}</option>`).join('')}</select>
+        <button class="dm-btn" id="wxRoll" title="Pick a weather that fits the season">🎲</button>
+      </div>
+      <div class="dm-hint">Lasts until the next planned weather, or until you change it.</div>
+      <div class="dm-row"><button class="dm-btn" id="wxCancel">Cancel</button><button class="dm-btn primary" id="wxSave">${f ? 'Save' : 'Plan it'}</button></div>
     </div>`;
 }
 
@@ -199,6 +236,7 @@ function upcomingHtml() {
     if (fest) items.push(`<div class="dm-cal-up"><span>${when}</span>🎉 ${escapeHtml(fest)}</div>`);
     birthdaysOn(d.month, d.day).forEach(n => items.push(`<div class="dm-cal-up"><span>${when}</span>🎂 ${escapeHtml(n.name)}'s birthday</div>`));
     eventsOn(d.year, d.month, d.day).forEach(e => items.push(`<div class="dm-cal-up"><span>${when}</span>📌 ${escapeHtml(e.title)}</div>`));
+    forecastOn(d.year, d.month, d.day).filter(f => stamp(f) > stamp(c)).forEach(f => items.push(`<div class="dm-cal-up"><span>${when}</span>${formatTime(f)} ${wxText(f.weather)}</div>`));
   }
   return `<div class="dm-card-title" style="margin-top:1rem">Coming up (4 weeks)</div>${items.join('') || '<div class="dm-hint">Nothing in the next four weeks.</div>'}`;
 }
@@ -323,11 +361,11 @@ function wire() {
     let total = _view.year * 12 + (_view.month - 1) + Number(b.dataset.cal);
     _view = { year: Math.floor(total / 12), month: (total % 12) + 1 };
     _selDay = null;
-    _eventForm = null;
+    _eventForm = _wxForm = null;
     draw();
   }));
-  $('calToday').addEventListener('click', () => { const c = getClock(); _view = { year: c.year, month: c.month }; _selDay = c.day; _eventForm = null; draw(); });
-  _root.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { _selDay = Number(b.dataset.day); _eventForm = null; draw(); }));
+  $('calToday').addEventListener('click', () => { const c = getClock(); _view = { year: c.year, month: c.month }; _selDay = c.day; _eventForm = _wxForm = null; draw(); });
+  _root.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { _selDay = Number(b.dataset.day); _eventForm = _wxForm = null; draw(); }));
   $('calSetDay')?.addEventListener('click', () => { const c = getClock(); setDateTime({ ...c, year: _view.year, month: _view.month, day: _selDay }); });
   $('evNew')?.addEventListener('click', () => { _eventForm = 'new'; draw(); $('evTitle')?.focus(); });
   $('evCancel')?.addEventListener('click', () => { _eventForm = null; draw(); });
@@ -349,6 +387,29 @@ function wire() {
     if (!e || !await showCombatConfirm(`Delete "${e.title}"?`, { title: 'Delete event', yesLabel: 'Delete', noLabel: 'Cancel' })) return;
     updateClock(c => { c.events = c.events.filter(x => x.id !== e.id); });
   }));
+
+  // Planned weather
+  $('clkPlan').addEventListener('click', () => {
+    const d = stepDate(getClock(), 1);
+    _view = { year: d.year, month: d.month };
+    _selDay = d.day;
+    _eventForm = null;
+    _wxForm = 'new';
+    draw();
+    $('wxSave').scrollIntoView({ block: 'nearest' });
+  });
+  $('wxNew')?.addEventListener('click', () => { _wxForm = 'new'; draw(); $('wxSave').scrollIntoView({ block: 'nearest' }); });
+  $('wxRoll')?.addEventListener('click', () => { $('wxKind').value = pickWeather(_view.month); });
+  $('wxCancel')?.addEventListener('click', () => { _wxForm = null; draw(); });
+  $('wxSave')?.addEventListener('click', () => {
+    const f = { year: _view.year, month: _view.month, day: _selDay, hour: Number($('wxHour').value), minute: Number($('wxMinute').value), weather: $('wxKind').value };
+    if (stamp(f) <= stamp(getClock())) { showCombatAlert('That time has already passed. The weather now is set on the left.', { title: 'Plan weather' }); return; }
+    const id = _wxForm === 'new' ? null : _wxForm;
+    _wxForm = null;
+    planWeather(f, id);
+  });
+  _root.querySelectorAll('[data-edit-wx]').forEach(b => b.addEventListener('click', () => { _wxForm = b.dataset.editWx; draw(); }));
+  _root.querySelectorAll('[data-del-wx]').forEach(b => b.addEventListener('click', () => unplanWeather(b.dataset.delWx)));
 
   // Timers
   $('tmNew')?.addEventListener('click', () => { _timerForm = 'new'; draw(); $('tmName')?.focus(); });

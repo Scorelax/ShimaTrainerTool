@@ -1,6 +1,6 @@
 // DM console -- the NPC module: the DM's library of non-player characters, kept on the Pi (routes_dm.py's dm_npcs
 // table). Each NPC is one sheet: who they are (picture, role, faction, where they're found, how they feel about the
-// party, birthday -- shown in the Clock module's calendar), their story and personality, their battle numbers, their
+// party, birthday -- shown in the Date & Time module's calendar), their story and personality, their battle numbers, their
 // Pokemon team (each one's numbers worked out the way the battle setup does), features and inventory. Everything
 // saves on its own a moment after a change. "Add to battle setup" puts the NPC and their team into the battle setup
 // (creature-setup.js's addNpcToSetup), ready to be placed.

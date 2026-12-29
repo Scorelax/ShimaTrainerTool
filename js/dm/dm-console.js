@@ -171,7 +171,7 @@ function showBattleTab(name) {
   else renderEncounters(enc, { tab: name });
 }
 
-// Turn timers (Clock module) move by one each time the running battle passes to the next turn.
+// Turn timers (Date & Time module) move by one each time the running battle passes to the next turn.
 let _lastTurn = null;
 function watchTurns(s) {
   if (!s?.active || !s.started) { _lastTurn = null; return; }

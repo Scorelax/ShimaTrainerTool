@@ -68,7 +68,7 @@ def main():
         return
     for name in args.scenes or scenes:
         scene = scenes[name]
-        print(f"{name:10} {', '.join(f'{k} {v}' for k, v in scene.items() if k not in ('name', 'label'))}")
+        print(f"{name:10} {', '.join(f'{k} {v}' for k, v in scene.items() if k not in ('name', 'label', 'other'))}")
         problem = room.set_scene(name)
         if problem:
             print(f'           skipped: {problem}')

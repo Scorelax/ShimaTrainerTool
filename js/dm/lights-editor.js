@@ -24,6 +24,14 @@ export function openLightsEditor(state) {
   let complained = false;
   let shown = null; // the scene on the lights since the editor opened
 
+  // Colour / White is a switch: the one that's off is kept in `other`, so nothing set up there is lost
+  const tone = s => (isWhite(s) ? { temperature: s.temperature } : { hue: s.hue, saturation: s.saturation });
+  const switchTone = (s) => {
+    const on = s.other || (isWhite(s) ? { hue: 0.08, saturation: 0.9 } : { temperature: 0.8 });
+    const off = tone(s);
+    Object.keys(off).forEach(k => delete s[k]);
+    Object.assign(s, on, { other: off });
+  };
   const light = s => (isWhite(s) ? { dim: s.dim, temperature: s.temperature } : { dim: s.dim, hue: s.hue, saturation: s.saturation });
   const show = () => {
     previewTimer = null;
@@ -94,11 +102,11 @@ export function openLightsEditor(state) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     const s = scenes[picked];
     if (pick) { picked = Number(pick.dataset.pick); draw(); preview(); } else if (mode && (mode === 'white') !== isWhite(s)) {
-      if (mode === 'white') { delete s.hue; delete s.saturation; s.temperature = 0.8; } else { delete s.temperature; s.hue = 0.08; s.saturation = 0.9; }
+      switchTone(s);
       draw(); preview(); changed();
     } else if (what === 'new') {
       // Starts as the one open now, so a scene close to another is a small change away
-      scenes.push({ label: 'New scene', ...light(s) });
+      scenes.push({ label: 'New scene', ...light(s), ...(s.other ? { other: { ...s.other } } : {}) });
       picked = scenes.length - 1;
       draw(); preview(); changed();
       body.querySelector('[data-label]').select();

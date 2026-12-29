@@ -168,7 +168,10 @@ def clean_scenes(scenes):
         names.add(name)
         storm = s.get('effect') == 'lightning'
         # (a lightning scene saved before it had a light of its own gets the table's)
+        # `other`: the colour a white scene had, or the white of a coloured one -- not shown, kept for the editor's switch
+        other = {k: v for k, v in clean_scene({'dim': 0, **s['other']}).items() if k != 'dim'} if isinstance(s.get('other'), dict) else None
         out.append({'name': name, 'label': label, **clean_scene(own if storm and 'dim' not in s else s),
+                    **({'other': other} if other else {}),
                     **({'effect': 'lightning'} if storm else {})})
     if not out:
         raise ValueError('Keep at least one scene')

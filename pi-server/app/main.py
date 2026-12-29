@@ -314,6 +314,19 @@ def dm_lights():
     return JSONResponse({'status': 'success', 'data': lights.status()})
 
 
+@app.post('/api/dm/light-scenes')
+def dm_light_scenes(payload: dict):
+    """EDITOR (lights.py): the scenes as changed in the DM console ({scenes: [...]}, null: back to lights.py's own), or one
+    shown while it's adjusted ({preview: scene})."""
+    try:
+        if 'preview' in payload:
+            reason = lights.preview(payload['preview'])
+            return JSONResponse({'status': 'error', 'error': reason} if reason else {'status': 'success'})
+        return JSONResponse({'status': 'success', 'data': lights.save_scenes(payload.get('scenes'))})
+    except ValueError as e:
+        return JSONResponse({'status': 'error', 'error': str(e)})
+
+
 @app.post('/api/dm/lights')
 def dm_set_lights(payload: dict):
     """Sets a light scene ({scene: name}) -- sent in the background, so this never waits for Homey."""

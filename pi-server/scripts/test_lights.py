@@ -5,7 +5,7 @@
     .venv/bin/python scripts/test_lights.py --pause 8      longer on each (seconds)
     .venv/bin/python scripts/test_lights.py --list         what each light can do and its values now -- changes nothing
 
-Reads the same env file as the app. Change the numbers in SCENES (app/lights.py) and run it again to see them.
+Reads the same env file and the same scenes as the app (the ones changed in the DM console, or SCENES in app/lights.py).
 """
 import argparse
 import logging
@@ -29,7 +29,7 @@ def list_capabilities(room, seconds=4):
         room._client.subscribe(f'homey/devices/{light}/capabilities/#')
     print(f'Listening for {seconds} seconds...')
     time.sleep(seconds)
-    wanted = {capability for s in lights.SCENES.values() if 'effect' not in s for capability, _ in lights.scene_commands(s)}
+    wanted = {capability for s in room.scenes if 'effect' not in s for capability, _ in lights.scene_commands(s)}
     for n, light in enumerate(room.config['ids'], 1):
         caps = seen.get(light, {})
         print(f'\nLight {n} ({light[:8]}...)')
@@ -42,17 +42,18 @@ def list_capabilities(room, seconds=4):
 
 
 def main():
+    scenes = {s['name']: s for s in lights.load_scenes()}
     ap = argparse.ArgumentParser(description="Tries the room's light scenes.")
-    ap.add_argument('scenes', nargs='*', help=f"which ones (all of them otherwise): {', '.join(lights.SCENES)}")
+    ap.add_argument('scenes', nargs='*', help=f"which ones (all of them otherwise): {', '.join(scenes)}")
     ap.add_argument('--pause', type=float, default=4, help='seconds on each scene')
     ap.add_argument('--list', action='store_true', help="show the lights' capabilities, change nothing")
     args = ap.parse_args()
-    unknown = [s for s in args.scenes if s not in lights.SCENES]
+    unknown = [s for s in args.scenes if s not in scenes]
     if unknown:
         ap.error(f"no such scene: {', '.join(unknown)}")
     logging.basicConfig(level=logging.INFO, format='%(message)s')
 
-    room = lights.Lights(lights.read_config())
+    room = lights.Lights(lights.read_config(), list(scenes.values()))
     if not room.start():
         sys.exit(f'{room.reason} (looked in {lights.ENV_FILE})')
     deadline = time.monotonic() + lights.CONNECT_TIMEOUT + 3
@@ -60,12 +61,14 @@ def main():
         time.sleep(0.1)
     if not room.connected:
         sys.exit(f'No connection: {room.reason}')
+    if lights.id_problem(room.config['ids']):
+        print(lights.id_problem(room.config['ids']))
     if args.list:
         list_capabilities(room)
         return
-    for name in args.scenes or lights.SCENES:
-        scene = lights.SCENES[name]
-        print(f"{name:10} {', '.join(f'{k} {v}' for k, v in scene.items() if k != 'label')}")
+    for name in args.scenes or scenes:
+        scene = scenes[name]
+        print(f"{name:10} {', '.join(f'{k} {v}' for k, v in scene.items() if k not in ('name', 'label'))}")
         try:
             problem = room.set_scene(name)
         except ValueError as e:
@@ -74,7 +77,7 @@ def main():
             print(f'           skipped: {problem}')
             continue
         time.sleep(args.pause + (5 if 'effect' in scene else len(room.config['ids']) * 5 * lights.COMMAND_GAP))
-    if not args.scenes:
+    if not args.scenes and lights.DEFAULT_SCENE in scenes:
         print('Back to normal.')
         room.set_scene(lights.DEFAULT_SCENE)
         time.sleep(3)

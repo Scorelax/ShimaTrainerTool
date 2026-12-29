@@ -158,7 +158,8 @@ LIGHTS_LIGHTNING=1
 Try the scenes: `.venv/bin/python scripts/test_lights.py` (all of them, 4 seconds each), `... test_lights.py kamp skog`
 (just those), or `... test_lights.py --list` (what the lights can do and their values now; changes nothing).
 
-The scenes are the `SCENES` table at the top of `app/lights.py`. A new one is one new line; its button comes by itself.
+The scenes are the `SCENES` table at the top of `app/lights.py` (a new one is one new line; its button comes by itself)
+-- until they're changed in the DM console (💡 Lights → ✎ Edit scenes): from then on the ones saved there are used.
 Problems are in the log: `journalctl -u pokedex | grep Lights`.
 
 ### Backups (nightly)

@@ -16,7 +16,7 @@ The screens around the table:
 
 Code pointers (for searching): the DM console's modules are in js/dm/ — admin.js, admin-moves.js, admin-abilities.js, admin-world.js,
 admin-transfer.js, encounters.js, map-editor.js, creature-setup.js, battle-live.js, party.js, give-pokemon.js, npcs.js,
-pokedex.js, lights.js, clock.js, world-clock.js, pokenav.js, adventure.js, display.js, xp.js. The shared battle screen is
+pokedex.js, lights.js, lights-editor.js, clock.js, world-clock.js, pokenav.js, adventure.js, display.js, xp.js. The shared battle screen is
 js/pages/combat-wip.js (the old js/pages/combat.js is retired). The server is pi-server/app/ (routes_combat.py runs
 battles, routes_dm.py the DM's data, admin.py the Admin module).
 
@@ -300,8 +300,11 @@ Kept on the Pi, so a reload or a second laptop shows the same time.
 **💡 Lights** in the top bar (only there when the Pi has the lights set up) opens the light scenes for the Hue lights over
 the table: Normal, Battle, Cave, Magic, Forest, Tavern, and Lightning (2-3 cold flashes, then back to the scene before). A
 click changes the lights at once; the scene set last is marked. If Homey (the smart-home box they go through) can't be
-reached, the panel says so and nothing else is affected. Scenes are only set by hand. Their colours are in the table at
-the top of pi-server/app/lights.py; the setup is in pi-server/README.md.
+reached, the panel says so and nothing else is affected. Scenes are only set by hand. **✎ Edit scenes** in the panel (there
+while the colours are being tried out) changes them: pick a scene, then its name, Colour or White, and the sliders -- the
+lights follow along and it saves by itself; **＋ New scene**, **Delete scene**, and **Back to the start scenes** (undoes every
+change). Until something is changed there, the scenes are the table in pi-server/app/lights.py; the setup is in
+pi-server/README.md.
 
 ---
 

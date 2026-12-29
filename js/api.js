@@ -1847,7 +1847,8 @@ export class DmAPI {
     return (await DmAPI._post('assistant', { conversation, message }, 'Asking ShimAI')).data;
   }
 
-  /** The room's Hue lights (pi-server/app/lights.py): {setUp, connected, reason, scene, scenes: [{name, label, color}]}. */
+  /** The room's Hue lights (pi-server/app/lights.py): {setUp, connected, reason, lights, problem, scene,
+   * scenes: [{name, label, color, dim, hue + saturation | temperature | effect}]}. */
   static async lights() {
     return (await (await fetch(`${API_CONFIG.baseUrl}/dm/lights`)).json()).data;
   }
@@ -1855,6 +1856,16 @@ export class DmAPI {
   /** Sets a light scene -> the same as lights(). Throws with the reason when the lights can't be reached. */
   static async setLights(scene) {
     return (await DmAPI._post('lights', { scene }, 'Setting the lights')).data;
+  }
+
+  // EDITOR (js/dm/lights-editor.js): the light scenes changed in the console (null: back to the Pi's own table), and one
+  // shown on the lights while it's being adjusted.
+  static async saveLightScenes(scenes) {
+    return (await DmAPI._post('light-scenes', { scenes }, 'Saving the light scenes')).data;
+  }
+
+  static async previewLights(scene) {
+    return DmAPI._post('light-scenes', { preview: scene }, 'Showing the light');
   }
 
   static async _post(path, body, what) {

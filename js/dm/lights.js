@@ -3,6 +3,7 @@
 // are the Pi's (pi-server/app/lights.py SCENES); without the lights set up there, there's no button.
 import { DmAPI } from '../api.js';
 import { escapeHtml, toast } from './dm-common.js';
+import { openLightsEditor } from './lights-editor.js'; // EDITOR
 
 export async function initLights(box) {
   let state = await DmAPI.lights().catch(() => null);
@@ -12,9 +13,10 @@ export async function initLights(box) {
   const pop = box.querySelector('.dm-lights-pop');
 
   const draw = () => {
-    pop.innerHTML = `${state.connected ? '' : `<div class="dm-lights-off">${escapeHtml(state.reason || "Homey can't be reached.")}</div>`}
+    pop.innerHTML = `${state.problem ? `<div class="dm-lights-off">${escapeHtml(state.problem)}</div>` : ''}${state.connected ? '' : `<div class="dm-lights-off">${escapeHtml(state.reason || "Homey can't be reached.")}</div>`}
       <div class="dm-lights-grid">${state.scenes.map(s => `
-        <button data-scene="${escapeHtml(s.name)}" class="${s.name === state.scene ? 'active' : ''}" style="--light:${escapeHtml(s.color)}">${escapeHtml(s.label)}</button>`).join('')}</div>`;
+        <button data-scene="${escapeHtml(s.name)}" class="${s.name === state.scene ? 'active' : ''}" style="--light:${escapeHtml(s.color)}">${escapeHtml(s.label)}</button>`).join('')}</div>
+      <button class="dm-btn small dm-lights-edit" data-edit>✎ Edit scenes</button>`; // EDITOR
   };
   const refresh = async () => { state = await DmAPI.lights().catch(() => null) || state; draw(); };
   const outside = (e) => { if (!box.contains(e.target)) close(); };
@@ -28,6 +30,7 @@ export async function initLights(box) {
     refresh(); // (another console may have set one, or Homey gone away)
   });
   pop.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-edit]')) { close(); await refresh(); openLightsEditor(state); return; } // EDITOR
     const scene = e.target.closest('[data-scene]')?.dataset.scene;
     if (!scene) return;
     try {

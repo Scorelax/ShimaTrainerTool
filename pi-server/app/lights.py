@@ -21,11 +21,18 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
+from datetime import datetime, timezone
+
+from . import db
 
 # ---------------------------------------------------------------------------
-# The scenes -- everything to adjust is here. A new scene is one new line: it gets its button in the DM console by itself.
+# The scenes. A new scene is one new line: it gets its button in the DM console by itself.
+# While they're being tried out they can also be changed in the DM console (💡 Lights -> ✎ Edit scenes, js/dm/lights-editor.js):
+# what's saved there (dm_state 'light-scenes') is used INSTEAD of this table. To take the editor away again: the saved
+# values written in here, then the parts marked EDITOR (here, main.py, api.js, lights.js) and lights-editor.js go.
 #   label                                the button's text
 #   dim                                  brightness, 0-1
 #   hue + saturation                     a colour. hue goes round the colour circle: 0 red, 0.08 orange, 0.17 yellow,
@@ -44,7 +51,7 @@ SCENES = {
 }
 # 2-3 cold white flashes, each on one of the lights (never the same twice in a row), then back to the scene before.
 LIGHTNING = {'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01, 'temperature': 0.0}
-DEFAULT_SCENE = 'normal'  # what lightning goes back to when no scene has been set yet
+DEFAULT_SCENE = 'normal'  # what lightning goes back to when no scene has been set yet (else the first in the list)
 
 # Seconds between two commands. A Hue bridge takes about 10 a second for all its lights together.
 COMMAND_GAP = 0.10
@@ -59,6 +66,7 @@ _log = logging.getLogger('uvicorn.error.lights')  # (uvicorn's own log: journalc
 def read_config():
     """{host, port, username, password, ids, lightning} from the env file and the environment."""
     values = {}
+    key = None
     try:
         with open(ENV_FILE, encoding='utf-8') as f:
             for line in f:
@@ -68,7 +76,10 @@ def read_config():
                     value = value.strip()
                     if len(value) > 1 and value[0] == value[-1] and value[0] in '"\'':
                         value = value[1:-1]
-                    values[key.strip()] = value
+                    key = key.strip()
+                    values[key] = value
+                elif key == 'HOMEY_LIGHT_IDS' and re.fullmatch(r'[0-9A-Fa-f, -]+', line):
+                    values[key] += line  # a long line that got broken in two when it was pasted in
     except FileNotFoundError:
         pass
     except (OSError, UnicodeDecodeError) as e:
@@ -89,6 +100,100 @@ def read_config():
     }
 
 
+_ID_RE = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', re.I)
+
+
+def id_problem(ids):
+    """What's wrong with the lights' ids in the env file, in words -- None when they all look like Homey's."""
+    bad = [n for n, i in enumerate(ids, 1) if not _ID_RE.fullmatch(i)]
+    return f"Light {', '.join(map(str, bad))} of {len(ids)} has an id that doesn't look right in the Pi's lights file." if bad else None
+
+
+# -- EDITOR: the scenes changed in the DM console ---------------------------
+
+_STATE_KEY = 'light-scenes'
+
+
+def _table_scenes():
+    return [{'name': n, **s} for n, s in SCENES.items()]
+
+
+def load_scenes():
+    """[{name, label, ...}]: the ones saved in the DM console, or the table above."""
+    if os.path.exists(db.DB_PATH):
+        conn = db.connect()
+        try:
+            row = conn.execute('SELECT json FROM dm_state WHERE key = ?', (_STATE_KEY,)).fetchone()
+            if row and row[0]:
+                return clean_scenes(json.loads(row[0]))
+        except Exception as e:  # noqa: BLE001 -- a broken record: the table's
+            _log.warning('Lights: the saved scenes could not be read (%s) -- using the ones in lights.py', e)
+        finally:
+            conn.close()
+    return _table_scenes()
+
+
+def _unit(scene, key):
+    value = scene.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise ValueError(f'{key} must be a number from 0 to 1')
+    return round(float(value), 3)
+
+
+def clean_scene(scene):
+    """A fixed scene's light: {dim, temperature} or {dim, hue, saturation}. ValueError when it isn't one."""
+    if not isinstance(scene, dict):
+        raise ValueError('Not a light scene')
+    keys = ('dim', 'temperature') if 'temperature' in scene else ('dim', 'hue', 'saturation')
+    return {k: _unit(scene, k) for k in keys}
+
+
+def clean_scenes(scenes):
+    if not isinstance(scenes, list) or len(scenes) > 60:
+        raise ValueError('Not a list of light scenes')
+    out, names = [], set()
+    for s in scenes:
+        label = str((s or {}).get('label') or '').strip()[:40]
+        if not label:
+            raise ValueError('A scene needs a name')
+        # The name set_scene knows it by: kept for good once it has one, made from the label for a new scene
+        name = str(s.get('name') or '') or re.sub(r'[^\w]+', '-', label.lower()).strip('-_') or 'scene'
+        base, n = name, 2
+        while name in names:
+            name, n = f'{base}-{n}', n + 1
+        names.add(name)
+        out.append({'name': name, 'label': label,
+                    **({'effect': 'lightning'} if s.get('effect') == 'lightning' else clean_scene(s))})
+    if not any('effect' not in s for s in out):
+        raise ValueError('Keep at least one scene')
+    return out
+
+
+def save_scenes(scenes):
+    """The DM console's scenes from here on -- None: back to the table above. Returns status()."""
+    scenes = None if scenes is None else clean_scenes(scenes)
+    conn = db.connect()
+    try:
+        if scenes is None:
+            conn.execute('DELETE FROM dm_state WHERE key = ?', (_STATE_KEY,))
+        else:
+            conn.execute('INSERT OR REPLACE INTO dm_state (key, json, updated_at) VALUES (?, ?, ?)',
+                         (_STATE_KEY, json.dumps(scenes, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+        conn.commit()
+    finally:
+        conn.close()
+    if _lights:
+        _lights.scenes = scenes or _table_scenes()
+    return status()
+
+
+def preview(scene):
+    """Shows a scene that isn't saved, while it's being adjusted: only what's different from now is sent. As set_scene."""
+    return _lights.preview(clean_scene(scene)) if _lights else "The lights aren't set up on the Pi."
+
+# -- (EDITOR ends) -----------------------------------------------------------
+
+
 def scene_commands(scene):
     """[(capability, value)] of a fixed scene, in the order they're sent."""
     if 'temperature' in scene:
@@ -99,12 +204,15 @@ def scene_commands(scene):
 
 
 class Lights:
-    def __init__(self, config):
+    def __init__(self, config, scenes=None):
         self.config = config
-        self.scene = None          # the fixed scene asked for last (lightning goes back to it)
+        self.scenes = scenes or _table_scenes()
+        self.scene = None          # the name of the fixed scene asked for last
+        self._base = None          # the light shown last (lightning goes back to it)
+        self._sent = {}            # {(light, capability): value} sent last -- a preview only sends what's different
         self.reason = None         # why there's no connection, in words
         self._client = None
-        self._wanted = None        # the scene the worker takes next; a newer one replaces it
+        self._wanted = None        # (scene, preview) the worker takes next; a newer one replaces it
         self._wake = threading.Condition()
         self._flashing = False
         self._last_sent = 0.0      # when the last command went out, and the soonest the next one may
@@ -124,6 +232,9 @@ class Lights:
             self.reason = "The lights can't be used yet: the paho-mqtt package is missing on the Pi."
             _log.warning('Lights: %s', self.reason)
             return False
+        problem = id_problem(c['ids'])
+        if problem:
+            _log.warning('Lights: %s', problem)
         self.reason = "Homey hasn't answered yet."
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         if c['username']:
@@ -150,6 +261,7 @@ class Lights:
             self._down(f'Homey refused the connection: {code}.')
             return
         self.reason = None
+        self._sent.clear()  # (they may have been changed meanwhile)
         _log.info('Lights: connected to Homey')
 
     def _on_disconnect(self, *_):
@@ -172,9 +284,9 @@ class Lights:
     # -- scenes --------------------------------------------------------------
 
     def set_scene(self, name):
-        """Asks for a scene (a key of SCENES); it's sent in the background. Raises ValueError for one that doesn't exist or
+        """Asks for a scene by its name; it's sent in the background. Raises ValueError for one that doesn't exist or
         is turned off. Returns None, or why the lights didn't change."""
-        scene = SCENES.get(name)
+        scene = next((s for s in self.scenes if s['name'] == name), None)
         if not scene:
             raise ValueError(f'Unknown light scene: {name}')
         effect = scene.get('effect')
@@ -187,10 +299,19 @@ class Lights:
         with self._wake:
             if effect:
                 if not self._flashing and self._wanted is None:  # (pressed again while it flashes: once is enough)
-                    self._wanted = name
+                    self._wanted = (scene, False)
             else:
                 self.scene = name
-                self._wanted = name
+                self._wanted = (scene, False)
+            self._wake.notify()
+        return None
+
+    def preview(self, scene):
+        if not self.connected:
+            return self.reason or "Homey can't be reached."
+        with self._wake:
+            self.scene = None
+            self._wanted = (scene, True)
             self._wake.notify()
         return None
 
@@ -200,21 +321,24 @@ class Lights:
                 self._flashing = False
                 while self._wanted is None:
                     self._wake.wait()
-                name, self._wanted = self._wanted, None
-                self._flashing = 'effect' in SCENES[name]
+                (scene, only_changes), self._wanted = self._wanted, None
+                self._flashing = 'effect' in scene
             try:
                 if self._flashing:
                     if not self._lightning():
                         continue
-                    name = self.scene or DEFAULT_SCENE
-                self._show(SCENES[name])
+                    fixed = [s for s in self.scenes if 'effect' not in s]
+                    scene = self._base or next((s for s in fixed if s['name'] == DEFAULT_SCENE), fixed[0])
+                self._base = scene
+                self._show(scene, only_changes)
             except Exception:  # noqa: BLE001 -- the lights must never take anything else down
-                _log.exception('Lights: scene %s failed', name)
+                _log.exception('Lights: a scene failed: %s', scene)
 
-    def _show(self, scene):
+    def _show(self, scene, only_changes=False):
         # One capability at a time across all the lights, so they change together rather than one after the other.
         return all(self._send(light, capability, value)
-                   for capability, value in scene_commands(scene) for light in self.config['ids'])
+                   for capability, value in scene_commands(scene) for light in self.config['ids']
+                   if not (only_changes and self._sent.get((light, capability)) == value))
 
     def _lightning(self):
         last = None
@@ -240,15 +364,21 @@ class Lights:
             return False
         # qos 0: a command that doesn't get through is dropped, never delivered late on top of a newer scene
         self._client.publish(f'homey/devices/{light}/capabilities/{capability}', json.dumps(value), qos=0, retain=False)
+        if capability == 'light_mode' and self._sent.get((light, capability)) != value:
+            for other in ('light_hue', 'light_saturation', 'light_temperature'):  # its colour starts over in the other mode
+                self._sent.pop((light, other), None)
+        self._sent[(light, capability)] = value
         self._last_sent = time.monotonic()
         self._next_send = self._last_sent + gap
         return True
 
     def status(self):
-        """For the DM console: {setUp, connected, reason, scene, scenes: [{name, label, color}]}."""
+        """For the DM console: {setUp, connected, reason, lights (how many), problem (with their ids), scene, scenes:
+        [{name, label, color, ...}]}."""
         return {
             'setUp': self.set_up, 'connected': self.connected, 'reason': None if self.connected else self.reason, 'scene': self.scene,
-            'scenes': [{'name': n, 'label': s['label'], 'color': _swatch(s)} for n, s in SCENES.items()
+            'lights': len(self.config['ids']), 'problem': id_problem(self.config['ids']),
+            'scenes': [{**s, 'color': _swatch(s)} for s in self.scenes
                        if 'effect' not in s or self.config['lightning']],
         }
 
@@ -266,12 +396,12 @@ _lights = None
 def start():
     """Called once as the server starts (main.py)."""
     global _lights
-    _lights = Lights(read_config())
+    _lights = Lights(read_config(), load_scenes())
     _lights.start()
 
 
 def set_scene(name):
-    """Sets the room's lights to one of SCENES. Never waits and never fails because of Homey: returns None, or why the lights
+    """Sets the room's lights to one of the scenes. Never waits and never fails because of Homey: returns None, or why the lights
     didn't change. ValueError only for a scene that doesn't exist (or lightning turned off)."""
     return _lights.set_scene(name) if _lights else "The lights aren't set up on the Pi."
 

@@ -46,6 +46,19 @@ body.dm-console {
 .dm-lights-grid button { padding: 0.55rem 0.6rem; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 700; text-align: left; color: var(--dm-text); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dm-line); border-left: 5px solid var(--light, #fff); }
 .dm-lights-grid button:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-lights-grid button.active { border-color: var(--light, #fff); box-shadow: 0 0 10px -3px var(--light, #fff); }
+/* EDITOR (lights-editor.js) */
+.dm-lights-edit { width: 100%; margin-top: 0.6rem; }
+.dm-led { display: flex; flex-wrap: wrap; gap: 1rem; min-height: 330px; }
+.dm-led-list { flex: 1 1 190px; max-width: 240px; display: flex; flex-direction: column; gap: 0.35rem; }
+.dm-led-list button[data-pick] { padding: 0.45rem 0.6rem; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 700; text-align: left; color: var(--dm-text); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dm-line); border-left: 5px solid var(--light, #fff); }
+.dm-led-list button.active { background: rgba(255, 255, 255, 0.14); border-color: var(--light, #fff); }
+.dm-led-form { flex: 3 1 320px; display: flex; flex-direction: column; gap: 0.8rem; }
+.dm-led-swatch { height: 44px; border-radius: 10px; }
+.dm-led-row { display: grid; grid-template-columns: 90px 1fr 44px; gap: 0.7rem; align-items: center; font-size: 0.88rem; }
+.dm-led-row output { text-align: right; color: var(--dm-muted); font-variant-numeric: tabular-nums; }
+.dm-led-row input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; border-radius: 8px; border: 1px solid var(--dm-line); cursor: pointer; }
+.dm-led-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid #14152a; box-shadow: 0 0 0 1px #fff; }
+.dm-led-row input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #14152a; box-shadow: 0 0 0 1px #fff; }
 .dm-lights-off { margin-bottom: 0.5rem; font-size: 0.8rem; color: #ffb27a; }
 
 /* ---- Module rail ---- */

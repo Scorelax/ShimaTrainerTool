@@ -101,7 +101,7 @@ function nowHtml() {
       <button class="dm-btn" id="clkRoll" title="Roll a weather that fits the season">🎲 Roll</button>
     </div>
     ${nextHtml()}
-    <button class="dm-btn small" id="clkPlan" style="margin-top:0.5rem">📅 Plan tomorrow's weather</button>
+    <button class="dm-btn small" id="clkPlan" style="margin-top:0.5rem">📅 Plan weather</button>
 
     <div class="dm-card-title">Set the date and time</div>
     <div class="dm-clock-set">
@@ -206,15 +206,22 @@ function dayHtml(year, month, day) {
     </div>`;
 }
 
-/** Plan weather from a time on; it lasts until the next one planned. */
+/** Plan weather from any day and time on (the day open in the calendar to begin with); it lasts until the next one planned. */
 function weatherFormHtml(f) {
   const c = getClock();
   const today = c.year === _view.year && c.month === _view.month && c.day === _selDay;
   const hour = f?.hour ?? (today ? Math.min(23, c.hour + 1) : 8);
   const minutes = [...new Set([0, 15, 30, 45, f?.minute ?? 0])].sort((a, b) => a - b);
   const opt = (v, sel) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${String(v).padStart(2, '0')}</option>`;
+  const years = [...new Set([_view.year, c.year, c.year + 1])].sort((a, b) => a - b);
   return `
     <div class="dm-cal-form">
+      <div class="dm-row dm-wx-row">
+        <span>Day</span>
+        <select class="dm-select" id="wxMonth">${MONTHS.map((mo, i) => `<option value="${i + 1}" ${i + 1 === _view.month ? 'selected' : ''}>${mo.common}</option>`).join('')}</select>
+        <select class="dm-select" id="wxDay">${[...Array(DAYS_PER_MONTH).keys()].map(d => `<option value="${d + 1}" ${d + 1 === _selDay ? 'selected' : ''}>${d + 1} ${weekday(d + 1).slice(0, 3)}</option>`).join('')}</select>
+        <select class="dm-select" id="wxYear">${years.map(y => `<option ${y === _view.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      </div>
       <div class="dm-row dm-wx-row">
         <span>From</span>
         <select class="dm-select" id="wxHour">${[...Array(24).keys()].map(h => opt(h, hour)).join('')}</select>:<select class="dm-select" id="wxMinute">${minutes.map(m => opt(m, f?.minute ?? 0)).join('')}</select>
@@ -390,9 +397,13 @@ function wire() {
 
   // Planned weather
   $('clkPlan').addEventListener('click', () => {
-    const d = stepDate(getClock(), 1);
-    _view = { year: d.year, month: d.month };
-    _selDay = d.day;
+    // The day picked in the calendar, or today when there's none (or it's over); late at night: tomorrow
+    const c = getClock();
+    if (!_selDay || stamp({ ..._view, day: _selDay, hour: 23, minute: 0 }) <= stamp(c)) {
+      const d = stepDate(c, c.hour === 23 ? 1 : 0);
+      _view = { year: d.year, month: d.month };
+      _selDay = d.day;
+    }
     _eventForm = null;
     _wxForm = 'new';
     draw();
@@ -402,10 +413,12 @@ function wire() {
   $('wxRoll')?.addEventListener('click', () => { $('wxKind').value = pickWeather(_view.month); });
   $('wxCancel')?.addEventListener('click', () => { _wxForm = null; draw(); });
   $('wxSave')?.addEventListener('click', () => {
-    const f = { year: _view.year, month: _view.month, day: _selDay, hour: Number($('wxHour').value), minute: Number($('wxMinute').value), weather: $('wxKind').value };
+    const f = { year: Number($('wxYear').value), month: Number($('wxMonth').value), day: Number($('wxDay').value), hour: Number($('wxHour').value), minute: Number($('wxMinute').value), weather: $('wxKind').value };
     if (stamp(f) <= stamp(getClock())) { showCombatAlert('That time has already passed. The weather now is set on the left.', { title: 'Plan weather' }); return; }
     const id = _wxForm === 'new' ? null : _wxForm;
     _wxForm = null;
+    _view = { year: f.year, month: f.month }; // the calendar shows the day it was planned for
+    _selDay = f.day;
     planWeather(f, id);
   });
   _root.querySelectorAll('[data-edit-wx]').forEach(b => b.addEventListener('click', () => { _wxForm = b.dataset.editWx; draw(); }));

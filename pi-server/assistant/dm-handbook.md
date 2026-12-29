@@ -295,7 +295,7 @@ inventory. Saves on its own. **Add to battle setup** puts the NPC and their team
 of 28 days, years counted AFR) with festivals, the DM's calendar events and the NPCs' birthdays, and **timers**
 (countdown or stopwatch; real time, world-clock time, or battle turns). Pinned or finished timers show in the top bar.
 Kept on the Pi, so a reload or a second laptop shows the same time.
-**Planned weather**: click a day in the calendar → **+ Plan weather** (or **📅 Plan tomorrow's weather** on the left), a time
+**Planned weather**: **📅 Plan weather** on the left (or a day in the calendar → **+ Plan weather**), then any day and time,
 and a weather (🎲 picks one that fits the season). When the clock is moved past that time the world's weather becomes it, and
 it stays until the next planned one or until it's changed by hand; moving the clock back past it brings the old weather back.
 Skipping over several: the last one counts. Planned weather shows on the calendar days, under Coming up, and as "Next" when

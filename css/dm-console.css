@@ -545,10 +545,11 @@ a.dm-btn { display: inline-flex; align-items: center; justify-content: center; t
 .dm-cal-item.weather { background: rgba(52, 152, 219, 0.13); }
 .dm-cal-item.past { opacity: 0.5; }
 .dm-wx-row { align-items: center; }
-.dm-wx-row > span, .dm-wx-row #wxRoll { flex: none; width: auto; }
+.dm-wx-row #wxRoll { flex: none; width: auto; }
+.dm-wx-row > span { flex: none; width: 38px; }
 .dm-cal-dayview > .dm-btn { margin-right: 0.35rem; }
 .dm-wx-row #wxHour, .dm-wx-row #wxMinute { width: 68px; flex: none; }
-.dm-wx-row #wxKind { flex: 1; min-width: 0; }
+.dm-wx-row #wxMonth, .dm-wx-row #wxDay, .dm-wx-row #wxYear, .dm-wx-row #wxKind { flex: 1; min-width: 0; }
 .dm-cal-notes { font-size: 0.8rem; color: var(--dm-muted); white-space: pre-wrap; margin-top: 0.2rem; }
 .dm-cal-form { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem; }
 .dm-cal-up { display: flex; gap: 0.6rem; font-size: 0.86rem; padding: 0.3rem 0; border-top: 1px solid var(--dm-line); }

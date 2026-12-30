@@ -244,7 +244,7 @@ trainers' teams, loot and money into their inventories, straight away (pushed li
 DM-only and given here or in the Party module. A dot on the tab means the last battle's post battle isn't done yet.
 The Experience section lists each player trainer in the battle and only their Pokémon that fought (with pictures);
 each row shows the XP before the battle, the box to give XP, the XP after it with what was given in brackets, e.g.
-6,550 (+50), and a bar of the XP they have now with how far they are to the next level, e.g. "30% to level 7 · 6,300 left"
+6,550 XP (+50), and a bar of the XP they have now with how far they are to the next level, e.g. "30% to level 7 · 6,300 left"
 (the XP still missing), or that they're ready to level up. A player who left the battle and joined it again counts as
 one: one row, and the impact of both times together. **Save
 XP** gives it and notes it on the battle, so what was given can be checked later, also under Previous battles (battles
@@ -267,7 +267,7 @@ Pokémon (click one for its full stat block), money and inventory.
 - **＋ Give Pokémon**: fill in species, name, level, nature, abilities, held item, shiny, extra skills, extra moves
   ("Teach a move" — even moves it can't normally learn) and any numbers; a live preview shows it before it goes into
   the trainer's team. A shiny without a shiny picture can get one uploaded here.
-- **XP** (only the DM sees it), with how far it is to the next level ("30% to level 7") on every Pokémon's XP button, in the
+- **XP** (only the DM sees it), with how far it is to the next level ("30% to level 7 · 6,300 XP left") on every Pokémon's XP button, in the
   XP panel and in the Give XP popup. XP never changes a level by itself — levelling up has choices the player makes in
   their app; the console shows who is ready.
 - What a level gives is worked out by the app: when a player levels up in Edit Trainer, their proficiency, party slots,

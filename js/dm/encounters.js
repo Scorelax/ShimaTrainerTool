@@ -1858,17 +1858,17 @@ function monOf(rec, p) {
     || rec?.pokemon.find(x => x.nickname && lower(x.nickname) === lower(p.name)) || null;
 }
 
-/** The XP after the battle, with what it gave (what's typed in counted): "6,550 (+50)". */
+/** The XP after the battle, with what it gave (what's typed in counted): "6,550 XP (+50)". */
 function xpAfter(before, added) {
   const after = Math.max(0, before + added);
-  return `${after.toLocaleString()}${added ? ` <small>(${added > 0 ? '+' : '−'}${Math.abs(added).toLocaleString()})</small>` : ''}`;
+  return `${after.toLocaleString()} XP${added ? ` <small>(${added > 0 ? '+' : '−'}${Math.abs(added).toLocaleString()})</small>` : ''}`;
 }
 
 /** A row's XP cells: before the battle, the input, after it, and the bar -- which is always the XP they have now. */
 function xpCells(xp, level, given, typed, inputAttr) {
   const before = given ? given.before : xp;
   return `
-        <span class="dm-after-before">${before.toLocaleString()}</span>
+        <span class="dm-after-before">${before.toLocaleString()} XP</span>
         <input class="dm-input" type="number" ${inputAttr} value="${typed ?? ''}" placeholder="+XP"
           data-cur="${xp}" data-level="${level}" data-before="${before}" data-added="${given?.added || 0}">
         <span class="dm-after-new">${xpAfter(before, (given?.added || 0) + (Number(typed) || 0))}</span>
@@ -1902,7 +1902,7 @@ function xpCardHtml(name, s, b) {
         if (!m) {
           return `
         <div class="dm-after-xprow gone">
-          ${pic}<span>${escapeHtml(p.name)} <small>not in ${escapeHtml(name)}'s team any more</small></span><span class="dm-after-before">${given ? given.before.toLocaleString() : ''}</span><span></span><span class="dm-after-new">${given ? xpAfter(given.before, given.added) : ''}</span><span></span>${impactBtn(p)}
+          ${pic}<span>${escapeHtml(p.name)} <small>not in ${escapeHtml(name)}'s team any more</small></span><span class="dm-after-before">${given ? `${given.before.toLocaleString()} XP` : ''}</span><span></span><span class="dm-after-new">${given ? xpAfter(given.before, given.added) : ''}</span><span></span>${impactBtn(p)}
         </div>`;
         }
         const key = monKey(name, m.name);

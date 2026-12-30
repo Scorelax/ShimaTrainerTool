@@ -855,9 +855,9 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-after-loot .dm-pill { grid-column: 2 / -1; justify-self: end; }
 .dm-after-quick { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.7rem; font-size: 0.84rem; }
 .dm-after-quick label { display: inline-flex; align-items: center; gap: 0.4rem; }
-.dm-after-xp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 800px), 1fr)); gap: 0.7rem; }
+.dm-after-xp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 840px), 1fr)); gap: 0.7rem; }
 .dm-after-xpcard { border: 1px solid var(--dm-line); border-radius: 10px; padding: 0.5rem 0.6rem; background: rgba(255, 255, 255, 0.02); }
-.dm-after-xprow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 68px 76px 122px 170px 124px; gap: 0.45rem; align-items: center; padding: 0.2rem 0; font-size: 0.84rem; }
+.dm-after-xprow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 84px 76px 146px 170px 124px; gap: 0.45rem; align-items: center; padding: 0.2rem 0; font-size: 0.84rem; }
 .dm-after-pic { width: 44px; height: 44px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); overflow: hidden; }
 .dm-after-xprow.head .dm-after-pic { border-radius: 50%; }
 .dm-after-xprow.gone { opacity: 0.55; }
@@ -925,6 +925,18 @@ button.dm-enc-tag:hover { background: rgba(255, 255, 255, 0.12); }
 .dm-xp-btn {
   display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; padding: 0.25rem 0.55rem; border-radius: 999px;
   border: 1px solid rgba(255, 215, 0, 0.35); background: rgba(255, 215, 0, 0.07); color: var(--dm-gold); font: inherit; font-size: 0.74rem; font-weight: 700; cursor: pointer;
+}
+.dm-xp-btn small i { font-style: normal; }
+/* A Pokemon's row on a narrower screen: how far to the next level goes under the XP, then the button under the name */
+.dm-tmon { container-type: inline-size; }
+@container (max-width: 600px) {
+  .dm-tmon-head .dm-xp-btn { flex-direction: column; gap: 0; border-radius: 12px; }
+  .dm-tmon-head .dm-xp-btn small i { display: none; }
+}
+@container (max-width: 420px) {
+  .dm-tmon-head { grid-template-columns: 52px 1fr auto; }
+  .dm-tmon-head .dm-xp-btn { grid-area: 2 / 2; justify-self: start; }
+  .dm-tmon-head .dm-tmon-caret { grid-area: 1 / 3; }
 }
 .dm-xp-btn:hover { background: rgba(255, 215, 0, 0.18); }
 .dm-xp-btn.ready { border-color: #2ecc71; color: #7dffb0; background: rgba(46, 204, 113, 0.12); }

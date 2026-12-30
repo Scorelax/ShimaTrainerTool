@@ -205,7 +205,10 @@ function passWeather(c, from) {
   const between = c.forecast.filter(f => stamp(f) > Math.min(from, to) && stamp(f) <= Math.max(from, to)).sort((a, b) => stamp(a) - stamp(b));
   if (to > from) {
     between.forEach((f) => { f.before = c.weather; c.weather = f.weather; });
-    c.forecast = c.forecast.filter(f => stamp(f) > to - DAYS_PER_MONTH * 1440); // (a month back is plenty)
+    // The last 100 passed are kept, however long ago: a date set wrong and put right again brings them all back
+    const passed = c.forecast.filter(f => stamp(f) <= to).sort((a, b) => stamp(b) - stamp(a));
+    const tooOld = new Set(passed.slice(100));
+    c.forecast = c.forecast.filter(f => !tooOld.has(f));
   } else {
     c.weather = between.find(f => f.before)?.before || c.weather;
     between.forEach((f) => { delete f.before; });

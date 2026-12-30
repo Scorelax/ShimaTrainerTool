@@ -33,12 +33,13 @@ function pctText(st) {
   return `${Math.floor(st.pct)}% to level ${st.level + 1}`;
 }
 
-/** The small XP button (Party module): "⭐ 16,700 XP · 30% to level 7 · 6,300 XP left", marked when a level up is due. */
+/** The small XP button (Party module): "⭐ 16,700 XP", marked when a level up is due -- and under it how far to the next
+ * level: "30% to level 7 · 6,300 XP left". */
 export function xpButtonHtml(xp, level, attrs = '') {
   const st = xpStatus(xp, level);
-  return `<button class="dm-xp-btn${st.ready ? ' ready' : ''}" ${attrs}
+  return `<span class="dm-xp-cell"><button class="dm-xp-btn${st.ready ? ' ready' : ''}" ${attrs}
     title="${st.ready ? `Ready for level ${st.xpLevel} -- they level up in their app. ` : ''}Give XP (only you see it)">
-    ⭐ ${xp.toLocaleString()} XP${st.ready ? ` <span class="dm-xp-up">⬆ ${st.xpLevel}</span>` : st.next === null ? '' : ` <small><i>· </i>${pctText(st)} · ${st.toGo.toLocaleString()} XP left</small>`}</button>`;
+    ⭐ ${xp.toLocaleString()} XP${st.ready ? ` <span class="dm-xp-up">⬆ ${st.xpLevel}</span>` : ''}</button>${st.ready || st.next === null ? '' : `<small>${pctText(st)} · ${st.toGo.toLocaleString()} XP left</small>`}</span>`;
 }
 
 function statusLine(st) {

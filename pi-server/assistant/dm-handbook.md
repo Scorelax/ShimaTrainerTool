@@ -267,7 +267,7 @@ Pokémon (click one for its full stat block), money and inventory.
 - **＋ Give Pokémon**: fill in species, name, level, nature, abilities, held item, shiny, extra skills, extra moves
   ("Teach a move" — even moves it can't normally learn) and any numbers; a live preview shows it before it goes into
   the trainer's team. A shiny without a shiny picture can get one uploaded here.
-- **XP** (only the DM sees it), with how far it is to the next level ("30% to level 7 · 6,300 XP left") on every Pokémon's XP button, in the
+- **XP** (only the DM sees it), with how far it is to the next level ("30% to level 7 · 6,300 XP left") under every Pokémon's XP button, in the
   XP panel and in the Give XP popup. XP never changes a level by itself — levelling up has choices the player makes in
   their app; the console shows who is ready.
 - What a level gives is worked out by the app: when a player levels up in Edit Trainer, their proficiency, party slots,

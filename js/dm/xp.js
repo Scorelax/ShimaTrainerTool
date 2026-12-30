@@ -24,28 +24,33 @@ export function xpStatus(xp, level) {
   return {
     xp, level: lvl, xpLevel, ready: xpLevel > lvl, next,
     toGo: next === null ? 0 : Math.max(0, next - xp),
-    pct: next === null ? 100 : Math.max(0, Math.min(100, ((xp - from) / (next - from)) * 100)),
+    pct: next === null ? 100 : Math.max(0, Math.min(100, ((xp - from) * 100) / (next - from))),
   };
 }
 
-/** The small XP button (Party module): "⭐ 6,500 XP", marked when a level up is due. */
+/** How far to the next level: "30% to level 7". Rounded down, so it never says 100% before the level is reached. */
+function pctText(st) {
+  return `${Math.floor(st.pct)}% to level ${st.level + 1}`;
+}
+
+/** The small XP button (Party module): "⭐ 6,500 XP · 30% to level 7", marked when a level up is due. */
 export function xpButtonHtml(xp, level, attrs = '') {
   const st = xpStatus(xp, level);
   return `<button class="dm-xp-btn${st.ready ? ' ready' : ''}" ${attrs}
     title="${st.ready ? `Ready for level ${st.xpLevel} -- they level up in their app. ` : ''}Give XP (only you see it)">
-    ⭐ ${xp.toLocaleString()} XP${st.ready ? ` <span class="dm-xp-up">⬆ ${st.xpLevel}</span>` : ''}</button>`;
+    ⭐ ${xp.toLocaleString()} XP${st.ready ? ` <span class="dm-xp-up">⬆ ${st.xpLevel}</span>` : st.next === null ? '' : ` <small>· ${pctText(st)}</small>`}</button>`;
 }
 
 function statusLine(st) {
   if (st.ready) return `<span class="dm-xp-ready">⬆ Ready for level ${st.xpLevel}</span> -- they level up in their app`;
-  return st.next === null ? 'Level 20 -- the top' : `Level ${st.level} · ${st.toGo.toLocaleString()} to level ${st.level + 1} (${st.next.toLocaleString()})`;
+  return st.next === null ? 'Level 20 -- the top' : `Level ${st.level} · <strong>${pctText(st)}</strong> · ${st.toGo.toLocaleString()} XP to go (${st.next.toLocaleString()})`;
 }
 
 /** A row's XP bar (the post battle): the bar to the next level, and how far it is -- or that a level up is due. */
 export function xpBarHtml(xp, level) {
   const st = xpStatus(xp, level);
   const text = st.ready ? `<span class="dm-xp-ready">⬆ Ready for level ${st.xpLevel}</span>`
-    : st.next === null ? 'Level 20 -- the top' : `${st.toGo.toLocaleString()} XP until level ${st.level + 1}`;
+    : st.next === null ? 'Level 20 -- the top' : `<strong>${pctText(st)}</strong> · ${st.toGo.toLocaleString()} left`;
   return `<div class="dm-bar xp"><i style="width:${st.pct}%"></i></div><small>${text}</small>`;
 }
 

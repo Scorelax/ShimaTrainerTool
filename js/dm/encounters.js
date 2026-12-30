@@ -1552,9 +1552,27 @@ async function saveBattleRecord(b) {
   if (_after.list && b.done) listBattle(_after.list, b);
 }
 
+/** A player who left a battle and joined it again is in its record twice, with a new id the second time (playtest
+ * 2026-12-02): {the id from before they left: the id they came back with}, for them and their Pokemon. */
+function cameBack(b) {
+  const same = new Map(); // who -> their records, in the order they were in the battle (whoever left comes first)
+  (b.participants || []).forEach((p) => {
+    if (!p.owner || p.owner === 'DM') return; // (the DM may have several of a kind)
+    const who = JSON.stringify([lower(p.owner), p.combatantType, p.combatantType === 'trainer' ? '' : lower(p.name)]);
+    same.set(who, [...(same.get(who) || []), p]);
+  });
+  const ids = new Map();
+  same.forEach((list) => {
+    const now = list[list.length - 1];
+    list.slice(0, -1).forEach((p) => { if (p.left) ids.set(p.id, now.id); });
+  });
+  return ids;
+}
+
 /** Everyone in a battle, sorted into what the post battle needs. */
 function battleSummary(b) {
-  const ps = b.participants || [];
+  const back = cameBack(b);
+  const ps = (b.participants || []).filter(p => !back.has(p.id));
   const enemies = ps.filter(p => p.owner === 'DM' || !p.owner);
   const players = ps.filter(p => p.owner && p.owner !== 'DM');
   const monsOf = {};
@@ -2248,6 +2266,10 @@ async function openImpact(b, pid) {
   if (!p) return;
   let entries;
   try { entries = await battleEntries(b); } catch (err) { showCombatAlert(err.message, { title: `${p.name} -- impact` }); return; }
+  const back = cameBack(b); // what they did before they left the battle and came back counts too
+  if (entries && back.size) {
+    entries = entries.map(e => ({ ...e, actorId: back.get(e.actorId) || e.actorId, targetId: back.get(e.targetId) || e.targetId }));
+  }
   openDmModal({
     title: `💥 ${p.name} -- impact`,
     wide: true,

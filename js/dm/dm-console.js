@@ -37,6 +37,7 @@ import { renderPokenav, pokenavSessionChanged } from './pokenav.js';
 import { renderAdmin } from './admin.js';
 import { initAssistant } from './assistant.js';
 import { initLights } from './lights.js';
+import { initMapWeatherSwitch } from './map-weather-switch.js';
 import { initPatchNotes } from './patch-notes.js';
 import { initEvolutionWatch } from './evolution-watch.js';
 
@@ -68,6 +69,7 @@ async function init() {
   renderTopWidget(document.getElementById('dmTopWidgets'), () => showModule('clock'));
   initPatchNotes(); // the 📜 just above ShimAI on the rail (patch-notes.js)
   initLights(document.getElementById('dmLights')); // the 💡 in the top bar (lights.js)
+  initMapWeatherSwitch(document.getElementById('dmMapWeather')); // ...and the weather on the maps, next to it
   initAssistant(); // the 💬 at the bottom of the rail (assistant.js)
   const res = await CombatAPI.getState().catch(() => null);
   if (res?.status === 'success') session = res.data;

@@ -16,7 +16,7 @@ The screens around the table:
 
 Code pointers (for searching): the DM console's modules are in js/dm/ — admin.js, admin-moves.js, admin-abilities.js, admin-world.js,
 admin-transfer.js, encounters.js, map-editor.js, creature-setup.js, battle-live.js, party.js, give-pokemon.js, npcs.js,
-pokedex.js, lights.js, lights-editor.js, clock.js, world-clock.js, pokenav.js, adventure.js, display.js, xp.js. The shared battle screen is
+pokedex.js, lights.js, lights-editor.js, map-weather-switch.js, clock.js, world-clock.js, pokenav.js, adventure.js, display.js, xp.js. The shared battle screen is
 js/pages/combat-wip.js (the old js/pages/combat.js is retired). The server is pi-server/app/ (routes_combat.py runs
 battles, routes_dm.py the DM's data, admin.py the Admin module).
 
@@ -316,6 +316,16 @@ while the colours are being tried out) changes them: pick a scene, then its name
 lights follow along and it saves by itself; **＋ New scene**, **Delete scene**, and **Back to the start scenes** (undoes every
 change). Until something is changed there, the scenes are the table in pi-server/app/lights.py; the setup is in
 pi-server/README.md.
+
+## Weather on the map (the switch in the top bar)
+Rain and lightning on the players' adventure and battle maps and on the board screen, only while a map is up: rings on the
+ground where the rain lands (more of them in a thunderstorm), and a short pale yellow glimpse for lightning. The DM console's
+own maps don't show it. **Weather on the map** in the top bar turns it off, e.g. in a cave or indoors; it stays as it was left.
+- The weather is the world clock's (Date & Time): Heavy rain and Thunderstorm show, the others don't yet. In a battle the
+  weather picked in Map setup goes before it, and weather from moves or abilities before both: Rain Dance brings rain, Sunny
+  Day stops it. Over a part of the map, only that part.
+- Lightning: with the Lightning scene on, the map flashes together with the lights, whatever the weather. Without it, a
+  thunderstorm flashes on the map by itself at the same pace (every 20 seconds at first, then less and less often).
 
 ---
 

@@ -1847,6 +1847,15 @@ export class DmAPI {
     return (await DmAPI._post('assistant', { conversation, message }, 'Asking ShimAI')).data;
   }
 
+  /** The weather on the maps (pi-server/app/map_weather.py): {on (the DM's switch), weather: 'rain' | 'storm' | null}. */
+  static async mapWeather() {
+    return (await (await fetch(`${API_CONFIG.baseUrl}/dm/map-weather`)).json()).data;
+  }
+
+  static async switchMapWeather(on) {
+    return (await DmAPI._post('map-weather', { on }, 'Switching the weather on the map')).data;
+  }
+
   /** The room's Hue lights (pi-server/app/lights.py): {setUp, connected, reason, lights, problem, scene,
    * scenes: [{name, label, color, dim, hue + saturation | temperature | effect}]}. */
   static async lights() {

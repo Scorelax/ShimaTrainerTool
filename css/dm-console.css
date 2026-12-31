@@ -53,6 +53,9 @@ body.dm-console {
 .dm-lights-switch input:checked { background: #27ae60; }
 .dm-lights-switch input:checked::after { left: 21px; }
 .dm-lights-grid button:disabled { opacity: 0.4; cursor: default; }
+/* 'Weather on the map' in the top bar (map-weather-switch.js) */
+.dm-map-weather { margin: 0; font-weight: inherit; font-size: inherit; white-space: nowrap; }
+.dm-map-weather[hidden] { display: none; }
 /* EDITOR (lights-editor.js) */
 .dm-lights-edit { width: 100%; margin-top: 0.6rem; }
 .dm-led { display: flex; flex-wrap: wrap; gap: 1rem; min-height: 330px; }

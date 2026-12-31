@@ -17,12 +17,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, assistant, db, gamedata, lights, live, media, routes_pokemon, routes_trainer, routes_gamedata, routes_music, routes_combat, routes_dm, species, sprite_previews, image_copies
+from . import admin, assistant, db, gamedata, lights, live, map_weather, media, routes_pokemon, routes_trainer, routes_gamedata, routes_music, routes_combat, routes_dm, species, sprite_previews, image_copies
 
 app = FastAPI(title='Pokemon DnD Trainer Tool API')
 
 db.init()
 lights.start()  # the room's Hue lights through Homey (in the background; does nothing where they aren't set up)
+map_weather.start()  # rain and lightning on the maps
 
 
 # Binary media: self-uploaded MP4 sprites, evolution videos, the splashes,
@@ -181,6 +182,7 @@ def save_dm_setup(payload: dict):
     conn = db.connect()
     try:
         routes_dm.save_setup(conn, payload.get('setup'))
+        map_weather.setup_changed(payload.get('setup'))
     except ValueError as e:
         return JSONResponse({'status': 'error', 'error': str(e)})
     finally:
@@ -199,6 +201,7 @@ def save_dm_clock(payload: dict):
     finally:
         conn.close()
     live.publish({'type': 'dm-clock', 'clock': payload.get('clock')})
+    map_weather.clock_changed(payload.get('clock'))
     return JSONResponse({'status': 'success'})
 
 
@@ -306,6 +309,18 @@ def dm_save_display_scene(payload: dict):
     finally:
         conn.close()
     return JSONResponse({'status': 'success'})
+
+
+@app.get('/api/dm/map-weather')
+def dm_map_weather():
+    """The weather on the maps: {on (the DM's switch), weather: 'rain' | 'storm' | null} (map_weather.py)."""
+    return JSONResponse({'status': 'success', 'data': map_weather.status()})
+
+
+@app.post('/api/dm/map-weather')
+def dm_switch_map_weather(payload: dict):
+    """The DM console's switch 'Weather on the map' ({on: bool})."""
+    return JSONResponse({'status': 'success', 'data': map_weather.switch(payload.get('on') is True)})
 
 
 @app.get('/api/dm/lights')

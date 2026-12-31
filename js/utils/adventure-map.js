@@ -15,6 +15,7 @@ import { visibleToViewer } from './combat-visibility.js';
 import { gridCellsHtml, gridTemplateStyle, cellRect, footprintForSize, mapObjectsHtml } from './battle-map-grid.js';
 import { showCombatAlert } from './combat-alert.js';
 import { injectBattleMapStyles, spriteTransform, unwrapAngle } from './battle-map-view.js';
+import { drawMapWeather } from './map-weather.js';
 import { attachMapZoom, zoomControlsHtml, injectMapZoomStyles } from './map-zoom.js';
 
 function _injectStyles() {
@@ -171,6 +172,7 @@ function _render() {
   const objectsHtml = mapObjectsHtml(board);
   if (objects._html !== objectsHtml) { objects.innerHTML = objectsHtml; objects._html = objectsHtml; }
 
+  drawMapWeather(stage, _session, (col, row) => cellRect(board, col, row));
   _renderTokens();
 
   const picked = _root.querySelector('#amapPicked');

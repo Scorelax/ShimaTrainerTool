@@ -56,6 +56,7 @@ SCENES = {
 # two strikes); `grow`: after those, how much longer each wait is than the one before.
 LIGHTNING = {'first': 2, 'waits': ((2 * 60, 20), (7 * 60, 40)), 'grow': 60, 'flashes': (2, 3), 'dim': 1.0, 'dark': 0.01,
              'hue': 0.15, 'saturation': 0.35}
+on_strike = None  # called with the number of flashes as a light flashes: the maps flash with it (map_weather.py)
 STRIKE_RETRY = 10  # seconds until a strike that Homey wasn't there for is tried again
 
 # Seconds between two commands. A Hue bridge takes about 10 a second for all its lights together.
@@ -248,6 +249,13 @@ def scene_commands(scene):
     return [('onoff', True), *light, ('dim', scene['dim'])]
 
 
+def strike_wait(since, late):
+    """(seconds until the next strike, late) -- `since`: seconds since the storm began; `late`: strikes since the growing
+    waits began."""
+    wait = next((w for until, w in LIGHTNING['waits'] if since < until), None)
+    return (wait, late) if wait is not None else (LIGHTNING['grow'] * (late + 1), late + 1)
+
+
 class Lights:
     def __init__(self, config, scenes=None, on=True):
         self.config = config
@@ -395,10 +403,7 @@ class Lights:
                     continue
                 now = time.monotonic()
                 if self.connected and self._strike():
-                    wait = next((w for until, w in LIGHTNING['waits'] if now - self._storm_start < until), None)
-                    if wait is None:
-                        self._late += 1
-                        wait = LIGHTNING['grow'] * self._late
+                    wait, self._late = strike_wait(now - self._storm_start, self._late)
                     self._next_strike = now + wait
                 else:
                     self._next_strike = time.monotonic() + STRIKE_RETRY
@@ -420,10 +425,16 @@ class Lights:
     def _strike(self):
         ids = self.config['ids']
         light = self._struck = random.choice([i for i in ids if i != self._struck] or ids)
-        flash = [('dim', LIGHTNING['dim']), ('dim', LIGHTNING['dark'])] * random.randint(*LIGHTNING['flashes'])
+        flashes = random.randint(*LIGHTNING['flashes'])
+        flash = [('dim', LIGHTNING['dim']), ('dim', LIGHTNING['dark'])]
         mode = [] if self._sent.get((light, 'light_mode')) == 'color' else [('light_mode', 'color')]
-        return (all(self._send(light, capability, value, LIGHTNING_GAP) for capability, value in
-                    [*mode, ('light_hue', LIGHTNING['hue']), ('light_saturation', LIGHTNING['saturation']), *flash])
+        def send(commands):
+            return all(self._send(light, capability, value, LIGHTNING_GAP) for capability, value in commands)
+        if not send([*mode, ('light_hue', LIGHTNING['hue']), ('light_saturation', LIGHTNING['saturation']), flash[0]]):
+            return False
+        if on_strike:
+            on_strike(flashes)
+        return (send([flash[1], *flash * (flashes - 1)])
                 and self._show(self._storm, only_changes=True))  # (what's different now is that one light)
 
     def _newer(self):
@@ -481,6 +492,11 @@ def set_scene(name):
     """Sets the room's lights to one of the scenes. Never waits and never fails because of Homey: returns None, or why the lights
     didn't change. ValueError only for a scene that doesn't exist."""
     return _lights.set_scene(name) if _lights else "The lights aren't set up on the Pi."
+
+
+def striking():
+    """Whether the lights are flashing with lightning now and then (the lightning scene is on)."""
+    return bool(_lights and _lights.on and _lights.connected and _lights._storm)
 
 
 def status():

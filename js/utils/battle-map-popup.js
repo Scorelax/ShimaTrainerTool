@@ -37,6 +37,7 @@ import { gridCellsHtml, gridTemplateStyle, cellRect, footprintForSize, footprint
 import { showCombatAlert, showCombatConfirm } from './combat-alert.js';
 import { waitForOpenWindow } from './reaction-window.js';
 import { moveCostFt, altitudeLimits, blockedCellOnPath, isLevitating, movementBudget } from './move-effects.js';
+import { drawMapWeather } from './map-weather.js';
 import { injectBattleMapStyles, zoneKindsByCell, legendHtml, spriteTransform, unwrapAngle, activeTerrainSummary } from './battle-map-view.js';
 import { coneSquares, coneHits, coneOutlineSvg, injectConeStyles } from './cone-area.js';
 import { moveReachFt, areaPlacementFt } from './move-range.js';
@@ -515,6 +516,9 @@ function _renderStage() {
   const globalKind = activeTerrainSummary(_session).find(t => t.scope === 'all')?.kind;
   stageEl.className = stageEl.className.replace(/\bglobal-\w+/g, '').trim();
   if (globalKind) stageEl.classList.add(`global-${globalKind}`);
+  // (not on the DM console's own map, where the DM works)
+  const board = _session.board;
+  drawMapWeather(stageEl, _overlay.classList.contains('bmap-inline') ? null : _session, (col, row) => cellRect(board, col, row));
 }
 
 /** Whether `id` may be moved the normal way by this viewer right now: its own token, on its turn (any time on an adventure). */

@@ -15,6 +15,7 @@ import { patchPortraitMedia, keepVideosPlaying } from '../utils/sprite-media.js'
 import { keepScreenAwake } from '../utils/screen-awake.js';
 import { visibleToViewer } from '../utils/combat-visibility.js';
 import { footprintForSize, mapObjectsHtml, MAP_OBJECT_CSS, MAP_MARK_CSS, trapCellsOf, trapCellClass } from '../utils/battle-map-grid.js';
+import { drawMapWeather } from '../utils/map-weather.js';
 import { zoneKindsByCell, legendHtml, activeTerrainSummary, spriteTransform, unwrapAngle } from '../utils/battle-map-view.js';
 
 let session = { active: false, participants: {}, board: null };
@@ -148,6 +149,7 @@ function render() {
   // last battle's trainer and Pokemon would stay drawn over the map.
   if (!active) {
     clearBattleLayers(stage);
+    drawMapWeather(document.getElementById('mapBoard'), null);
     return;
   }
 
@@ -156,6 +158,8 @@ function render() {
   updateObjects();
   updateTokens();
   updateTerrainOverlay();
+  const board = session.board;
+  drawMapWeather(document.getElementById('mapBoard'), session, (col, row) => screenCellRect(board, col, row));
   applyTableView();
 }
 

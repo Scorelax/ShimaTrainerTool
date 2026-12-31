@@ -83,10 +83,12 @@ export function initLiveUpdates() {
     } else if (event.type === 'evolution-video') {
       // A player's Pokemon evolving: display.html plays it along with their phone, and the DM console offers to.
       window.dispatchEvent(new CustomEvent('app:evolution-video', { detail: event }));
-    } else if (event.type === 'dm-clock' || event.type === 'dm-npcs' || event.type === 'display-scene' || event.type === 'region-map-view' || event.type === 'battle-map-view' || event.type === 'dm-state') {
+    } else if (event.type === 'dm-clock' || event.type === 'dm-npcs' || event.type === 'display-scene' || event.type === 'region-map-view' || event.type === 'battle-map-view' || event.type === 'dm-state'
+      || event.type === 'map-weather' || event.type === 'map-lightning') {
       // The DM console's world clock / NPC library / what the table TV shows / where the board screen's region map is
       // looking changed (another DM tab, or this one's own save coming back -- display.html listens for the scene,
-      // battle-map.html for the region map and the DM's zoom on the battle map).
+      // battle-map.html for the region map and the DM's zoom on the battle map), or the weather on the maps
+      // (map-weather.js).
       window.dispatchEvent(new CustomEvent(`app:${event.type}`, { detail: event }));
     }
   };
